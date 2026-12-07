@@ -89,7 +89,10 @@ func loopbackHostGuard(addr net.Addr) func(string) bool {
 		// strings.ToLower would also fold runes whose lowercase form is
 		// ASCII, so a U+212A in the name would satisfy a compare the operator
 		// never wrote.
-		folded := core.FoldASCII(norm.NFC.String(name))
+		// The trailing dot is the fully-qualified spelling of the same
+		// name, trimmed the way endpoints.localHost trims it, so a sender
+		// naming localhost. reaches the same endpoint as localhost.
+		folded := core.FoldASCII(norm.NFC.String(strings.TrimSuffix(name, ".")))
 		return folded == "localhost" || strings.HasSuffix(folded, ".localhost")
 	}
 }

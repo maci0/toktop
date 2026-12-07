@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/maci0/toktop/internal/core"
@@ -211,5 +212,9 @@ func loopbackPort(addr string) (port int, loopback bool) {
 	// is an ASCII literal, and EqualFold also folds U+017F (long s) onto "s",
 	// so "localhoſt" would pass as loopback and take a remote engine's process
 	// stats. The NFC composition keeps a decomposed spelling from splitting.
-	return httpPort(u), core.FoldASCII(norm.NFC.String(host)) == "localhost" || net.ParseIP(host).IsLoopback()
+	// The trailing dot and the .localhost suffix are the same rulings
+	// endpoints.localHost makes: a name under the reserved suffix resolves
+	// to loopback, so the same engine spelled either way attributes alike.
+	name := core.FoldASCII(norm.NFC.String(strings.TrimSuffix(host, ".")))
+	return httpPort(u), name == "localhost" || strings.HasSuffix(name, ".localhost") || net.ParseIP(host).IsLoopback()
 }

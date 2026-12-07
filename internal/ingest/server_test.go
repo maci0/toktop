@@ -1052,7 +1052,7 @@ func TestIngestAcceptsLoopbackHostNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, host := range []string{s.Addr(), "localhost:" + port, "dashboard.localhost:" + port, "LOCALHOST:" + port} {
+	for _, host := range []string{s.Addr(), "localhost:" + port, "dashboard.localhost:" + port, "LOCALHOST:" + port, "localhost.:" + port, "dashboard.localhost.:" + port} {
 		req, err := http.NewRequest(http.MethodPost, "http://"+s.Addr()+"/v1/events",
 			strings.NewReader(`{"agent":"harness","output_tokens":1}`))
 		if err != nil {

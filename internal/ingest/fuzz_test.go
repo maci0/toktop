@@ -188,7 +188,7 @@ func FuzzIngestHostGuard(f *testing.F) {
 				}
 				return
 			}
-			folded := core.FoldASCII(norm.NFC.String(name))
+			folded := core.FoldASCII(norm.NFC.String(strings.TrimSuffix(name, ".")))
 			if folded != "localhost" && !strings.HasSuffix(folded, ".localhost") {
 				t.Fatalf("admitted a name outside the localhost set: %q folds to %q", host, folded)
 			}

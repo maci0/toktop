@@ -96,6 +96,14 @@ func TestLoopbackPortLoopback(t *testing.T) {
 		{"http://localhost:11434", true},
 		{"http://LOCALHOST:11434", true},
 		{"https://LocalHost", true},
+		// A name under the reserved .localhost suffix resolves to loopback
+		// the way endpoints.localHost and the ingest host guard already
+		// treat it: the same engine reached as dashboard.localhost would
+		// otherwise lose its process attribution while its
+		// localhost spelling kept it.
+		{"http://dashboard.localhost:11434", true},
+		{"http://DASHBOARD.LOCALHOST:11434", true},
+		{"http://localhost.:11434", true},
 		// U+017F (long s) simple-folds onto "s" under EqualFold, so
 		// "localhoſt" passed as loopback and took a remote engine's process
 		// stats. FoldASCII keeps it out, the way the host guards fold.
