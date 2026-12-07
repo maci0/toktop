@@ -9,6 +9,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/maci0/toktop/internal/bearer"
 	"github.com/maci0/toktop/internal/core"
 )
 
@@ -37,7 +38,10 @@ func probeOllama(ctx context.Context, r Request, s *core.ProbeSample) (tokens in
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	defer resp.Body.Close()
+	// As in probeOpenAI: the scan stops at the token cap or a refusal with
+	// body unread, and draining the rest returns the connection to the idle
+	// pool instead of TIME_WAIT.
+	defer bearer.DrainAndCloseCtx(resp.Body, probeStreamMax+probeLineMax, ctx)
 	sc := bufio.NewScanner(io.LimitReader(resp.Body, probeStreamMax))
 	sc.Buffer(make([]byte, 0, probeBufInit), probeLineMax)
 	var reported, contentBytes, reasoning, frames int

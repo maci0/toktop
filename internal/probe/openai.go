@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maci0/toktop/internal/bearer"
 	"github.com/maci0/toktop/internal/core"
 )
 
@@ -24,7 +25,15 @@ func probeOpenAI(ctx context.Context, r Request, s *core.ProbeSample) (tokens in
 	if err != nil {
 		return 0, 0, err
 	}
-	defer resp.Body.Close()
+	// The scan below stops at the token cap, at [DONE], or at a refusal
+	// frame, usually with body unread. Draining what is left returns the
+	// connection to the idle pool; a bare Close past net/http's
+	// post-close drain band sent it to TIME_WAIT, so every probe wave
+	// dialed fresh and left a socket behind. The bound covers the
+	// scanner's whole budget plus the frame it stopped on, so a stream
+	// the scan could legally have read drains whole; past it the
+	// connection is not reused, which is what closing undrained did.
+	defer bearer.DrainAndCloseCtx(resp.Body, probeStreamMax+probeLineMax, ctx)
 	if jsonNotStream(resp.Header.Get("Content-Type")) {
 		return readOpenAIJSON(resp.Body)
 	}
@@ -191,20 +200,39 @@ var openaiShapes = []openaiShape{shapeBoth, shapeCompletion, shapeLegacy, shapeR
 // server's request shape, which does not vary with the model. An engine that
 // serves two models only one of which refuses a shape still has to walk to
 // find out, and the memo is rewritten from the answer either way.
-var shapeMemo sync.Map // base URL -> openaiShape
+//
+// Bounded at shapeMemoMax entries with the oldest evicted first: a memo
+// keyed by a caller-supplied base URL with no eviction grows one entry per
+// distinct endpoint for the life of the process, and a forgotten shape only
+// costs one re-walk, never correctness.
+const shapeMemoMax = 64
+
+var shapeMemo = map[string]openaiShape{} // base URL -> openaiShape
+var shapeMemoOrder []string              // bases in first-stored order, for eviction
 
 // shapeMemoMu makes rememberShape's compare-and-store atomic. Without it the
 // check-then-act lets a stale probe downgrade the memo (see rememberShape).
+// It also guards shapeMemo and shapeMemoOrder, which memoShape reads.
 var shapeMemoMu sync.Mutex
 
 // memoShape returns the shape that last answered for base, if any.
 func memoShape(base string) (openaiShape, bool) {
-	v, ok := shapeMemo.Load(base)
+	shapeMemoMu.Lock()
+	defer shapeMemoMu.Unlock()
+	shape, ok := shapeMemo[base]
 	if !ok {
 		return shapeBoth, false
 	}
-	shape, ok := v.(openaiShape)
-	return shape, ok
+	return shape, true
+}
+
+// memoShapeLocked is memoShape for a caller already holding shapeMemoMu.
+func memoShapeLocked(base string) (openaiShape, bool) {
+	shape, ok := shapeMemo[base]
+	if !ok {
+		return shapeBoth, false
+	}
+	return shape, true
 }
 
 // rememberShape records the shape that answered for base. A shape later in the
@@ -219,8 +247,32 @@ func memoShape(base string) (openaiShape, bool) {
 func rememberShape(base string, shape openaiShape) {
 	shapeMemoMu.Lock()
 	defer shapeMemoMu.Unlock()
-	if prev, ok := memoShape(base); !ok || shape > prev {
-		shapeMemo.Store(base, shape)
+	prev, recorded := memoShapeLocked(base)
+	if recorded && shape <= prev {
+		return
+	}
+	if !recorded {
+		shapeMemoOrder = append(shapeMemoOrder, base)
+		for len(shapeMemoOrder) > shapeMemoMax {
+			victim := shapeMemoOrder[0]
+			shapeMemoOrder = shapeMemoOrder[1:]
+			delete(shapeMemo, victim)
+		}
+	}
+	shapeMemo[base] = shape
+}
+
+// forgetShapeLocked drops base's memo. Caller holds shapeMemoMu.
+func forgetShapeLocked(base string) {
+	if _, ok := shapeMemo[base]; !ok {
+		return
+	}
+	delete(shapeMemo, base)
+	for i, b := range shapeMemoOrder {
+		if b == base {
+			shapeMemoOrder = append(shapeMemoOrder[:i], shapeMemoOrder[i+1:]...)
+			break
+		}
 	}
 }
 
@@ -232,7 +284,7 @@ func rememberShape(base string, shape openaiShape) {
 func forgetShape(base string) {
 	shapeMemoMu.Lock()
 	defer shapeMemoMu.Unlock()
-	shapeMemo.Delete(base)
+	forgetShapeLocked(base)
 }
 
 // forgetShapeUpTo drops base's memo only while it names no shape beyond the
@@ -242,8 +294,8 @@ func forgetShape(base string) {
 func forgetShapeUpTo(base string, refused openaiShape) {
 	shapeMemoMu.Lock()
 	defer shapeMemoMu.Unlock()
-	if prev, ok := memoShape(base); !ok || prev <= refused {
-		shapeMemo.Delete(base)
+	if prev, ok := memoShapeLocked(base); !ok || prev <= refused {
+		forgetShapeLocked(base)
 	}
 }
 
