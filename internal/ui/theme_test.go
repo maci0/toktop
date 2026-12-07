@@ -419,3 +419,36 @@ func TestPlainViewCarriesNoFooterStyling(t *testing.T) {
 		t.Errorf("plain frame carries ANSI escapes:\n%q", out)
 	}
 }
+
+// Opening the key reference in the plain view used to paint the drawn,
+// bordered box over the report: the one screen-reader path carried SGR runs
+// and box glyphs exactly when its reader asked what the keys do.
+func TestPlainHelpCarriesNoStyling(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	defer lipgloss.SetColorProfile(prev)
+
+	m := New(Config{Version: "t", Plain: true}, nil)
+	m.snap = busySnap()
+	m.w, m.h, m.ready = 100, 30, true
+	nm, _ := m.Update(keyMsg("?"))
+	m = nm.(Model)
+	if !m.help {
+		t.Fatal("? did not open help in the plain view")
+	}
+	out := m.View()
+	for _, want := range []string{"KEYS", "action keys are muted here", "q / ctrl+c", "space", "--plain"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("plain help lost %q:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"\x1b", "┌", "│"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("plain help carries drawn-frame %q:\n%q", bad, out)
+		}
+	}
+	cold := New(Config{Version: "t", Plain: true}, nil)
+	if out := cold.View(); strings.Contains(out, "\x1b") {
+		t.Errorf("unready plain frame carries ANSI escapes:\n%q", out)
+	}
+}

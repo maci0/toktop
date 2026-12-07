@@ -384,7 +384,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "esc":
 			if m.focusAgents {
 				m.focusAgents = false
-				return m, nil
+				return m, m.titleCmd()
 			}
 			return m, tea.Quit
 		case " ", "space":
@@ -521,7 +521,7 @@ func (m Model) updateHelpKey(key string) (Model, tea.Cmd) {
 // where the frame gets its surface; the plain report is the exception and is
 // left as bare text (see renderPlain).
 func (m Model) View() string {
-	if m.cfg.Plain && m.ready {
+	if m.cfg.Plain {
 		return m.draw()
 	}
 	return paintBackdrop(m.draw(), m.w)
@@ -533,6 +533,9 @@ func (m Model) draw() string {
 	// agents view each read a different slice of it and the retained feed is
 	// long enough that walking it per consumer shows up in a frame.
 	if !m.ready {
+		if m.cfg.Plain {
+			return "\n  toktop is warming up…"
+		}
 		// Same glyph the probe panel uses for work in progress: the status
 		// vocabulary stays monochrome terminal glyphs, no color emoji.
 		return "\n  " + styleWarn.Render("● toktop is warming up…")

@@ -222,6 +222,9 @@ func (m Model) helpScrollMax() int {
 }
 
 func (m Model) renderHelp() string {
+	if m.cfg.Plain {
+		return m.renderPlainHelp()
+	}
 	var b strings.Builder
 	// The overlay replaces the whole screen, so it carries the same bold
 	// title every panel does; without one it reads as an untitled fragment.
@@ -255,6 +258,28 @@ func (m Model) renderHelp() string {
 	}
 	placed := lipgloss.Place(m.w, m.h, lipgloss.Center, lipgloss.Center, box)
 	return clipBlock(placed, m.w, m.h)
+}
+
+// renderPlainHelp is the plain report's key reference: the same rows the
+// drawn box lists, as bare lines with no border, centering or styling, so
+// the screen-reader path never meets the drawn frame's SGR runs or box
+// glyphs (WCAG 1.1.1, 1.3.1). Nothing is windowed: the terminal scrolls,
+// the way renderPlain lets it.
+func (m Model) renderPlainHelp() string {
+	// The full row list, whatever the pane: this report scrolls instead of
+	// clipping, so the compact branch's short forms buy nothing here.
+	wide := m
+	wide.w, wide.h = max(wide.w, minDashW), max(wide.h, minDashH)
+	var b strings.Builder
+	b.WriteString("KEYS\n")
+	b.WriteString("action keys are muted here\n")
+	for _, r := range wide.helpRows() {
+		if r[0] == "" && r[1] == "" {
+			continue
+		}
+		b.WriteString(strings.TrimRight(padTo(r[0], 12)+r[1], " ") + "\n")
+	}
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // helpScrollLabel says what up and down will reach, so the reader knows the

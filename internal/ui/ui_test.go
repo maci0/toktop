@@ -2701,13 +2701,17 @@ func TestKeyMapCaseInsensitiveAndDismiss(t *testing.T) {
 		t.Error("Q with help open did not dismiss help")
 	}
 
-	// esc unfocuses agents without quitting
+	// esc unfocuses agents without quitting, and republishes the title
+	// without the agents segment: the title is the state a reader arriving
+	// at the window hears, so a stale "(agents)" outlives the view it named.
 	m.focusAgents = true
-	if cmd := key("esc"); cmd != nil {
-		t.Error("esc while focused on agents must not quit")
-	}
+	cmd := key("esc")
+	assertDoesNotQuit(t, "esc while focused on agents", cmd)
 	if m.focusAgents {
 		t.Error("esc while focused on agents did not unfocus")
+	}
+	if cmd == nil || fmt.Sprintf("%v", cmd()) != "toktop" {
+		t.Errorf("esc unfocus published %v, want the bare title", cmd)
 	}
 }
 
