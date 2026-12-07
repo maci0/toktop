@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -477,9 +476,6 @@ func TestLockHelperProcess(t *testing.T) {
 // process that is still running; once that process is gone the same aged
 // lock breaks as before.
 func TestLiveHolderLockIsNotBrokenByAgeAlone(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("pidAlive has no Windows reading; the age-only break stands there")
-	}
 	helper := exec.Command(os.Args[0], "-test.run=TestLockHelperProcess")
 	helper.Env = append(os.Environ(), "LOCKFILE_TEST_HELPER=1")
 	if _, err := helper.StdinPipe(); err != nil {
