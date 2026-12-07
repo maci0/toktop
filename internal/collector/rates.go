@@ -203,7 +203,7 @@ func httpPort(u *url.URL) int {
 // belongs to it.
 func loopbackPort(addr string) (port int, loopback bool) {
 	u, err := url.Parse(addr)
-	if err != nil {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return 0, false
 	}
 	host := u.Hostname()
