@@ -71,3 +71,26 @@ func TestSweepStaleTempsReportsNothingOnACleanSweep(t *testing.T) {
 		t.Errorf("the aged staging file survived the sweep: %v", err)
 	}
 }
+
+// A removal the sweep flushed cannot be taken back by a crash: without the
+// directory flush after the unlink, the entry comes back on the next boot
+// and a resurrected staging file is read as a killed write, so the next
+// store loss is recovered from a copy that predates the deletion the sweep
+// already settled.
+func TestSweepStaleTempsFlushesTheRemoval(t *testing.T) {
+	dir := t.TempDir()
+	aged := filepath.Join(dir, "toktop.tmp-old")
+	if err := os.WriteFile(aged, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-StaleTempAge - time.Hour)
+	if err := os.Chtimes(aged, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := SweepStaleTemps(dir, "toktop.tmp", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(aged); !os.IsNotExist(err) {
+		t.Fatalf("the swept staging file is still there: %v", err)
+	}
+}

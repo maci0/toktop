@@ -201,3 +201,36 @@ func drillKey(t *testing.T) (string, error) {
 	}
 	return fields[0] + " " + fields[1], nil
 }
+
+// The backup example has to leave the failure domain it covers. An archive
+// written under $HOME sits in the directory the store copies already share:
+// a lost home directory or a compromised account takes the archive with the
+// store, and the round trip above proves only that it can be restored from
+// the same host that still holds it. The section therefore names a
+// destination outside that domain and never the one inside it.
+func TestTheDocumentedBackupLeavesTheFailureDomain(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join(moduleRoot, filepath.FromSlash(recoveryTable)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(doc)
+	idx := strings.Index(body, "## Backing the store up")
+	if idx < 0 {
+		t.Fatal("the backup section is missing")
+	}
+	section, _, ok := strings.Cut(body[idx:], "\n## ")
+	if !ok {
+		t.Fatal("the backup section has no following section to bound it")
+	}
+	for _, bad := range []string{"$HOME/toktop-store-", `"$HOME/toktop-store`} {
+		if strings.Contains(section, bad) {
+			t.Errorf("the backup section writes the archive to %q: a copy under $HOME is in the "+
+				"failure domain the copies beside the store already share, so it survives "+
+				"neither a lost home directory nor a compromised account", bad)
+		}
+	}
+	if !strings.Contains(section, "backup_dir") {
+		t.Errorf("the backup section names no destination outside the failure domain; " +
+			"an archive the credential holding the store can delete is not a backup")
+	}
+}

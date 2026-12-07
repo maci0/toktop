@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"sync/atomic"
 	"time"
 
@@ -128,6 +129,17 @@ func With(lock, owner string, p Policy, redact func(string) string, fn func() er
 				if rerr := os.Remove(lock); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 					err = errors.Join(err, fmt.Errorf("cannot release the lock at %s: %w",
 						redact(lock), redactPathErr(redact, rerr)))
+				} else if rerr == nil {
+					// Flushing the unlink keeps a crash from resurrecting
+					// this lock beside a store whose write already landed:
+					// the resurrected file is then a stale lock the next
+					// caller waits out and breaks, holding the section it
+					// was meant to serialize. core.SyncDir reports nil on
+					// Windows, where the journal makes the unlink durable.
+					if serr := core.SyncDir(filepath.Dir(lock)); serr != nil {
+						err = errors.Join(err, fmt.Errorf("released the lock at %s, but the removal is not durable and a crash can bring it back: %w",
+							redact(lock), redactPathErr(redact, serr)))
+					}
 				}
 			}()
 			return fn()
@@ -155,7 +167,13 @@ func With(lock, owner string, p Policy, redact func(string) string, fn func() er
 		// running.
 		if info, serr := os.Stat(lock); serr == nil && core.Age(now(), info.ModTime()) > p.Stale {
 			if breakErr = os.Remove(lock); breakErr == nil {
-				continue
+				// An unflushed break resurrects beside the acquisition
+				// that replaced it, so two holders stand at once: flush
+				// the unlink beside this lock before taking it again.
+				breakErr = core.SyncDir(filepath.Dir(lock))
+				if breakErr == nil {
+					continue
+				}
 			}
 		}
 		if now().After(deadline) {

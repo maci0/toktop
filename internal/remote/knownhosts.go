@@ -445,6 +445,15 @@ func writeKnownHosts(path string, store map[string]string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+	// The first write creates the store directory, and syncStoreDir flushes
+	// only that directory: a crash can then lose the directory entry itself,
+	// taking the durable store and its copy with it and reading as a fresh
+	// re-TOFU. Flushing the parent makes the directory the rename lands in
+	// survive the crash the rename was flushed for.
+	if err := core.SyncDir(filepath.Dir(dir)); err != nil {
+		return fmt.Errorf("created %s, but the directory is not durable and a crash can lose the store inside it: %w",
+			core.RedactHome(dir), err)
+	}
 	var b strings.Builder
 	for _, host := range slices.Sorted(maps.Keys(store)) {
 		b.WriteString(store[host] + "\n")
@@ -990,6 +999,15 @@ func replaceFile(tmpName, path string) error {
 	if rerr := os.Rename(tmpName, path); rerr != nil {
 		if berr := os.Rename(displaced, path); berr != nil {
 			return fmt.Errorf("%w (could not restore the previous store: %w)", rerr, berr)
+		}
+		// The rollback rename is the one that puts the previous pins back,
+		// so it gets the same flush the successful path returns through:
+		// unflushed, a crash can lose it and leave the store missing with
+		// the displaced copy beside it — recovered, but only because the
+		// mark survived the same crash that took the rename.
+		if serr := core.SyncDir(filepath.Dir(path)); serr != nil {
+			return fmt.Errorf("%w (restored %s, but the rename is not durable and a crash can lose it: %w)",
+				rerr, core.RedactHome(path), serr)
 		}
 		return rerr
 	}

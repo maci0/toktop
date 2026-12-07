@@ -125,20 +125,27 @@ of a live directory is stale the moment it lands.
 
 ```sh
 store=~/.config/toktop        # or $XDG_CONFIG_HOME/toktop
-tar -czf "$HOME/toktop-store-$(date +%F).tgz" -C "$(dirname "$store")" toktop
+backup_dir=/media/you/backup  # a path outside the store's failure domain, below
+mkdir -p "$backup_dir"
+tar -czf "$backup_dir/toktop-store-$(date +%F).tgz" -C "$(dirname "$store")" toktop
 ```
 
-Put the archive where the same credential cannot delete it from, since a
-credential holding the store holds this copy too: another machine, another
-account, or removable media that is not the home directory. A copy kept beside
-the store protects against nothing the copies beside the store do not already.
+The archive has to leave the failure domain it covers, so `$backup_dir` is not
+under `$HOME` and not deletable by the credential that holds the store: a
+second machine over ssh or a sync share under a different account, or
+removable media. Writing the archive under `$HOME`, as an earlier version of
+this step did, puts it in the same directory the store's copies already share:
+a lost home directory or a compromised account takes the archive with the
+store, and the gap the restore then closes by hand is the whole backup. Put
+the archive where the same credential cannot delete it from, since a
+credential holding the store holds this copy too.
 
 Verify the archive, because a backup that was never restored is a hypothesis.
 `tar -tzf` lists what it holds, and the store's own check is the one
 [verifying a restore](#verifying-a-restore) uses:
 
 ```sh
-archive="$HOME/toktop-store-$(date +%F).tgz"
+archive="$backup_dir/toktop-store-$(date +%F).tgz"
 tar -tzf "$archive"                              # names toktop/known_hosts
 tmp=$(mktemp -d) && tar -xzf "$archive" -C "$tmp" \
   && ssh-keygen -l -f "$tmp/toktop/known_hosts"; rm -rf "$tmp"

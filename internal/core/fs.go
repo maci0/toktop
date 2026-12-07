@@ -73,6 +73,7 @@ func SweepStaleTemps(dir, prefix string, now time.Time) error {
 	}
 	cutoff := now.Add(-StaleTempAge)
 	var errs error
+	removed := false
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasPrefix(e.Name(), prefix) {
 			continue
@@ -85,6 +86,22 @@ func SweepStaleTemps(dir, prefix string, now time.Time) error {
 		if rerr := os.Remove(name); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 			errs = errors.Join(errs,
 				fmt.Errorf("left a staging file at %s that must be deleted: %w", name, rerr))
+		} else {
+			removed = true
+		}
+	}
+	// An unlink is a change to the directory entry, exactly like the rename
+	// SyncDir exists to flush: without the flush a crash can resurrect the
+	// staging file the sweep reported removed, and a .known_hosts-* leftover
+	// is the mark interruptedWrite reads as a killed write, so the next loss
+	// of the store is recovered from a copy that predates it rather than
+	// re-pinning as the residue of a deletion the sweep already settled.
+	// A flush that fails is reported the same way an unlink that fails is,
+	// because the removal is then not durable either.
+	if removed {
+		if serr := SyncDir(dir); serr != nil {
+			errs = errors.Join(errs,
+				fmt.Errorf("removed staging files in %s, but the removal is not durable and a crash can bring them back: %w", dir, serr))
 		}
 	}
 	return errs
@@ -109,9 +126,19 @@ func SweepStaleTemps(dir, prefix string, now time.Time) error {
 // self-update install); one helper is the only way those two cannot drift.
 func DiscardStaged(name string, err error) error {
 	rerr := os.Remove(name)
-	if rerr == nil || errors.Is(rerr, fs.ErrNotExist) {
-		return err
+	if rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+		return errors.Join(err,
+			fmt.Errorf("left a staging file at %s that must be deleted: %w", name, rerr))
 	}
-	return errors.Join(err,
-		fmt.Errorf("left a staging file at %s that must be deleted: %w", name, rerr))
+	if rerr == nil {
+		// The unlink is a directory change like the rename it undoes: a
+		// successful write's staging file is already gone by rename, so this
+		// flush covers the failed write whose file was just unlinked, and an
+		// unflushed removal resurrects it as a leftover beside the real file.
+		if serr := SyncDir(filepath.Dir(name)); serr != nil {
+			err = errors.Join(err,
+				fmt.Errorf("removed staging file at %s, but the removal is not durable and a crash can bring it back: %w", name, serr))
+		}
+	}
+	return err
 }

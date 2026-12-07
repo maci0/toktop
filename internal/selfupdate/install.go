@@ -333,6 +333,15 @@ func installDisplacing(tmpName, self string) error {
 		if rerr := os.Rename(displaced, self); rerr != nil {
 			return fmt.Errorf("%w (could not restore original: %w)", err, rerr)
 		}
+		// The rollback rename puts the only copy of the previous binary
+		// back at the installed path, so it gets the same flush the
+		// successful path returns through: unflushed, a crash leaves the
+		// host with no binary at the path and the copy under the displaced
+		// name, which is the state restoreDisplaced exists to end.
+		if serr := core.SyncDir(filepath.Dir(self)); serr != nil {
+			return fmt.Errorf("%w (restored %s, but the rename is not durable and a crash can lose the only copy: %w)",
+				err, core.RedactHome(self), serr)
+		}
 		return err
 	}
 	if err := core.SyncDir(filepath.Dir(self)); err != nil {
