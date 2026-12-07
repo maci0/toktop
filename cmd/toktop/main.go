@@ -469,7 +469,11 @@ func runMain() int {
 			return exitFailure
 		}
 		if srv != nil {
-			defer srv.Close()
+			defer func() {
+				if cerr := srv.Close(); cerr != nil {
+					fmt.Fprintf(os.Stderr, "toktop: ingest close: %v\n", cerr)
+				}
+			}()
 		}
 	}
 

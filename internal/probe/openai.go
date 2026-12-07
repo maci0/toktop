@@ -267,8 +267,12 @@ func postOpenAI(ctx context.Context, url, model, base string) (*http.Response, e
 	}
 	var err error
 	for _, shape := range openaiShapes[from:] {
+		body, berr := openaiBody(model, shape)
+		if berr != nil {
+			return nil, fmt.Errorf("%s: %w", url, berr)
+		}
 		var resp *http.Response
-		if resp, err = postJSON(ctx, url, openaiBody(model, shape)); err == nil {
+		if resp, err = postJSON(ctx, url, body); err == nil {
 			rememberShape(base, shape)
 			return resp, nil
 		}
@@ -287,7 +291,7 @@ func postOpenAI(ctx context.Context, url, model, base string) (*http.Response, e
 // caps the generation and asks for a single choice; what differs is the field
 // naming that cap and, on shapeReasoning, whether a sampling value is sent at
 // all.
-func openaiBody(model string, shape openaiShape) []byte {
+func openaiBody(model string, shape openaiShape) ([]byte, error) {
 	m := map[string]any{
 		"model": model,
 		"messages": []map[string]string{
@@ -317,8 +321,11 @@ func openaiBody(model string, shape openaiShape) []byte {
 		m["max_completion_tokens"] = probeTokens
 		m["stream_options"] = map[string]bool{"include_usage": true}
 	}
-	body, _ := json.Marshal(m)
-	return body
+	body, err := json.Marshal(m)
+	if err != nil {
+		return nil, fmt.Errorf("encode probe request for model %q: %w", model, err)
+	}
+	return body, nil
 }
 
 type openaiChunk struct {

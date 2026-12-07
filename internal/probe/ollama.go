@@ -16,7 +16,7 @@ import (
 // whose terminal frame carries the engine's own eval_count and eval_duration
 // and whose stream is NDJSON rather than SSE.
 func probeOllama(ctx context.Context, r Request, s *core.ProbeSample) (tokens int, evalDur, ttft time.Duration, err error) {
-	body, _ := json.Marshal(map[string]any{
+	body, err := json.Marshal(map[string]any{
 		"model":  r.Model,
 		"prompt": promptText,
 		"stream": true,
@@ -30,6 +30,9 @@ func probeOllama(ctx context.Context, r Request, s *core.ProbeSample) (tokens in
 			"temperature": 0.2,
 		},
 	})
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("encode probe request for %s: %w", r.Base, err)
+	}
 	resp, err := postJSON(ctx, r.Base+"/api/generate", body)
 	if err != nil {
 		return 0, 0, 0, err

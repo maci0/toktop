@@ -182,8 +182,15 @@ func attachRemote(ctx context.Context, tgt remote.Target) ([]provider.Provider, 
 				// (read tcp 10.0.0.5:52001->203.0.113.9:22), both of which
 				// the audit twin for this drop already drops. A user's
 				// terminal is not the one place the account may stand.
+				// Err is set by watchClose before Done fires on the drop
+				// path, and left nil by a deliberate Close; guard anyway so
+				// a future Close-first ordering cannot panic this goroutine.
+				reason := "connection closed"
+				if err := cli.Err(); err != nil {
+					reason = tgt.RedactUser(core.RedactHome(err.Error()))
+				}
 				fmt.Fprintf(os.Stderr, "toktop: ssh connection to %s lost (%s)\n", operatorText(tgt.Host),
-					logcfg.RedactedField(tgt.RedactUser(core.RedactHome(cli.Err().Error())), logcfg.FieldCap))
+					logcfg.RedactedField(reason, logcfg.FieldCap))
 			}
 		}
 		// Close on both paths: watchClose reclaims listeners after a drop,
