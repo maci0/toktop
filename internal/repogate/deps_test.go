@@ -500,49 +500,22 @@ func pythonPins(t *testing.T) []string {
 	return names
 }
 
-// pythonUnhashed names the pins written as a bare version, with no
-// --hash=sha256 line beside them, and why the hash is not there. A hash is
-// what makes a registry swap of that file fail the install, so a pin without
-// one takes whatever the index serves for the version. Every name is a
-// distribution whose wheel carries a platform and interpreter tag
-// (readable as the Tag: lines in the installed .dist-info/WHEEL), so hashing
-// the one wheel a developer happens to have would refuse every other
-// OS/arch/CPython. A pin added to a requirements file is either hashed or
-// added here with its reason, and both directions fail the run when they name
-// a pin that is gone.
-var pythonUnhashed = map[string]string{
-	"ast-serialize": "wheel is tagged for one interpreter and platform",
-	"black":         "wheel is tagged for one interpreter and platform",
-	"librt":         "wheel is tagged for one interpreter and platform",
-	"mypy":          "wheel is tagged for one interpreter and platform",
-	"pillow":        "wheel is tagged for one interpreter and platform",
-	"pytokens":      "wheel is tagged for one interpreter and platform",
-	"pyyaml":        "wheel is tagged for one interpreter and platform",
-	"ruff":          "wheel is tagged for one interpreter and platform",
-}
-
 // TestPythonPinsAreExactAndHashed fails when a pin in scripts/ is not an
-// exact name==version, or is exact and carries no sha256 and is not on the
-// list of pins the tree decided to run unhashed. Neither failure was caught
-// before: pythonPins read a range as part of the distribution's name, so a
-// pin that had drifted to `>=` only tripped the documentation check by
-// accident, and nothing in the run looked at the hash lines at all, so the
-// claim in docs/DEPENDENCIES.md that the pure-Python packages are hashed had
-// no gate under it.
+// exact name==version, or carries no sha256 hash line. A hash is what makes
+// a registry swap of that file fail the install, and the Makefile installs
+// with --require-hashes, so an unhashed pin fails at install time too: this
+// test names it at review time instead. Every pin is hashed, including the
+// per-platform wheels, which list every wheel for the interpreter
+// .python-version pins. Neither failure was caught before: pythonPins read
+// a range as part of the distribution's name, so a pin that had drifted to
+// `>=` only tripped the documentation check by accident, and nothing in the
+// run looked at the hash lines at all, so the claim in docs/DEPENDENCIES.md
+// that the packages are hashed had no gate under it.
 func TestPythonPinsAreExactAndHashed(t *testing.T) {
 	records := pythonPinRecords(t)
 	for _, pin := range records {
-		_, exempt := pythonUnhashed[pin.name]
-		if pin.hashes == 0 && !exempt {
-			t.Errorf("scripts/%s: %s==%s carries no --hash=sha256 line and is not in pythonUnhashed; hash it, or record it there with the reason", pin.file, pin.name, pin.version)
-		}
-		if pin.hashes > 0 && exempt {
-			t.Errorf("scripts/%s: %s==%s carries a hash and is still in pythonUnhashed; drop it from that list", pin.file, pin.name, pin.version)
-		}
-	}
-	for name := range pythonUnhashed {
-		if !slices.ContainsFunc(records, func(pin pythonPin) bool { return pin.name == name }) {
-			t.Errorf("pythonUnhashed names %s, which no requirements file pins any more", name)
+		if pin.hashes == 0 {
+			t.Errorf("scripts/%s: %s==%s carries no --hash=sha256 line; hash every wheel uv can select for the pinned interpreter, or --require-hashes refuses the install", pin.file, pin.name, pin.version)
 		}
 	}
 }

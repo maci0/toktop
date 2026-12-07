@@ -47,6 +47,11 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 - `make test` screenshot tests no longer silently skip on a fresh clone: the
   test target builds the pinned Python env under `dist/` (`make scripts-env`)
   before running, matching CI, and says so when it cannot.
+- The Python tool env now installs with `--require-hashes`, and every pin in
+  `scripts/requirements.txt` and `scripts/requirements-dev.txt` carries its
+  sha256 hashes, so a wheel with no listed hash fails closed instead of
+  installing unchecked; `docs/DEPENDENCIES.md` also records termenv as linked
+  through lipgloss rather than test-only.
 
 ### Added
 

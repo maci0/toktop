@@ -3,9 +3,12 @@
 # Exact pins: a newer release must arrive as a reviewed bump, not an implicit install.
 # pyte is LGPLv3 (wcwidth and pillow are MIT). This renderer is a local developer
 # tool and is not linked into the toktop binary.
-# Wheel sha256 on the pure-Python packages: a registry swap of those files
-# fails the install. Pillow ships per-platform wheels, so it stays a version
-# pin only; hashing one wheel would refuse every other OS/arch/CPython.
+# Every pin carries its sha256 hashes, and the Makefile installs with
+# --require-hashes, so a registry swap of any wheel fails the install.
+# Pillow ships per-platform wheels, so its hashes name every cp312 wheel:
+# .python-version pins 3.12.12, so a hash for another interpreter buys
+# nothing and goes stale the moment the pin moves. A pin with no matching
+# hash fails closed instead of installing whatever the index serves.
 pyte==0.8.2 \
     --hash=sha256:85db42a35798a5aafa96ac4d8da78b090b2c933248819157fc0e6f78876a0135
 wcwidth==0.9.4 \
@@ -38,4 +41,13 @@ wcwidth==0.9.4 \
     --hash=sha256:f279f32c8e206a9092fa350e53ca0c2bd8072e45b1c9fd31bb6d476b59b591c4 \
     --hash=sha256:f28d77153303450ee13ebbe888297e75cf532c754555b6cabafc9bdda16c421c \
     --hash=sha256:fd8d57d3cdfe570e3265c8fab1885c24e34ef40889c0759c0c304a19e9835954
-pillow==13.0.0
+pillow==13.0.0 \
+    --hash=sha256:67c8d44ad89fa7eb88de5d6ef6199b1e03dd24974f85a67639fc8badb801fe79 \
+    --hash=sha256:fc481f742ccda20e9ed760b8f978dff50f2a4e9bc253ac167fb0a05b0783ef52 \
+    --hash=sha256:8bf295fe459343bc6093c8e5e0df60bfa189e0fcb775a22e2c2488fdeccc6c0d \
+    --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca \
+    --hash=sha256:4bd024d567eca931b668978d672dba914d4b8e2628e2c3073a2ad178de8a2620 \
+    --hash=sha256:23edf4ec4b6f4f240e8df6e4985e9ee2ced86474632433e55fb1e2548744bf40 \
+    --hash=sha256:02464da86f561f410e13b061ec37c3068a9cb557a095494157742d07b3c24a27 \
+    --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b \
+    --hash=sha256:c3bc8ee0271387e0b1e3ad0ff893645990a656e79bf9c42f4f734a3642b11d51

@@ -48,11 +48,11 @@ and checksummed beside the third-party texts, so a downloaded binary carries
 the notice covering it rather than pointing at a repository the downloader may
 never open.
 
-## Go, never linked into a release binary
+## Go, direct for tests, linked through lipgloss
 
 | Module | License | Why it is here |
 | --- | --- | --- |
-| github.com/muesli/termenv | MIT | Terminal capability detection, read by the UI theme and perf tests (`internal/ui/theme_test.go`, `internal/ui/perf_bench_test.go`). Direct so those tests measure one pinned version, which no released binary imports. |
+| github.com/muesli/termenv | MIT | Terminal capability detection. `internal/ui`'s tests read it to pin a color profile (`internal/ui/theme_test.go`, `internal/ui/perf_bench_test.go`); lipgloss also imports it, so the module is linked into the binary as lipgloss's dependency and its license ships in the licenses asset like every other linked module. Direct so those tests measure one pinned version rather than whatever lipgloss resolves. |
 
 ## Go, tooling only
 
@@ -99,18 +99,13 @@ a release artifact. `make check-yaml` is here for the same reason: it lints
 `.github/workflows/`, `.github/dependabot.yml` and `docs/openapi.yaml`, which
 nothing else in the tree parses. The interpreter is pinned exactly in `.python-version` and
 the Makefile passes it to `uv venv` as `--python`, so the pins below fix both
-what is installed and what it is installed into. The pins are exact, with
-sha256 hashes on the pure-Python
-packages (a registry swap of those files fails the install). pillow, pytokens
-and pyyaml ship per-platform or per-interpreter wheels only, so they stay
-version pins: hashing
-one wheel would refuse every other OS/arch/CPython. mypy and its compiled
-runtime deps (librt, ast-serialize), and the two tool executables black and
-ruff, are in that second group for the same reason. The `Tag:` lines in an
-installed `.dist-info/WHEEL` name which wheels those are; `pythonUnhashed` in
-`internal/repogate/deps_test.go` is the list, and the test fails on a pin
-that is neither hashed nor on it. The install runs with
-`--no-deps`, so the two files are the entire closure: nothing is resolved out
+what is installed and what it is installed into. The pins are exact, and
+every pin carries sha256 hashes (a registry swap of any wheel fails the
+install). Per-platform wheels list every hash for the interpreter the pin
+names, the universal wheel included where one exists, so a wheel with no
+listed hash refuses to install instead of being taken unchecked. The
+install runs with `--no-deps --require-hashes`, so the two files are the
+entire closure: nothing is resolved out
 of the index to satisfy a dependency the files do not name, and a tool that
 grows one fails its first run rather than pulling an unpinned package. That
 includes the analyzers' own requirements: yamllint used to run through `uvx`,
@@ -197,10 +192,9 @@ the runner image carrying them.
   for the tool that invocation names.
 - `TestPythonPinsAreExactAndHashed`, same file: every pin in the two
   requirements files is `name==version`, so a range cannot arrive by editing
-  one character of a pin, and every pin carries a sha256 unless
-  `pythonUnhashed` names it. Both directions fail the run: a pin that gains a
-  hash has to come off that list, and a name on it that no file pins any more
-  is a stale exception.
+  one character of a pin, and every pin carries a sha256 hash line. The
+  install runs with `--require-hashes`, so an unhashed pin fails there too;
+  the test names it at review time.
 - `TestPythonRuntimePinsAreUsed`, same file: every pin in
   `scripts/requirements.txt` is either imported by a file under `scripts/` or
   named in `pythonClosure` as a requirement of a pin that is. The install runs

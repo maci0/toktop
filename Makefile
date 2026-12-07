@@ -401,8 +401,11 @@ endif
 # The Python tool env, built under dist/ (gitignored) by `uv pip install`.
 # Not `uv run --with-requirements`: that resolves and installs the same pins
 # but discards the `--hash` lines in the requirements files, so a swapped file
-# on the index installed silently. `uv pip install` verifies each hash it is
-# given, which is what scripts/requirements-dev.txt documents.
+# on the index installed silently. `uv pip install --require-hashes`
+# refuses any pin with no listed hash, which is what
+# scripts/requirements-dev.txt documents: every pin is hashed, so a pin
+# that loses its hash fails the install closed instead of falling back
+# to whatever the index serves.
 # --no-deps because the requirements files already spell out black's and
 # ruff's closure. Without it a tool that grows a dependency has it resolved
 # and installed at whatever the index serves that minute, unhashed and
@@ -1881,7 +1884,7 @@ $(SCRIPTS_BIN)/.stamp: scripts/requirements-dev.txt scripts/requirements.txt .py
 	@$(MAKE) --no-print-directory require-uv
 	@mkdir -p $(DIST)
 	@uv venv --quiet --clear --python $(PY_PIN) $(SCRIPTS_ENV)
-	@VIRTUAL_ENV=$(SCRIPTS_ENV) uv pip install --quiet --no-deps -r scripts/requirements-dev.txt
+	@VIRTUAL_ENV=$(SCRIPTS_ENV) uv pip install --quiet --no-deps --require-hashes -r scripts/requirements-dev.txt
 	@touch $@
 
 .PHONY: scripts-check
