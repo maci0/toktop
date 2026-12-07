@@ -488,6 +488,15 @@ func (c *Collector) pruneStaleKeys() {
 		}
 	}
 	keys = keys[:0]
+	for k := range c.histIn {
+		keys = append(keys, k)
+	}
+	for _, k := range keys {
+		if !names[k] {
+			delete(c.histIn, k)
+		}
+	}
+	keys = keys[:0]
 	for k := range c.prev {
 		keys = append(keys, k)
 	}
@@ -512,6 +521,30 @@ func (c *Collector) pruneStaleKeys() {
 	for _, k := range keys {
 		if !names[k] {
 			delete(c.errFold, k)
+		}
+	}
+	keys = keys[:0]
+	for k := range c.lastModel {
+		keys = append(keys, k)
+	}
+	for _, k := range keys {
+		if !names[k] {
+			delete(c.lastModel, k)
+		}
+	}
+	for k := range c.kvPct {
+		if !names[k] {
+			delete(c.kvPct, k)
+		}
+	}
+	for k := range c.slow {
+		if !names[k] {
+			delete(c.slow, k)
+		}
+	}
+	for k := range c.scrape {
+		if !names[k] {
+			delete(c.scrape, k)
 		}
 	}
 	c.probeMu.Lock()

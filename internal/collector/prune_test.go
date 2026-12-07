@@ -48,5 +48,20 @@ func TestPruneStaleKeysOnClaimRun(t *testing.T) {
 	if _, ok := c.probeDown["stale"]; ok {
 		t.Fatal("probeDown stale kept")
 	}
+	if _, ok := c.histIn["stale"]; ok {
+		t.Fatal("histIn stale kept")
+	}
+	if _, ok := c.slow["stale"]; ok {
+		t.Fatal("slow stale kept")
+	}
+	if _, ok := c.scrape["stale"]; ok {
+		t.Fatal("scrape stale kept")
+	}
+	if _, ok := c.lastModel["stale"]; ok {
+		t.Fatal("lastModel stale kept")
+	}
+	if _, ok := c.kvPct["stale"]; ok {
+		t.Fatal("kvPct stale kept")
+	}
 	c.releaseRun()
 }
