@@ -86,7 +86,7 @@ func norm(v, vMax float64) float64 {
 	if vMax <= 0 || math.IsNaN(vMax) || !(v > 0) {
 		return 0
 	}
-	return clamp01(v / vMax)
+	return core.Clamp01(v / vMax)
 }
 
 // unitRound is the fraction a value must reach in the next unit up for the

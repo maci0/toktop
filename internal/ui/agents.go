@@ -143,7 +143,7 @@ func agentRows(rates []core.AgentRate, now time.Time) []string {
 		case r.ViaEngine != "":
 			rate = dim("via " + shorten(core.SingleLine(r.ViaEngine), 18))
 		case r.TokPS > 0:
-			rate = wrap(valueFgRun(heatColor(clamp01(r.TokPS/60))),
+			rate = wrap(valueFgRun(heatColor(core.Clamp01(r.TokPS/60))),
 				"▲ "+fmtRate(r.TokPS)+" tok/s")
 		}
 		tok := dim("▲" + fmtCount(r.Tokens))

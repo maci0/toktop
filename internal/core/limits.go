@@ -142,5 +142,42 @@ func SatAddSpan(a, b time.Duration) time.Duration {
 	if a > MaxEventSpan-b {
 		return MaxEventSpan
 	}
+	// Both legs positive and in range: the plain sum cannot wrap.
 	return a + b
+}
+
+// Clamp01 bounds v to [0, 1], collapsing NaN and negatives to zero: a
+// vendor-reported or derived fraction that is not positive is not a
+// measurement, so the rendering that asked for it shows nothing rather than
+// a negative bar. One helper because three packages clamp fractions the
+// same way and a missing NaN guard in one of them showed a bar where the
+// others showed nothing.
+func Clamp01(v float64) float64 {
+	if !(v > 0) { // also catches NaN: every comparison with it is false
+		return 0
+	}
+	if v > 1 {
+		return 1
+	}
+	return v
+}
+
+// ClampFloat bounds v to [lo, hi]. Unlike Clamp01 it imposes no NaN rule:
+// min/max propagate the other operand past a NaN, so callers feeding it
+// simulated or already-validated values keep their own reading of one.
+func ClampFloat(v, lo, hi float64) float64 { return min(max(v, lo), hi) }
+
+// ClampPctMax is the ceiling on a derived CPU percentage. Many-core boxes
+// legitimately exceed 100% of one core, so the cap is far above it; it exists
+// to bound a runaway multiplier, not to describe a real load.
+const ClampPctMax = 100 * 1024
+
+// ClampPct bounds a derived CPU percentage. Counter resets must not read as
+// negative load, and a runaway multiplier must stay bounded; many-core boxes
+// legitimately exceed 100% of one core.
+func ClampPct(v float64) float64 {
+	if !(v > 0) { // also catches NaN: every comparison with it is false
+		return 0
+	}
+	return min(v, ClampPctMax)
 }

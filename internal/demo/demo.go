@@ -310,8 +310,8 @@ func (s *Source) frame(now time.Time) {
 			burst = b.outBase * 1.6
 		}
 		jitter := 1 + s.rng.NormFloat64()*0.06
-		out := clamp((b.outBase*wave+burst)*jitter, 0, 4000)
-		in := clamp((b.inBase*wave+burst*4)*jitter, 0, 20000)
+		out := core.ClampFloat((b.outBase*wave+burst)*jitter, 0, 4000)
+		in := core.ClampFloat((b.inBase*wave+burst*4)*jitter, 0, 20000)
 		s.histOut[b.label] = ring(s.histOut[b.label], out)
 		s.histIn[b.label] = ring(s.histIn[b.label], in)
 		// the stamp ring slides alongside the value rings, so every sample
@@ -319,13 +319,13 @@ func (s *Source) frame(now time.Time) {
 		s.ts[b.label] = ring(s.ts[b.label], now)
 
 		target := 45 + 40*math.Sin(s.t/14+float64(i)) + s.rng.NormFloat64()*3
-		s.kv[i] += (clamp(target, 3, 99) - s.kv[i]) * 0.15
+		s.kv[i] += (core.ClampFloat(target, 3, 99) - s.kv[i]) * 0.15
 	}
 
 	memTarget := 50 + 18*math.Sin(s.t/19) + s.rng.NormFloat64()*2
-	s.memPct += (clamp(memTarget, 20, 95) - s.memPct) * 0.12
+	s.memPct += (core.ClampFloat(memTarget, 20, 95) - s.memPct) * 0.12
 	swapTarget := 10 + 8*math.Sin(s.t/31+1) + s.rng.NormFloat64()
-	s.swapPct += (clamp(swapTarget, 0, 60) - s.swapPct) * 0.08
+	s.swapPct += (core.ClampFloat(swapTarget, 0, 60) - s.swapPct) * 0.08
 }
 
 // sysSample builds host vitals consistent with the simulated fleet.
@@ -335,7 +335,7 @@ func (s *Source) sysSample() core.SysSample {
 		CPUModel:  "Simulated EPYC 9754 (demo)",
 		MemTotal:  384 * GiB,
 		SwapTotal: 8 * GiB,
-		Load1:     clamp(1.2+math.Abs(math.Sin(s.t/21))*4+s.rng.NormFloat64()*0.1, 0, 64),
+		Load1:     core.ClampFloat(1.2+math.Abs(math.Sin(s.t/21))*4+s.rng.NormFloat64()*0.1, 0, 64),
 	}
 	sys.Load5 = sys.Load1 * 0.85
 	sys.Load15 = sys.Load1 * 0.7
@@ -350,18 +350,18 @@ func (s *Source) sysSample() core.SysSample {
 	a100 := core.GPUDevice{
 		Vendor: core.VendorNvidia, Index: 0, Name: "A100-SXM4-80GB",
 		MilliC: int(gpuBase * 1000), MemTotal: 80 * GiB,
-		MemUsed: uint64(float64(80*GiB) * clamp(45+30*math.Sin(s.t/12), 5, 99) / 100),
-		UtilPct: clamp(55+40*math.Sin(s.t/9), 0, 100),
+		MemUsed: uint64(float64(80*GiB) * core.ClampFloat(45+30*math.Sin(s.t/12), 5, 99) / 100),
+		UtilPct: core.ClampFloat(55+40*math.Sin(s.t/9), 0, 100),
 		PowerW:  280 + 120*math.Abs(math.Sin(s.t/14)),
 	}
 	h200 := a100
 	h200.Index, h200.Name, h200.MemTotal = 1, "H200-SXM-141GB", 141*GiB
-	h200.MemUsed = uint64(float64(h200.MemTotal) * clamp(50+28*math.Sin(s.t/10+2), 5, 99) / 100)
+	h200.MemUsed = uint64(float64(h200.MemTotal) * core.ClampFloat(50+28*math.Sin(s.t/10+2), 5, 99) / 100)
 	mi210 := core.GPUDevice{
 		Vendor: core.VendorAMD, Index: 0, Name: "MI210",
 		MilliC: int((gpuBase + 6) * 1000), MemTotal: 64 * GiB,
-		MemUsed: uint64(float64(64*GiB) * clamp(35+25*math.Sin(s.t/15+1), 5, 99) / 100),
-		UtilPct: clamp(40+45*math.Sin(s.t/11+3), 0, 100),
+		MemUsed: uint64(float64(64*GiB) * core.ClampFloat(35+25*math.Sin(s.t/15+1), 5, 99) / 100),
+		UtilPct: core.ClampFloat(40+45*math.Sin(s.t/11+3), 0, 100),
 		PowerW:  190 + 90*math.Abs(math.Sin(s.t/17)),
 	}
 	sys.GPUs = []core.GPUDevice{a100, h200, mi210}
@@ -502,11 +502,11 @@ func (s *Source) snapshot(now time.Time) core.Snapshot {
 			Models:   []core.ModelInfo{{Name: b.model}},
 			OutTokPS: tail(s.histOut[b.label]),
 			InTokPS:  tail(s.histIn[b.label]),
-			KVPct:    clamp(s.kv[i], 0, 100),
+			KVPct:    core.ClampFloat(s.kv[i], 0, 100),
 			TTFTms:   90 + 70*math.Abs(math.Sin(s.t/10+float64(i))),
 
-			Running:   1 + i%3 + int(clamp(math.Sin(s.t/7+float64(i))*1.5+1.5, 0, 4)),
-			Waiting:   int(clamp(math.Sin(s.t/13+float64(i*2))*3+3, 0, 24)),
+			Running:   1 + i%3 + int(core.ClampFloat(math.Sin(s.t/7+float64(i))*1.5+1.5, 0, 4)),
+			Waiting:   int(core.ClampFloat(math.Sin(s.t/13+float64(i*2))*3+3, 0, 24)),
 			OutHist:   slices.Clone(s.histOut[b.label]),
 			InHist:    slices.Clone(s.histIn[b.label]),
 			OutStamps: slices.Clone(s.ts[b.label]),
@@ -516,8 +516,6 @@ func (s *Source) snapshot(now time.Time) core.Snapshot {
 	}
 	return snap
 }
-
-func clamp(v, lo, hi float64) float64 { return min(max(v, lo), hi) }
 
 func tail(h []float64) float64 {
 	if len(h) == 0 {

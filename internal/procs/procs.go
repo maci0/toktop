@@ -276,7 +276,7 @@ func (s *Sampler) SnapshotAt(now time.Time) []Info {
 			info.CPUPct = r.cpuPercent
 		case dt > 0:
 			if tracked && r.ticks >= pticks {
-				info.CPUPct = clampPct(float64(r.ticks-pticks) / clkTck / dt * 100)
+				info.CPUPct = core.ClampPct(float64(r.ticks-pticks) / clkTck / dt * 100)
 			}
 		}
 		if !tracked || r.ticks != 0 {
@@ -296,21 +296,6 @@ func (s *Sampler) SnapshotAt(now time.Time) []Info {
 	}
 	s.cached = out
 	return slices.Clone(out)
-}
-
-// clampPctMax is the ceiling on a derived CPU percentage. Many-core boxes
-// legitimately exceed 100% of one core, so the cap is far above it; it exists
-// to bound a runaway multiplier, not to describe a real load.
-const clampPctMax = 100 * 1024
-
-// clampPct bounds a derived CPU percentage. Counter resets must not read as
-// negative load, and a runaway multiplier must stay bounded; many-core boxes
-// legitimately exceed 100% of one core.
-func clampPct(v float64) float64 {
-	if !(v > 0) { // also catches NaN: every comparison with it is false
-		return 0
-	}
-	return min(v, clampPctMax)
 }
 
 // portFlags and portFlagsEq are the argv spellings that carry an explicit

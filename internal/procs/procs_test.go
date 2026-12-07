@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/maci0/toktop/internal/core"
 )
 
 // annotateRaw applies the derivation a platform lister performs, so a
@@ -459,12 +461,12 @@ func TestClampPctBounds(t *testing.T) {
 		100*1024 + .5: 100 * 1024,
 	}
 	for in, want := range cases {
-		if got := clampPct(in); got != want {
-			t.Errorf("clampPct(%v) = %v, want %v", in, got, want)
+		if got := core.ClampPct(in); got != want {
+			t.Errorf("core.ClampPct(%v) = %v, want %v", in, got, want)
 		}
 	}
-	if got := clampPct(math.NaN()); got != 0 {
-		t.Errorf("clampPct(NaN) = %v, want 0", got)
+	if got := core.ClampPct(math.NaN()); got != 0 {
+		t.Errorf("core.ClampPct(NaN) = %v, want 0", got)
 	}
 }
 

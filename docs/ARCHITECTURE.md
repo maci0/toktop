@@ -114,7 +114,7 @@ alongside them would be a layer importing sideways into itself.
   the command sessions, `forward.go` the local listeners piping remote ports,
   `knownhosts.go` the host-key store, `target.go` the target spelling,
   `auth.go` the key, agent and password order with the platform half beside it,
-  `restore_unix.go` and `restore_windows.go` the recovery command an operator
+  `restore_notwindows.go` and `restore_windows.go` the recovery command an operator
   runs by hand, and `discover.go` and `stats.go` the two samplers.
 - `internal/selfreload`: watches the running executable for a rebuild and
   signals the process to restart.
@@ -138,14 +138,18 @@ and `_windows.go` name one platform. A file with no platform suffix holds
 what every build shares, and a test file with none is a test that runs
 everywhere.
 
-`_unix.go` is not one meaning, and the build tag is the authority in every
-case. Five files use it for `!windows` (`cmd/toktop/pipe_unix.go`,
-`internal/remote/auth_unix.go`, `internal/remote/restore_unix.go`,
-`internal/selfreload/exec_unix.go`, `internal/selfreload/stat_unix.go`),
-which is the opposite of the POSIX platforms. `internal/core/procattr_unix.go` uses it for the stricter `unix`
-constraint Go provides, pairing with `procattr_other.go` on `!unix`. A file
-whose tag names a subset of the POSIX platforms takes no suffix, because a
-suffix would claim more than the tag delivers.
+A file built for `!windows` carries `_notwindows.go`, spelling its tag the way
+`_windows.go` spells the other half (`cmd/toktop/pipe_notwindows.go`,
+`internal/core/fs_syncdir_notwindows.go`, `internal/lockfile/lockfile_notwindows.go`,
+`internal/remote/auth_notwindows.go`, `internal/remote/restore_notwindows.go`,
+`internal/selfreload/exec_notwindows.go`, `internal/selfreload/stat_notwindows.go`).
+`_unix.go` is reserved for Go's `unix` constraint, the POSIX platforms:
+`internal/core/procattr_unix.go` is the one file that uses it, pairing with
+`procattr_other.go` on `!unix`. Calling a `!windows` file `_unix.go` claimed
+the stricter tag for a looser one — the two read opposite on every platform
+that is in neither set. A file whose tag names a subset of the POSIX
+platforms takes no suffix, because a suffix would claim more than the tag
+delivers.
 
 A file built for a tag that is not one platform carries the build-tag name
 last and a subject before it: `internal/procs/procs_linux_root.go` holds the

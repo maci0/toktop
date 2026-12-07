@@ -6,6 +6,8 @@ import (
 	"sync"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/maci0/toktop/internal/core"
 )
 
 // tailCols returns exactly w columns carrying the last w values, zero-padded
@@ -182,10 +184,10 @@ func fadeClamped(c lipgloss.Color, f, min float64) lipgloss.Color {
 	rf, gf, bf := float64(parsed.r), float64(parsed.g), float64(parsed.b)
 
 	// The three conversions index linearChannel, so a factor outside 0..1
-	// (or NaN) would index past the array rather than blend. clamp01 also
+	// (or NaN) would index past the array rather than blend. core.Clamp01 also
 	// pins the bisection below to a range lumOf can answer for.
 	lumOf := func(factor float64) (float64, uint64, uint64, uint64) {
-		factor = clamp01(factor)
+		factor = core.Clamp01(factor)
 		// Round each channel to nearest: a truncating cast darkens every
 		// blended colour by up to a step per channel (255 becomes 254 at
 		// full strength), so the returned colour is not the blend asked
@@ -248,7 +250,7 @@ func BrailleChart(vals []float64, w, h int, st ChartStyle) string {
 	colSides := make([][2]string, w)
 	denom := float64(max(w-1, 1))
 	for cx := range w {
-		frac := clamp01(cols[cx] / peak)
+		frac := core.Clamp01(cols[cx] / peak)
 		levels[cx] = frac * float64(dotH)
 		col := st.Heat(frac)
 		if frac > 0.02 {
@@ -309,7 +311,7 @@ func GaugeBar(pct float64, w int, heat func(float64) lipgloss.Color) string {
 	if w < 3 {
 		w = 3
 	}
-	pct = clamp01(pct/100) * 100
+	pct = core.Clamp01(pct/100) * 100
 	// Fill to the nearest cell, not by truncation: 99.9% labels "100%"
 	// beside a bar one cell short when the fraction truncates. Rounding
 	// the cell count keeps a full reading full; a 1%-of-ten-cells reading
@@ -357,14 +359,4 @@ func wrap(s [2]string, text string) string {
 		return text
 	}
 	return s[0] + text + s[1]
-}
-
-func clamp01(v float64) float64 {
-	if !(v > 0) { // also catches NaN: every comparison with it is false
-		return 0
-	}
-	if v > 1 {
-		return 1
-	}
-	return v
 }

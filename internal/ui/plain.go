@@ -251,7 +251,7 @@ func writeEnginesPlain(b *strings.Builder, s core.Snapshot) {
 			// and 60% and 95% are one number to a reader who is not told
 			// where the ramp breaks, so the word rides the percentage the
 			// way it already does for memory and temperature (WCAG 1.4.1).
-			"kv cache " + fmtPct(clamp01(p.KVPct/100)*100) + severityWord(kvBand(p.KVPct)))
+			"kv cache " + fmtPct(core.Clamp01(p.KVPct/100)*100) + severityWord(kvBand(p.KVPct)))
 		stats = append(stats,
 			fmt.Sprintf("running %d", p.Running),
 			fmt.Sprintf("waiting %d", p.Waiting))

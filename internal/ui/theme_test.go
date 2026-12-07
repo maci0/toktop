@@ -162,7 +162,7 @@ func TestHeatColorNaN(t *testing.T) {
 // linearChannel, which has 256 entries. A factor past 1 would index past the
 // end of it, and a negative or NaN factor converts to a huge uint64 and does
 // the same, so an unrepresentable factor has to clamp instead of indexing.
-// clamp01 sends everything below zero (NaN included) to 0 and everything
+// core.Clamp01 sends everything below zero (NaN included) to 0 and everything
 // above one to 1.
 func TestFadeClampsFactorToUnitRange(t *testing.T) {
 	for _, f := range []float64{1.5, 2, 1e30, math.Inf(1)} {
