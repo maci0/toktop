@@ -192,8 +192,12 @@ func TestChangelogCoversGate(t *testing.T) {
 			t.Fatalf("write README.md: %v", err)
 		}
 		commitAll(t, dir, "edit the README")
-		if out, err := runCoversGate(t, dir); err != nil {
+		out, err := runCoversGate(t, dir)
+		if err != nil {
 			t.Fatalf("gate refused a tree with no released tag to compare against:\n%s", out)
+		}
+		if !strings.Contains(out, "skipping") || !strings.Contains(out, "no released tag") {
+			t.Errorf("gate passed without saying it compared nothing, so a tagless run reads as a covered one:\n%s", out)
 		}
 	})
 }

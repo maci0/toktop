@@ -246,6 +246,23 @@ jobs:
         env:
           CGO_ENABLED: "1"
         run: go test -mod=readonly -tags "sqlite timetzdata" -race -shuffle=on ./agentusage/...
+      # The repogate screenshot tests render through scripts/screenshot.py,
+      # which needs pyte/wcwidth/pillow from scripts/requirements.txt. That
+      # closure rides scripts/requirements-dev.txt into the scripts-env this
+      # job does not build, so without this step they skip on every leg and a
+      # renderer regression passes every gate that claims to cover it. The
+      # env is the same pinned one `make scripts-check` installs; building it
+      # here costs the test legs a venv install and buys the only run of
+      # those tests CI ever does. Linux only, like the other single-platform
+      # legs: the renderer is the same bytes from the same source.
+      - name: build the scripts env for the screenshot gate (linux only)
+        if: runner.os == 'Linux'
+        run: |
+          command -v uv >/dev/null 2>&1 || { echo "uv is not on PATH; the screenshot gate needs the pinned scripts env (scripts/requirements.txt)" >&2; exit 1; }
+          make scripts-env
+      - name: run the screenshot gate (linux only)
+        if: runner.os == 'Linux'
+        run: go test -mod=readonly -tags timetzdata -race -shuffle=on -run 'TestScreenshot' ./internal/repogate/
       # The address sanitizer, the same second run of `make test-asan`. It
       # cannot share a command line with -race, so it is a step of its own
       # rather than a flag on the two above, and it wants cgo for the

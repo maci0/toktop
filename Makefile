@@ -26,7 +26,8 @@ RELEASE_ASSETS  = $(SBOM_ASSET) $(BUILDINFO_ASSET) $(LICENSES_ASSET) $(LICENSE_A
 # 0.22.0 the way 0.22.1 does, and a release the rule skipped on the strength
 # of a suffix it never looked past is the one cut that ships the break
 # unannounced.
-CHECK_CHANGELOG = if [ '$(VERSION)' != 'dev' ]; then \
+CHECK_CHANGELOG = if [ '$(VERSION)' = 'dev' ]; then echo "make: check-changelog skipping: VERSION=dev carries no version to verify CHANGELOG.md against" >&2; fi; \
+if [ '$(VERSION)' != 'dev' ]; then \
 	awk -v v='$(VERSION)' 'index($$0, "\#\# [" v "] ") == 1 || $$0 == "\#\# [" v "]" {f=1} END{exit !f}' CHANGELOG.md || { echo "make: CHANGELOG.md missing '\#\# [$(VERSION)]' section" >&2; exit 1; }; \
 	awk -v v='$(VERSION)' 'index($$0, "[Unreleased]: ") == 1 {f=1} END{exit !f}' CHANGELOG.md || { echo "make: CHANGELOG.md missing '[Unreleased]:' link reference" >&2; exit 1; }; \
 	awk '$$0 == "\#\# [Unreleased]" {f=1} END{exit !f}' CHANGELOG.md || { echo "make: CHANGELOG.md is missing the '\#\# [Unreleased]' stub the next release fills" >&2; exit 1; }; \
@@ -96,7 +97,7 @@ CHANGELOG_WATCHED = README.md cmd/toktop/help.go docs/openapi.yaml agentusage in
 # a pass. TestCheckAPIGate in internal/repogate drives this gate directly, so a
 # recipe that stops matching the file it reads fails there instead of standing
 # as the reason a release is safe.
-CHECK_API = if [ '$(VERSION)' = 'dev' ]; then exit 0; fi; \
+CHECK_API = if [ '$(VERSION)' = 'dev' ]; then echo "make: check-api skipping: VERSION=dev carries no version to judge, so the exported surface is not compared" >&2; exit 0; fi; \
 	if ! git rev-parse HEAD >/dev/null 2>&1; then \
 		echo "make: check-api needs a git checkout; the exported surface is read from the tree" >&2; \
 		exit 1; \
@@ -107,13 +108,14 @@ CHECK_API = if [ '$(VERSION)' = 'dev' ]; then exit 0; fi; \
 		echo "  actions/checkout defaults to fetch-depth: 1; the release workflow sets fetch-depth: 0 for this reason." >&2; \
 		echo "  unshallow the clone (git fetch --unshallow), or pass ALLOW_SHALLOW=1 to accept that this cut is unchecked." >&2; \
 		if [ "$(ALLOW_SHALLOW)" != "1" ]; then exit 1; fi; \
+		echo "make: check-api skipping the surface comparison: ALLOW_SHALLOW=1 accepts this shallow cut unchecked" >&2; \
 	fi; \
 	if ! git rev-parse --verify --quiet 'HEAD^{commit}' >/dev/null 2>&1; then \
 		echo "make: check-api needs a git checkout; the exported surface is read from the tree" >&2; \
 		exit 1; \
 	fi; \
-	base=$$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null) || exit 0; \
-	if [ -z "$$base" ]; then echo "make: check-api found no released tag before HEAD^; nothing to compare the surface to" >&2; exit 0; fi; \
+	base=$$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null); \
+	if [ -z "$$base" ]; then echo "make: check-api skipping: found no released tag before HEAD^; nothing to compare the surface to" >&2; exit 0; fi; \
 	work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
 	git archive "$$base" | $(TAR) -xf - -C "$$work" || exit 1; \
 	awk=$$(pwd)/scripts/api-surface.awk; \
@@ -684,10 +686,15 @@ test: ## run all tests shuffled (both sqlite tag halves); RACE=0 skips -race
 # still asserts it on the uninstrumented allocator, where the count means what
 # it says. Everything else runs, so an out-of-bounds access anywhere in the
 # tree still fails here.
+# The echo names the skip and why: `go test -skip` filters the names out
+# without printing them, so an -asan run that reports ok reads as every test
+# ran when two did not. `make test` above still asserts them on the
+# uninstrumented allocator.
 ASAN_SKIP := TestStaticFrameAllocBudget|TestRedactAnyUserHomeCopiesOnceForAMatch
 .PHONY: test-asan
 test-asan: ## run all tests under the address sanitizer (needs cgo; not combinable with -race)
 	@$(call NEED_CC,go test -asan,)
+	@echo "make test-asan: skipping $(ASAN_SKIP): exact allocation counts read the sanitizer's allocator, not the code path's; make test still asserts them"
 	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS_BARE) -asan -shuffle=on -skip '$(ASAN_SKIP)' ./...
 	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS) -asan -shuffle=on -skip '$(ASAN_SKIP)' ./agentusage/...
 
@@ -1550,6 +1557,8 @@ check-deploy-source: ## fail unless the files 'make site-deploy' uploads are com
 			echo "  commit them, or pass ALLOW_DIRTY=1 to deploy the tree as it stands" >&2; \
 			exit 1; \
 		fi; \
+	else \
+		echo "make site-deploy: ALLOW_DIRTY=1, so uncommitted Worker/capture changes deploy as they stand, held by no commit" >&2; \
 	fi
 
 .PHONY: site-deploy
@@ -1934,20 +1943,21 @@ check-api: ## verify VERSION removes nothing PUBLIC_PKGS exported at the last re
 # through since 0.23.0 are written by hand instead.
 .PHONY: check-changelog-covers
 check-changelog-covers: ## fail if a consumer-facing surface moved since the last release with no CHANGELOG.md entry
-	@if ! git rev-parse HEAD >/dev/null 2>&1; then exit 0; fi; \
-	base=$$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null) || exit 0; \
-	if [ -z "$$base" ]; then exit 0; fi; \
-	changed=$$(git diff --name-only "$$base"..HEAD -- $(CHANGELOG_WATCHED)); \
-	if [ -z "$$changed" ]; then exit 0; fi; \
-	git diff --quiet "$$base"..HEAD -- CHANGELOG.md && { \
+	@if ! git rev-parse HEAD >/dev/null 2>&1; then echo "make check-changelog-covers: skipping: no git checkout, so no released tag to measure watched surfaces against" >&2; \
+	exit 0; fi; \
+	base=$$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null); \
+	if [ -z "$$base" ]; then echo "make check-changelog-covers: skipping: no released tag before HEAD^, so no watched surface can be measured against a release" >&2; exit 0; fi; \
+	changed=$$(git diff --no-renames --name-only "$$base"..HEAD -- $(CHANGELOG_WATCHED)); \
+	if [ -z "$$changed" ]; then echo "make check-changelog-covers: no watched surface moved since $$base; nothing owed"; exit 0; fi; \
+	if git diff --no-renames --quiet "$$base"..HEAD -- CHANGELOG.md; then \
 		echo "make check-changelog-covers: these moved since $$base and CHANGELOG.md has not been touched since $$base:" >&2; \
 		printf '%s\n' "$$changed" | sed 's/^/  /' >&2; \
 		echo "  every one of them is a surface a reader or a caller reads, so the change ships under notes" >&2; \
 		echo "  that do not mention it. Add the entry under '## [Unreleased]', impact heading and all" >&2; \
 		echo "  (build, refactor and test-only commits need no entry and are not watched)" >&2; \
 		exit 1; \
-	}; \
-	exit 0
+	fi; \
+	echo "make check-changelog-covers: watched surfaces moved since $$base with a CHANGELOG.md entry; covered"
 
 # A release packages the working tree, so the two states that leave the bytes
 # unreproducible have to be refused before they are packaged rather than
@@ -1959,7 +1969,7 @@ check-changelog-covers: ## fail if a consumer-facing surface moved since the las
 # cut from a tree that cannot be committed first.
 .PHONY: check-release-source
 check-release-source: ## fail unless a non-dev VERSION builds from a clean, git-backed tree
-	@if [ "$(VERSION)" = "dev" ]; then exit 0; fi; \
+	@if [ "$(VERSION)" = "dev" ]; then echo "make check-release-source: skipping: VERSION=dev is a local artifact, so the clean-tree and git-backed requirements do not apply" >&2; exit 0; fi; \
 	if ! git rev-parse HEAD >/dev/null 2>&1; then \
 		echo "make release: VERSION=$(VERSION) needs a git checkout; a source export has no commit for buildinfo to record and no commit time for SOURCE_DATE_EPOCH" >&2; \
 		echo "  cut the release from the repository, or build VERSION=dev from the export" >&2; \
@@ -1973,6 +1983,8 @@ check-release-source: ## fail unless a non-dev VERSION builds from a clean, git-
 			echo "  commit them, or pass ALLOW_DIRTY=1 to ship the tree as it stands" >&2; \
 			exit 1; \
 		fi; \
+	else \
+		echo "make release: ALLOW_DIRTY=1, so the binaries ship this tree as it stands, matching no commit buildinfo can name" >&2; \
 	fi; \
 	case '$(SOURCE_DATE_EPOCH)' in \
 		''|*[!0-9]*) echo "make release: SOURCE_DATE_EPOCH '$(SOURCE_DATE_EPOCH)' is not an epoch, so archive timestamps would follow the clock" >&2; exit 1;; \

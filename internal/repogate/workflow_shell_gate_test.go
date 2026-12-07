@@ -251,8 +251,8 @@ func TestWorkflowBlockExtractionReadsEveryRealWorkflow(t *testing.T) {
 			t.Errorf("%s holds no 'run:' block", name)
 		}
 	}
-	if len(blocks) != 9 {
-		t.Errorf("the tree's workflows hold 9 'run:' blocks, extracted %d: %v", len(blocks), names(blocks))
+	if len(blocks) != 10 {
+		t.Errorf("the tree's workflows hold 10 'run:' blocks, extracted %d: %v", len(blocks), names(blocks))
 	}
 
 	// Every block is bash the runner would read, so it has to parse: a block

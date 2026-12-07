@@ -344,7 +344,7 @@ func TestChangelogRecordsWorkSinceLastRelease(t *testing.T) {
 	}
 	tag := lines[0]
 
-	changed, ok := gitRuns("diff", "--name-only", tag+"..HEAD", "--", "CHANGELOG.md")
+	changed, ok := gitRuns("diff", "--no-renames", "--name-only", tag+"..HEAD", "--", "CHANGELOG.md")
 	if !ok {
 		t.Skipf("git diff unavailable")
 	}

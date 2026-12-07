@@ -271,8 +271,12 @@ func TestCheckAPIGate(t *testing.T) {
 		dir := apiGateRepo(t, "v0.9.0", apiWithBoth)
 		writeAPI(t, dir, apiWithOne)
 		apiCommit(t, dir, "drop an exported declaration")
-		if out, err := runAPIGate(t, dir, "dev"); err != nil {
+		out, err := runAPIGate(t, dir, "dev")
+		if err != nil {
 			t.Fatalf("gate refused a dev build, which carries no version to judge:\n%s", out)
+		}
+		if !strings.Contains(out, "skipping") || !strings.Contains(out, "VERSION=dev") {
+			t.Errorf("gate passed a dev build without saying it compared nothing, so the skip reads as a clean comparison:\n%s", out)
 		}
 	})
 
