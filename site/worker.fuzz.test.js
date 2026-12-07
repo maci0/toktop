@@ -343,12 +343,12 @@ test("a header that names nothing this Worker offers falls back to identity", as
     // A served coding is always one the header named, or one the wildcard
     // covers. Serving a coding the client never asked for is how an HTTP/1.0
     // agent breaks on a body it has no decoder for.
-    if (coding !== null) {
-      const named = names.includes(coding) || names.includes("*");
-      expect(named).toBe(true);
-    } else {
+    if (coding === null) {
       const bytes = new Uint8Array(await res.arrayBuffer());
       expect(new TextDecoder().decode(bytes)).toBe(identity);
+    } else {
+      const named = names.includes(coding) || names.includes("*");
+      expect(named).toBe(true);
     }
   }
 });

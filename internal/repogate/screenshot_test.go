@@ -45,7 +45,7 @@ func runScreenshot(t *testing.T, py, capture, out string) string {
 	t.Helper()
 	script := filepath.Join(moduleRoot, "scripts", "screenshot.py")
 	// The script and the paths come from this test and t.TempDir.
-	got, err := exec.Command(py, script, capture, out, "1").CombinedOutput() // #nosec G204
+	got, err := exec.Command(py, script, capture, out, "1").CombinedOutput()
 	if err != nil {
 		t.Fatalf("screenshot.py %s: %v\n%s", capture, err, got)
 	}
@@ -111,7 +111,7 @@ func TestScreenshotHonorsAnExplicitColumnCount(t *testing.T) {
 	}
 	out := filepath.Join(dir, "wide.png")
 	script := filepath.Join(moduleRoot, "scripts", "screenshot.py")
-	got, err := exec.Command(py, script, capture, out, "1", "40").CombinedOutput() // #nosec G204
+	got, err := exec.Command(py, script, capture, out, "1", "40").CombinedOutput()
 	if err != nil {
 		t.Fatalf("screenshot.py: %v\n%s", err, got)
 	}
@@ -149,7 +149,7 @@ else:
         print("yes" if any(s._covers(f, ch) for f in faces) else "no")
 `
 	for _, ch := range []string{"日", "語", "에", "Б", "ا", "ن", "文", "A", "│"} {
-		out, err := exec.Command(py, "-c", probe, filepath.Join(moduleRoot, "scripts"), ch).CombinedOutput() // #nosec G204
+		out, err := exec.Command(py, "-c", probe, filepath.Join(moduleRoot, "scripts"), ch).CombinedOutput()
 		if err != nil {
 			t.Fatalf("coverage probe for %q: %v\n%s", ch, err, out)
 		}

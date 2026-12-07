@@ -1257,9 +1257,7 @@ test("the two schemes are chosen apart: cool glass, warm paper, cool ink", () =>
   }
   function hue(hex) {
     const ch = [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16) / 255);
-    const r = ch[0];
-    const g = ch[1];
-    const b = ch[2];
+    const [r, g, b] = ch;
     const max = Math.max(r, g, b);
     const delta = max - Math.min(r, g, b);
     if (delta === 0) return 0;
@@ -1782,7 +1780,7 @@ test("/favicon.ico answers with the icon, not the page", async () => {
   expect(body.startsWith("<svg ")).toBe(true);
   expect(Number(res.headers.get("content-length"))).toBe(new TextEncoder().encode(body).byteLength);
   // The same mark the page inlines, so the two cannot drift.
-  const inlined = identityBody.match(INLINED_ICON_RE)[1];
+  const [, inlined] = identityBody.match(INLINED_ICON_RE);
   expect(decodeURIComponent(inlined)).toBe(body);
   expect(res.headers.get("cache-control")).toBe((await call()).headers.get("cache-control"));
   for (const name of SECURITY_HEADER_NAMES) {

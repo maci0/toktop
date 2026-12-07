@@ -63,8 +63,14 @@
       // without a major bump, so a gate on them is a gate on a moving target.
       // A template literal with no interpolation is a string that reads as
       // markup, where a stray `${` would be the mistake, and the tree passes
-      // that one.
-      "style": { "noUnusedTemplateLiteral": "error" }
+      // that one. noNegationElse and useDestructuring are on for the same
+      // reason, measured with each forced on: one and four violations, both
+      // fixed in code, so the gate now holds them at zero.
+      "style": {
+        "noUnusedTemplateLiteral": "error",
+        "noNegationElse": "error",
+        "useDestructuring": "error"
+      }
     }
   },
   "overrides": [
