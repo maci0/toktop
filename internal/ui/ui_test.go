@@ -396,7 +396,7 @@ func TestFeedLineTokenArrowsMatchHeader(t *testing.T) {
 		At: time.Now(), Agent: "claude", Kind: "turn",
 		PromptTokens: 4200, OutputTokens: 310,
 	}))
-	if !strings.Contains(line, "▲310") || !strings.Contains(line, "▼4.2k") {
+	if !strings.Contains(line, "▲310") || !strings.Contains(line, "▼" + localeDecimal("4.2k")) {
 		t.Errorf("feed line arrows = %q, want ▲ output then ▼ prompt", line)
 	}
 	if strings.Contains(line, "↑") || strings.Contains(line, "↓") {
@@ -405,23 +405,26 @@ func TestFeedLineTokenArrowsMatchHeader(t *testing.T) {
 }
 
 func TestGaugeBar(t *testing.T) {
+	// The percent sign's side and spacing are the locale's (de: "50 %"), so
+	// the label is checked by its digits and width, not an invariant fmtPct(50).
+	pct50 := fmtPct(50)
 	g := GaugeBar(50, 10, kvHeat)
-	if !strings.Contains(g, "50%") {
-		t.Errorf("missing label: %q", g)
+	if !strings.Contains(g, pct50) {
+		t.Errorf("missing label: %q, want %q in it", g, pct50)
 	}
-	if w := lipgloss.Width(GaugeBar(50, 10, kvHeat)); w != 14 { // 10 + space + "50%"
-		t.Errorf("width = %d, want 14", w)
+	if w := lipgloss.Width(GaugeBar(50, 10, kvHeat)); w != 10+1+lipgloss.Width(pct50) {
+		t.Errorf("width = %d, want %d", w, 10+1+lipgloss.Width(pct50))
 	}
-	if w := lipgloss.Width(GaugeBar(120, 10, kvHeat)); w != 15 { // clamped label "100%"
-		t.Errorf("overflow width = %d, want 15", w)
+	if w := lipgloss.Width(GaugeBar(120, 10, kvHeat)); w != 10+1+lipgloss.Width(fmtPct(100)) {
+		t.Errorf("overflow width = %d, want %d", w, 10+1+lipgloss.Width(fmtPct(100)))
 	}
-	if lipgloss.Width(GaugeBar(-5, 10, kvHeat)) != 13 { // clamps to "0%"
+	if lipgloss.Width(GaugeBar(-5, 10, kvHeat)) != 10+1+lipgloss.Width(fmtPct(0)) {
 		t.Error("negative pct not clamped")
 	}
 	// A NaN gauge (a 0/0 upstream, or a sensor that slipped past the parse
 	// filters) must render as an empty bar: int(NaN) is implementation-
 	// defined and fed strings.Repeat a huge negative count on amd64.
-	if got := GaugeBar(math.NaN(), 10, kvHeat); !strings.Contains(got, "0%") {
+	if got := GaugeBar(math.NaN(), 10, kvHeat); !strings.Contains(got, fmtPct(0)) {
 		t.Errorf("NaN pct = %q, want it clamped to 0%%", strip(got))
 	}
 }
@@ -438,7 +441,7 @@ func TestProcLineVRAMSumSaturates(t *testing.T) {
 	// formats as "1.0GiB" and would satisfy a bare "contains GiB" check.
 	// The TiB form carries the magnitude: the GiB tier used to print
 	// "16777216.0GiB", a figure that names none of it.
-	const want = "16777216.0TiB"
+	want := localeDecimal("16777216.0TiB")
 	if !strings.Contains(got, want) {
 		t.Fatalf("VRAM sum = %q, want the saturated figure %q", got, want)
 	}
@@ -453,7 +456,7 @@ func TestProcLineCtxCountFitsInt64(t *testing.T) {
 	// on 1<<63/1e9 = 9.2M rather than the true 9.2T. The T tier carries it;
 	// the M form used to print "9223372036854.8M", a count two units below
 	// what its own suffix named.
-	const want = "9223372.0T"
+	want := localeDecimal("9223372.0T")
 	if !strings.Contains(got, want) {
 		t.Fatalf("ctx = %q, want the unsigned 1<<63 token count %q", got, want)
 	}
@@ -519,17 +522,17 @@ func TestShortenAndClip(t *testing.T) {
 }
 
 func TestFmtRateAndCount(t *testing.T) {
-	if fmtRate(1234.5) != "1.2k" || fmtRate(42.3) != "42.3" || fmtRate(250) != "250" ||
+	if fmtRate(1234.5) != localeDecimal("1.2k") || fmtRate(42.3) != localeDecimal("42.3") || fmtRate(250) != "250" ||
 		fmtRate(15000) != "15k" {
 		t.Error("fmtRate drift")
 	}
-	if fmtCount(999) != "999" || fmtCount(2000) != "2.0k" || fmtCount(3_400_000) != "3.4M" {
+	if fmtCount(999) != "999" || fmtCount(2000) != localeDecimal("2.0k") || fmtCount(3_400_000) != localeDecimal("3.4M") {
 		t.Error("fmtCount drift")
 	}
-	if fmtMs(210.4) != "210ms" || fmtMs(1400) != "1.40s" || fmtMs(0) != "-" {
+	if fmtMs(210.4) != "210ms" || fmtMs(1400) != localeDecimal("1.40s") || fmtMs(0) != "-" {
 		t.Error("fmtMs drift")
 	}
-	if fmtRate(math.NaN()) != "0.0" || fmtRate(math.Inf(1)) != "0.0" {
+	if fmtRate(math.NaN()) != localeDecimal("0.0") || fmtRate(math.Inf(1)) != localeDecimal("0.0") {
 		t.Error("fmtRate must not print NaN/Inf")
 	}
 	if fmtMs(math.NaN()) != "-" || fmtMs(math.Inf(1)) != "-" {
@@ -937,15 +940,15 @@ func TestStaticFrameSystemStrip(t *testing.T) {
 	// A reading at or above the warn band is prefixed with its mark, so its
 	// severity does not rest on hue alone (WCAG 1.4.1). The 55C second GPU and
 	// the 50% memory meter sit on the OK band and carry no mark.
-	for _, want := range []string{"SYS", "mem ", "50%", "swp ", "ld ",
-		"nv0 ! 71°", "42%", "20G/80G", "310W"} {
+	for _, want := range []string{"SYS", "mem ", fmtPct(50), "swp ", "ld ",
+		"nv0 ! 71°", fmtPct(42), "20G/80G", "310W"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("system strip missing %q in:\n%s", want, plain)
 		}
 	}
 	// wider terminals fit the second GPU and CPU temps too
 	wide := strip(StaticFrame(Config{Version: "t"}, snap, 170, 34))
-	for _, want := range []string{"amd0 55°", "8.0G/64G", "! 64°"} {
+	for _, want := range []string{"amd0 55°", localeDecimal("8.0G/64G"), "! 64°"} {
 		if !strings.Contains(wide, want) {
 			t.Errorf("wide strip missing %q in:\n%s", want, wide)
 		}
@@ -1222,7 +1225,7 @@ func TestFrameAccountsAgentsOnce(t *testing.T) {
 	// from the snapshot have to reach the output. The rate is the proof:
 	// the events carry token counts but no tok/s, so the figure can only
 	// come from the summary the frame computed.
-	for _, want := range []string{"claude", "codex", "22.2 tok/s"} {
+	for _, want := range []string{"claude", "codex", localeDecimal("22.2") + " tok/s"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("frame is missing %q; View did not account the feed:\n%s", want, frame)
 		}
@@ -1732,8 +1735,8 @@ func TestProcLineContextIsTokenCount(t *testing.T) {
 	got := strip(procLine(core.ProviderSnapshot{
 		Models: []core.ModelInfo{{Name: "llama", CtxMax: 8192}},
 	}))
-	if !strings.Contains(got, "8.2k") || !strings.Contains(got, "tok") {
-		t.Errorf("ctx = %q, want a token count like 8.2k tok", got)
+	if !strings.Contains(got, localeDecimal("8.2k")) || !strings.Contains(got, "tok") {
+		t.Errorf("ctx = %q, want a token count like %s tok", got, localeDecimal("8.2k"))
 	}
 	if strings.Contains(got, "Mtok") || strings.Contains(got, "0M") {
 		t.Errorf("ctx still uses the byte estimate: %q", got)
@@ -2584,7 +2587,7 @@ func TestProbeResultShownOnCompactPane(t *testing.T) {
 		Providers: []core.ProviderSnapshot{{Label: "ollama", OK: true}},
 		Probes:    []core.ProbeSample{{At: time.Now(), Model: "llama3", TokPS: 42, TTFTms: 310, OK: true}},
 	}
-	if out := strip(m.View()); !strings.Contains(out, "probe 310ms 42.0 tok/s") {
+	if out := strip(m.View()); !strings.Contains(out, "probe 310ms " + localeDecimal("42.0") + " tok/s") {
 		t.Errorf("compact pane missing probe result:\n%s", out)
 	}
 }
@@ -2744,7 +2747,7 @@ func TestProbeResultShownInAgentsViewTitle(t *testing.T) {
 			OK:     true,
 		}},
 	}
-	if out := strip(m.View()); !strings.Contains(out, "probe 310ms 42.0 tok/s") {
+	if out := strip(m.View()); !strings.Contains(out, "probe 310ms " + localeDecimal("42.0") + " tok/s") {
 		t.Errorf("renderAgentsOnly missing probe result:\n%s", out)
 	}
 
@@ -3467,7 +3470,7 @@ func TestNarrowColumnsKeepTheMeasurements(t *testing.T) {
 	if probeRow == "" {
 		t.Fatalf("PROBES drew no successful probe row in a %d-cell column", probes)
 	}
-	for _, want := range []string{"41.2", "104ms"} {
+	for _, want := range []string{localeDecimal("41.2"), "104ms"} {
 		if !strings.Contains(probeRow, want) {
 			t.Errorf("probe row in a %d-cell column lost %q:\n%s", probes, want, probeRow)
 		}
@@ -3499,7 +3502,7 @@ func TestMinimalHintFitsThePane(t *testing.T) {
 func TestThroughputTitleNamesChartPeak(t *testing.T) {
 	m := New(Config{Version: "t"}, nil)
 	m.aggLast = 12
-	if got := strip(m.throughputTitle(120, 45)); !strings.Contains(got, "peak ▲45.0 tok/s") {
+	if got := strip(m.throughputTitle(120, 45)); !strings.Contains(got, "peak ▲"+localeDecimal("45.0")+" tok/s") {
 		t.Errorf("title = %q, want the chart's peak as text", got)
 	}
 	if got := strip(m.throughputTitle(120, 0)); strings.Contains(got, "peak") {
@@ -3531,8 +3534,8 @@ func TestPlainFrameNamesChartPeak(t *testing.T) {
 		}},
 	}
 	out := PlainTextFrame(Config{Version: "t"}, s)
-	if !strings.Contains(out, "THROUGHPUT") || !strings.Contains(out, "30.0 tok/s out") ||
-		!strings.Contains(out, "3.0 tok/s in") {
+	if !strings.Contains(out, "THROUGHPUT") || !strings.Contains(out, localeDecimal("30.0")+" tok/s out") ||
+		!strings.Contains(out, localeDecimal("3.0")+" tok/s in") {
 		t.Errorf("plain frame missing the chart peaks:\n%s", out)
 	}
 	if strings.Contains(PlainTextFrame(Config{Version: "t"}, core.Snapshot{At: now}),
@@ -4022,7 +4025,7 @@ func TestEngineStatsShedsReadingsInsteadOfBeingCut(t *testing.T) {
 	}
 	// The backlog is the last reading shed, so a row too narrow for the
 	// running count still says how deep the queue is.
-	if got := engineStats(p, 14); got != "▲48.3 wait 3" {
+	if got := engineStats(p, 14); got != "▲"+localeDecimal("48.3")+" wait 3" {
 		t.Errorf("narrowest stats row is %q, want the waiting count kept", got)
 	}
 }

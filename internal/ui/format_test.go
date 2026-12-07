@@ -158,7 +158,7 @@ func TestHumanBytesSubMebiTier(t *testing.T) {
 		{700, "1KiB"},
 	}
 	for _, tc := range tests {
-		if got := humanBytes(tc.in); got != tc.want {
+		if got := humanBytes(tc.in); got != localeDecimal(tc.want) {
 			t.Errorf("humanBytes(%d) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
@@ -182,7 +182,7 @@ func TestHumanBytesShortTibiTier(t *testing.T) {
 		{3 << 40, "3.0T"},
 	}
 	for _, tc := range tests {
-		if got := humanBytesShort(tc.in); got != tc.want {
+		if got := humanBytesShort(tc.in); got != localeDecimal(tc.want) {
 			t.Errorf("humanBytesShort(%d) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
@@ -199,7 +199,7 @@ func TestHumanBytesShortSubMebiTier(t *testing.T) {
 		{1 << 30, "1.0G"},
 	}
 	for _, tc := range tests {
-		if got := humanBytesShort(tc.in); got != tc.want {
+		if got := humanBytesShort(tc.in); got != localeDecimal(tc.want) {
 			t.Errorf("humanBytesShort(%d) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
@@ -241,7 +241,7 @@ func TestUnitBoundariesDoNotChangeSpelling(t *testing.T) {
 		{core.MaxEventTokens, "1.1T"},
 	}
 	for _, tc := range counts {
-		if got := fmtCount(tc.n); got != tc.want {
+		if got := fmtCount(tc.n); got != localeDecimal(tc.want) {
 			t.Errorf("fmtCount(%d) = %q, want %q", tc.n, got, tc.want)
 		}
 	}
@@ -278,7 +278,7 @@ func TestUnitBoundariesDoNotChangeSpelling(t *testing.T) {
 		{2500000000000, "2.5T"},
 	}
 	for _, tc := range rates {
-		if got := fmtRate(tc.v); got != tc.want {
+		if got := fmtRate(tc.v); got != localeDecimal(tc.want) {
 			t.Errorf("fmtRate(%v) = %q, want %q", tc.v, got, tc.want)
 		}
 	}
@@ -295,7 +295,7 @@ func TestUnitBoundariesDoNotChangeSpelling(t *testing.T) {
 		{1000, "1.00s"},
 	}
 	for _, tc := range durs {
-		if got := fmtMs(tc.ms); got != tc.want {
+		if got := fmtMs(tc.ms); got != localeDecimal(tc.want) {
 			t.Errorf("fmtMs(%v) = %q, want %q", tc.ms, got, tc.want)
 		}
 	}

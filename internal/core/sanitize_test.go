@@ -157,6 +157,14 @@ func TestMixedScriptIdentity(t *testing.T) {
 		{"japanese-only", "日本語", false},
 		{"cyrillic s in claude", "сlaude", true}, // U+0441 CYRILLIC SMALL LETTER ES
 		{"greek o in codex", "cοdex", true},      // U+03BF GREEK SMALL LETTER OMICRON
+		// Latin is the script, not ASCII: the accented letter is the Latin
+		// evidence, so a Cyrillic lookalike beside it is still mixed.
+		{"cyrillic s beside accented latin", "сlaudé", true},
+		// A hyphenated bilingual name is two words, each in one script, not
+		// one mixed word: collapsing it would merge such agents as anonymous.
+		{"cyrillic word hyphen latin word", "привет-world", false},
+		{"greek word hyphen latin word", "αλφα-agent", false},
+		{"accented latin", "café-agent", false},
 		{"digits and hyphen", "gpt-4", false},
 		{"empty", "", false},
 	}

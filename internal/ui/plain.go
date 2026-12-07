@@ -251,8 +251,7 @@ func writeEnginesPlain(b *strings.Builder, s core.Snapshot) {
 			// and 60% and 95% are one number to a reader who is not told
 			// where the ramp breaks, so the word rides the percentage the
 			// way it already does for memory and temperature (WCAG 1.4.1).
-			fmt.Sprintf("kv cache %.0f%%%s", clamp01(p.KVPct/100)*100,
-				severityWord(kvBand(p.KVPct))))
+			"kv cache " + fmtPct(clamp01(p.KVPct/100)*100) + severityWord(kvBand(p.KVPct)))
 		stats = append(stats,
 			fmt.Sprintf("running %d", p.Running),
 			fmt.Sprintf("waiting %d", p.Waiting))
@@ -262,7 +261,7 @@ func writeEnginesPlain(b *strings.Builder, s core.Snapshot) {
 		if p.ProcRSS > 0 {
 			rss := "rss " + humanBytesShort(p.ProcRSS)
 			if p.ProcCPU > 0 {
-				rss += fmt.Sprintf(" %.0f%% cpu", p.ProcCPU)
+				rss += " " + fmtPct(p.ProcCPU) + " cpu"
 			}
 			stats = append(stats, rss)
 		}
@@ -281,14 +280,14 @@ func writeSystemPlain(b *strings.Builder, sy *core.SysSample) {
 		b.WriteString("memory n/a\n")
 	} else {
 		memPct := core.UsedPct(sy.MemUsed, sy.MemTotal)
-		line := fmt.Sprintf("memory %.0f%%%s (%s/%s)", memPct, severityWord(memBand(memPct)),
-			humanBytesShort(sy.MemUsed), humanBytesShort(sy.MemTotal))
+		line := "memory " + fmtPct(memPct) + severityWord(memBand(memPct)) +
+			fmt.Sprintf(" (%s/%s)", humanBytesShort(sy.MemUsed), humanBytesShort(sy.MemTotal))
 		if sy.SwapTotal > 0 {
 			swPct := core.UsedPct(sy.SwapUsed, sy.SwapTotal)
-			line += fmt.Sprintf(" · swap %.0f%%%s", swPct, severityWord(memBand(swPct)))
+			line += " · swap " + fmtPct(swPct) + severityWord(memBand(swPct))
 		}
 		if sy.Load1 > 0 || sy.Load5 > 0 || sy.Load15 > 0 {
-			line += fmt.Sprintf(" · load %.2f %.2f %.2f", sy.Load1, sy.Load5, sy.Load15)
+			line += " · load " + fmtDec(sy.Load1, 2) + " " + fmtDec(sy.Load5, 2) + " " + fmtDec(sy.Load15, 2)
 		}
 		b.WriteString(line + "\n")
 	}
@@ -302,13 +301,13 @@ func writeSystemPlain(b *strings.Builder, sy *core.SysSample) {
 				severityWord(tempBand(float64(g.MilliC)/1000))
 		}
 		if g.UtilPct > 0 {
-			line += fmt.Sprintf(" %.0f%% util", g.UtilPct)
+			line += " " + fmtPct(g.UtilPct) + " util"
 		}
 		if g.MemTotal > 0 {
 			line += " vram " + humanBytesShort(g.MemUsed) + "/" + humanBytesShort(g.MemTotal)
 		}
 		if g.PowerW > 0 {
-			line += fmt.Sprintf(" %.0fW", g.PowerW)
+			line += " " + fmtDec(g.PowerW, 0) + "W"
 		}
 		b.WriteString(line + "\n")
 	}

@@ -110,19 +110,36 @@ func SingleLine(s string) string {
 	return strings.Join(strings.Fields(SanitizeText(s)), " ")
 }
 
-// mixedScriptIdentity reports a name that mixes Latin letters with Cyrillic
-// or Greek. Those alphabets supply lookalikes for Latin (Cyrillic с vs c),
-// so "сlaude" would render next to a real "claude" as the same agent.
-// Homoglyphs inside one script are left alone; this is the mixed-script
-// impersonation an identity field can actually use.
+// mixedScriptIdentity reports a name whose single word mixes Latin letters
+// with Cyrillic or Greek. Those alphabets supply lookalikes for Latin
+// (Cyrillic с vs c), so "сlaude" would render next to a real "claude" as the
+// same agent. The unit is the word, not the whole name: "привет-world" and
+// "αλφα-agent" are a Cyrillic or Greek word hyphenated with a Latin one, a
+// bilingual name its owner chose, and collapsing it to the anonymous name
+// would merge every such agent into one row. Homoglyphs inside one script
+// are left alone; this is the mixed-script impersonation an identity field
+// can actually use, and it happens inside one word by construction.
+//
+// Latin is the script table, not ASCII: an accented letter (é, ß, ł) is a
+// Latin letter a reader sees as such, and counting only A-Z let "сlaudé"
+// pass as unmixed while the Cyrillic es stood in for the c.
 func mixedScriptIdentity(s string) bool {
 	var latin, lookalike bool
 	for _, r := range s {
 		switch {
-		case r <= unicode.MaxASCII && unicode.IsLetter(r):
+		case unicode.Is(unicode.Latin, r):
 			latin = true
 		case unicode.Is(unicode.Cyrillic, r) || unicode.Is(unicode.Greek, r):
 			lookalike = true
+		case unicode.IsLetter(r) || unicode.IsDigit(r) ||
+			unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r) || unicode.Is(unicode.Me, r):
+			// A letter, digit or combining mark of some other script: part
+			// of this word, but evidence for neither side.
+		default:
+			// A separator (hyphen, space, dot, underscore) ends the word:
+			// what follows is judged on its own.
+			latin, lookalike = false, false
+			continue
 		}
 		if latin && lookalike {
 			return true

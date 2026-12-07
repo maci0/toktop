@@ -3,7 +3,6 @@ package ui
 // The system strip: host identity, CPU, memory, GPUs and temperatures.
 
 import (
-	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -48,10 +47,10 @@ func (m Model) renderSystem() string {
 			swPct := core.UsedPct(sy.SwapUsed, sy.SwapTotal)
 			mb := memBand(swPct)
 			vitals = append(vitals, dim("swp ")+
-				wrap(fgRun(mb.color()), mb.markPrefix()+fmt.Sprintf("%.0f%%", swPct)))
+				wrap(fgRun(mb.color()), mb.markPrefix()+fmtPct(swPct)))
 		}
 		if sy.Load1 > 0 || sy.Load5 > 0 || sy.Load15 > 0 {
-			vitals = append(vitals, dim("ld ")+styleValue.Render(fmt.Sprintf("%.1f/%.1f/%.1f", sy.Load1, sy.Load5, sy.Load15)))
+			vitals = append(vitals, dim("ld ")+styleValue.Render(fmtDec(sy.Load1, 1)+"/"+fmtDec(sy.Load5, 1)+"/"+fmtDec(sy.Load15, 1)))
 		}
 	}
 	vitals = append(vitals, gpuSegments(sy)...)
@@ -259,7 +258,7 @@ func gpuSegment(g core.GPUDevice) string {
 		b.WriteString(wrap(boldFgRun(tb.color()), tb.markPrefix()+fmtTempC(g.MilliC)) + " ")
 	}
 	if g.UtilPct > 0 {
-		b.WriteString(styleInfo.Render(fmt.Sprintf("%.0f%%", g.UtilPct)) + " ")
+		b.WriteString(styleInfo.Render(fmtPct(g.UtilPct)) + " ")
 	}
 	switch {
 	case g.MemTotal > 0:
@@ -269,7 +268,7 @@ func gpuSegment(g core.GPUDevice) string {
 		b.WriteString(dim(shorten(core.SanitizeText(g.Name), 16)))
 	}
 	if g.PowerW > 0 {
-		b.WriteString(" " + styleWarn.Render(fmt.Sprintf("%.0fW", g.PowerW)))
+		b.WriteString(" " + styleWarn.Render(fmtDec(g.PowerW, 0) + "W"))
 	}
 	return b.String()
 }
@@ -337,5 +336,5 @@ func kvBand(pct float64) band { return bandOf(pct, kvWarnPct, kvCritPct) }
 func kvHeat(v float64) lipgloss.Color { return kvBand(v).color() }
 
 func fmtTempC(milliC int) string {
-	return fmt.Sprintf("%.0f°", float64(milliC)/1000)
+	return fmtDec(float64(milliC)/1000, 0) + "°"
 }

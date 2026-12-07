@@ -187,13 +187,13 @@ func TestAgentRowsShowPromptThinkingAndVia(t *testing.T) {
 		t.Fatalf("rows = %d, want 2", len(rows))
 	}
 	claude := strip(rows[0])
-	for _, want := range []string{"claude", "tok/s", "▲2.4k", "▼8.1k", "400 think", "live"} {
+	for _, want := range []string{"claude", "tok/s", "▲" + localeDecimal("2.4k"), "▼" + localeDecimal("8.1k"), "400 think", "live"} {
 		if !strings.Contains(claude, want) {
 			t.Errorf("claude row missing %q:\n%s", want, claude)
 		}
 	}
 	codex := strip(rows[1])
-	for _, want := range []string{"codex", "via 127.0.0.1:11434", "▲18.0k", "▼40.0k"} {
+	for _, want := range []string{"codex", "via 127.0.0.1:11434", "▲" + localeDecimal("18.0k"), "▼" + localeDecimal("40.0k")} {
 		if !strings.Contains(codex, want) {
 			t.Errorf("codex row missing %q:\n%s", want, codex)
 		}

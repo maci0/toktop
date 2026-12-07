@@ -13,9 +13,67 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/rivo/uniseg"
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
+	"golang.org/x/text/number"
 
 	"github.com/maci0/toktop/internal/core"
 )
+
+// numPrinter renders the dashboard's numbers in the display locale
+// (core.DisplayTag): the decimal separator and percent placement follow the
+// operator's locale (de renders 1,5 and "42 %"; ar-EG renders percent with
+// its marks) instead of Go's invariant ".". Grouping stays off
+// (number.NoSeparator): the compact capital suffixes (1.0k, 12.5M) are the
+// grouping, and inserting locale group marks into a 4-cell field would
+// overflow its budget. Digits stay Latin (the pattern's numbering system):
+// a terminal table is scanned by magnitude, and mixing digit scripts across
+// adjacent panels would break that scan; the separator is the locale fact
+// a reader misreads (1.5 read as 15 in a decimal-comma locale).
+//
+// The root and English locales (no LANG, LANG=C, en_US) render exactly as
+// the old "%.Nf" calls did, so they keep the fast path: the frame path
+// allocates per cell (see TestStaticFrameAllocBudget) and number.Decimal
+// allocates several objects per call. Any other locale pays that cost on
+// the numbers it actually formats.
+var numPrinter = message.NewPrinter(core.DisplayTag())
+
+// numInvFast reports whether the display locale's number patterns are the
+// invariant ones ("." separator, "42%" percent): the root tag and English,
+// which is also what most terminals run. Those keep the fast "%.Nf" path
+// the frame budget requires; any other locale renders through
+// x/text/number. Computed once: the tag is fixed at startup.
+var numInvFast = func() bool {
+	tag := core.DisplayTag()
+	if tag.IsRoot() {
+		return true
+	}
+	base, conf := tag.Base()
+	return conf == language.Exact && base.String() == "en"
+}()
+
+// fmtDec renders v with exactly prec fraction digits, in the display
+// locale. It replaces the "%.Nf" calls whose "." a decimal-comma reader
+// parses as a thousands mark.
+func fmtDec(v float64, prec int) string {
+	if numInvFast {
+		return fmt.Sprintf("%.*f", prec, v)
+	}
+	return numPrinter.Sprintf("%v", number.Decimal(v,
+		number.NoSeparator(),
+		number.MinFractionDigits(prec), number.MaxFractionDigits(prec)))
+}
+
+// fmtPct renders a 0..100 percentage with no fraction digits, in the
+// display locale: the percent sign's side and spacing are the locale's.
+func fmtPct(v float64) string {
+	if numInvFast {
+		return fmt.Sprintf("%.0f%%", v)
+	}
+	return numPrinter.Sprintf("%v", number.Percent(v/100,
+		number.NoSeparator(),
+		number.MinFractionDigits(0), number.MaxFractionDigits(0)))
+}
 
 func primaryModel(p core.ProviderSnapshot) string {
 	if len(p.Models) > 0 {
@@ -75,7 +133,7 @@ const (
 // tok/s count against.
 func fmtRate(v float64) string {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return "0.0"
+		return fmtDec(0, 1)
 	}
 	k := v / 1000
 	switch {
@@ -85,31 +143,31 @@ func fmtRate(v float64) string {
 		// than core.MaxEventTokens over a one-millisecond span is a rate of
 		// 10^15) printed "1000000.0G", the G form naming a magnitude it
 		// cannot hold.
-		return fmt.Sprintf("%.1fT", k/1000/1000/1000)
+		return fmtDec(k/1000/1000/1000, 1) + "T"
 	case k/1000 >= unitRound:
 		// Past this point the M form cannot hold the value either, for the
 		// same reason the k form cannot: "%.1f" of 999.95 prints 1000.0, so a
 		// rate of 999,950,000 reads as 1,000,000,000.
-		return fmt.Sprintf("%.1fG", k/1000/1000)
+		return fmtDec(k/1000/1000, 1) + "G"
 	case k >= unitRound:
 		// Past this point the k form cannot hold the value: "%.0f" of 999.95
 		// prints 1000, so a rate of 999,950 reads as 1,000,000. The M form
 		// is fmtCount's, for the reason unitRound gives.
-		return fmt.Sprintf("%.1fM", k/1000)
+		return fmtDec(k/1000, 1) + "M"
 	case k >= unitRoundTo:
 		// "%.0f" rounds 999.5 up, so every rate from 999,500 to 999,950
 		// printed "1000k" in the arm below. The decimal keeps the k
 		// honest right up to the M boundary.
-		return fmt.Sprintf("%.1fk", k)
+		return fmtDec(k, 1) + "k"
 	case v >= rateNoDecimal:
 		// Safe to drop the decimal: %.0f is exact over [10000, 999500).
-		return fmt.Sprintf("%.0fk", k)
+		return fmtDec(k, 0) + "k"
 	case v >= 1000:
-		return fmt.Sprintf("%.1fk", k)
+		return fmtDec(k, 1) + "k"
 	case v >= 100:
-		return fmt.Sprintf("%.0f", v)
+		return fmtDec(v, 0)
 	default:
-		return fmt.Sprintf("%.1f", v)
+		return fmtDec(v, 1)
 	}
 }
 
@@ -125,7 +183,7 @@ func fmtCount(n int64) string {
 		// value up to 2^53; the scaled comparison covers a count past 2^53,
 		// where k/1000/1000 still orders the value correctly even though the
 		// last division has lost the low digits.
-		return fmt.Sprintf("%.1fT", k/1000/1000/1000)
+		return fmtDec(k/1000/1000/1000, 1) + "T"
 	case n >= gigaNoDecimal || k/1000 >= unitRound:
 		// The same overflow the M arm below is guarded against, one tier up:
 		// a session total past a billion tokens printed "1000.0M", which is
@@ -135,13 +193,13 @@ func fmtCount(n int64) string {
 		// whole value up to 2^53; the scaled comparison covers a count
 		// past 2^53, where k/1000 still orders the value correctly even
 		// though k/1000/1000 has lost the low digits.
-		return fmt.Sprintf("%.1fG", k/1000/1000)
+		return fmtDec(k/1000/1000, 1) + "G"
 	case n >= countNoDecimal || k >= unitRound:
-		return fmt.Sprintf("%.1fM", k/1000)
+		return fmtDec(k/1000, 1) + "M"
 	case n >= 1000:
-		return fmt.Sprintf("%.1fk", k)
+		return fmtDec(k, 1) + "k"
 	default:
-		return fmt.Sprintf("%d", n)
+		return fmtDec(float64(n), 0)
 	}
 }
 
@@ -153,9 +211,9 @@ func fmtMs(ms float64) string {
 	// value as rendered, so 999.6 does not print "1000ms" one frame before
 	// 1000 prints "1.00s".
 	if ms >= unitRoundTo {
-		return fmt.Sprintf("%.2fs", ms/1000)
+		return fmtDec(ms/1000, 2) + "s"
 	}
-	return fmt.Sprintf("%.0fms", ms)
+	return fmtDec(ms, 0) + "ms"
 }
 
 func fmtDur(d time.Duration) string {
@@ -192,15 +250,15 @@ func fmtDur(d time.Duration) string {
 func humanBytes(b uint64) string {
 	const g = 1 << 30
 	if b >= 1024*g {
-		return fmt.Sprintf("%.1fTiB", float64(b)/(g*1024))
+		return fmtDec(float64(b)/(g*1024), 1) + "TiB"
 	}
 	if b >= g {
-		return fmt.Sprintf("%.1fGiB", float64(b)/g)
+		return fmtDec(float64(b)/g, 1) + "GiB"
 	}
 	if b >= 1<<20 {
-		return fmt.Sprintf("%.0fMiB", float64(b)/(1<<20))
+		return fmtDec(float64(b)/(1<<20), 0) + "MiB"
 	}
-	return fmt.Sprintf("%.0fKiB", float64(b)/(1<<10))
+	return fmtDec(float64(b)/(1<<10), 0) + "KiB"
 }
 
 // humanBytesShort is the compact form used in the system strip. Same unit,
@@ -211,18 +269,18 @@ func humanBytes(b uint64) string {
 func humanBytesShort(b uint64) string {
 	const m = 1 << 20
 	if b >= 1024<<30 {
-		return fmt.Sprintf("%.1fT", float64(b)/(1<<40))
+		return fmtDec(float64(b)/(1<<40), 1) + "T"
 	}
 	if b >= 10<<30 {
-		return fmt.Sprintf("%.0fG", float64(b)/(1<<30))
+		return fmtDec(float64(b)/(1<<30), 0) + "G"
 	}
 	if b >= 1<<30 {
-		return fmt.Sprintf("%.1fG", float64(b)/(1<<30))
+		return fmtDec(float64(b)/(1<<30), 1) + "G"
 	}
 	if b >= m {
-		return fmt.Sprintf("%.0fM", float64(b)/m)
+		return fmtDec(float64(b)/m, 0) + "M"
 	}
-	return fmt.Sprintf("%.0fK", float64(b)/(1<<10))
+	return fmtDec(float64(b)/(1<<10), 0) + "K"
 }
 
 // plainWidth returns the visible width of s when every rune is single-cell,

@@ -40,6 +40,9 @@ func TestAgentNameField(t *testing.T) {
 		// another. There is no honest version of this string.
 		{"a cyrillic es", "сlaude", AgentAnonymous},
 		{"a greek omicron", "cοdex", AgentAnonymous},
+		// Two words, each in one script, is a bilingual name, not a spoof.
+		{"a cyrillic word and a latin word", "привет-world", "привет-world"},
+		{"a greek word and a latin word", "αλφα-agent", "αλφα-agent"},
 		// Clamped, then judged: the cap is applied before the script check,
 		// so a spoof padded past AgentNameMax is still caught.
 		{"a long ordinary name", strings.Repeat("a", AgentNameMax+20), strings.Repeat("a", AgentNameMax)},

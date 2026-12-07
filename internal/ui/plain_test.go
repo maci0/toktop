@@ -72,17 +72,17 @@ func TestPlainFrameCarriesTheData(t *testing.T) {
 		// header: count spelled out, partial state named
 		"toktop vt", "1/2 engines up (partial)",
 		// engines: status as a word, error text attached to the down one
-		"up   ollama", "down vllm", "connection refused", "kv cache 7%",
+		"up   ollama", "down vllm", "connection refused", "kv cache " + fmtPct(7),
 		"running 2", "waiting 3",
 		// system strip content survives as text, and a reading on the warn or
 		// crit band names its severity: this report has no color, so a word is
 		// the only channel a hot reading has (WCAG 1.4.1)
-		"memory 50%", "swap 12%", "load 1.52", "gpu nv0 A100", "71° high",
+		"memory " + fmtPct(50), "swap " + fmtPct(12), "load " + localeDecimal("1.52"), "gpu nv0 A100", "71° high",
 		"vram 20G/80G", "310W", "Test CPU", "temp package 64° high",
 		// probes: verdict words, failure reason kept, no empty metrics
 		"failed gone", "error: timeout", "ok llama3", "ttft 97ms", "340 tok/s",
 		// feed: kind words and token counts instead of icons
-		"turn claude", "prompt 4.2k", "output 310", "tool codex", "note shell(git status)",
+		"turn claude", "prompt " + localeDecimal("4.2k"), "output 310", "tool codex", "note shell(git status)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("plain frame missing %q in:\n%s", want, out)
@@ -119,21 +119,21 @@ func TestPlainFrameNamesSeverityInWords(t *testing.T) {
 		"temp cool 40°\n",
 		"temp warm 65° high",
 		"temp hot 95° critical",
-		"swap 80% high",
+		"swap " + fmtPct(80) + " high",
 		"gpu nv0 85° critical",
 		// The gauge's band is the one reading the report used to drop: the
 		// drawn meter spends it on a bar color, and a bar's length reads the
 		// same to a monochrome terminal at 95% as at 40%.
-		"kv-ok (ollama)\n       out 0.0 tok/s · in 0.0 tok/s · kv cache 40% · running 0",
-		"kv cache 70% high",
-		"kv cache 95% critical",
+		"kv-ok (ollama)\n       out " + localeDecimal("0.0") + " tok/s · in " + localeDecimal("0.0") + " tok/s · kv cache " + fmtPct(40) + " · running 0",
+		"kv cache " + fmtPct(70) + " high",
+		"kv cache " + fmtPct(95) + " critical",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("plain frame missing %q in:\n%s", want, out)
 		}
 	}
 	// memory is at 50%, on the OK band, so it carries no word
-	if !strings.Contains(out, "memory 50% (") {
+	if !strings.Contains(out, "memory "+fmtPct(50)+" (") {
 		t.Errorf("OK-band memory should read bare, got:\n%s", out)
 	}
 }

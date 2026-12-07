@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"math"
 	"strings"
 	"sync"
@@ -310,7 +309,7 @@ func GaugeBar(pct float64, w int, heat func(float64) lipgloss.Color) string {
 	filled := min(int(pct/100*float64(w)), w)
 	sides := fgRun(heat(pct))
 	bar := wrap(sides, strings.Repeat("━", filled)) + styleDim.Render(strings.Repeat("─", w-filled))
-	return bar + " " + fmt.Sprintf("%.0f%%", pct)
+	return bar + " " + fmtPct(pct)
 }
 
 // styleSides splits a style's rendering of one rune into the escape prefix and

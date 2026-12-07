@@ -253,7 +253,7 @@ func procLine(p core.ProviderSnapshot) string {
 	if p.ProcRSS > 0 {
 		rss := "rss " + humanBytesShort(p.ProcRSS)
 		if p.ProcCPU > 0 {
-			rss += fmt.Sprintf(" %.0f%%", p.ProcCPU)
+			rss += " " + fmtPct(p.ProcCPU)
 		}
 		parts = append(parts, rss)
 	}
