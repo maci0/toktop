@@ -102,8 +102,9 @@ const maxOpenStores = 32
 // test) leaves the old handle reading an unlinked inode, and the dashboard
 // would report the deleted store's numbers for as long as the process ran.
 type storeHandle struct {
-	db *sql.DB
-	fi os.FileInfo
+	db   *sql.DB
+	path string
+	fi   os.FileInfo
 	// refs counts the reads currently holding this handle, and gone says the
 	// table has dropped it. A dropped handle is closed by the release that
 	// takes refs to zero, never by the drop itself: the handle is shared, and
@@ -159,10 +160,12 @@ func openStore(path string) (*storeHandle, error) {
 	// it, so the table is read again rather than trusted: two handles on one
 	// path would keep two connections to it and evict each other.
 	if h := claimCachedStoreLocked(path); h != nil {
-		_ = db.Close()
+		if cerr := db.Close(); cerr != nil {
+			auditStoreLeak("store", path, cerr)
+		}
 		return h, nil
 	}
-	h := &storeHandle{db: db, fi: statFile(path), refs: 1}
+	h := &storeHandle{db: db, path: path, fi: statFile(path), refs: 1}
 	openStores.byPath[path] = h
 	openStores.order = append(openStores.order, path)
 	for len(openStores.order) > maxOpenStores {
@@ -219,7 +222,9 @@ func openReady(path string) (*sql.DB, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), dbQueryTimeout)
 	defer cancel()
 	if err := db.PingContext(ctx); err != nil {
-		_ = db.Close()
+		if cerr := db.Close(); cerr != nil {
+			auditStoreLeak("store", path, cerr)
+		}
 		return nil, err
 	}
 	return db, nil
@@ -230,7 +235,22 @@ func openReady(path string) (*sql.DB, error) {
 func dropStoreLocked(h *storeHandle) {
 	h.gone = true
 	if h.refs == 0 {
-		_ = h.db.Close()
+		closeStoreDB(h)
+	}
+}
+
+// closeStoreDB closes a dropped handle's database, auditing a failure the way
+// the root and file closes in crushDBIn are audited: the handle is gone from
+// the table either way, so a close the kernel refused would otherwise leak
+// one descriptor per poll with no line naming it. Caller holds openStores
+// (via dropStoreLocked or releaseStore), so the audit must not take that lock
+// itself; auditStoreLeak takes only storeReadState.
+func closeStoreDB(h *storeHandle) {
+	if h == nil || h.db == nil {
+		return
+	}
+	if err := h.db.Close(); err != nil {
+		auditStoreLeak("store", h.path, err)
 	}
 }
 
@@ -246,7 +266,7 @@ func releaseStore(h *storeHandle) {
 	h.refs--
 	if h.refs <= 0 && h.gone {
 		h.refs = 0
-		_ = h.db.Close()
+		closeStoreDB(h)
 	}
 }
 

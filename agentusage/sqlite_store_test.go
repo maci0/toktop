@@ -35,7 +35,7 @@ func emptyOpenStores() {
 	openStores.Lock()
 	defer openStores.Unlock()
 	for path, h := range openStores.byPath {
-		_ = h.db.Close()
+		closeStoreDB(h)
 		delete(openStores.byPath, path)
 	}
 	openStores.order = nil
