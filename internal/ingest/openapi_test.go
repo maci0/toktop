@@ -886,14 +886,14 @@ func TestOpenAPIReplayProseNamesTheAckAReplayReads(t *testing.T) {
 	}
 
 	// The key mints ids, so the replay lands on keys the feed already holds
-	// and keeps nothing. Without one there are no ids to collide, so every
-	// line decodes and is stored a second time.
+	// and keeps nothing. Without one each line derives its key from its
+	// own content, which a byte-for-byte resend collides with the same way.
 	keyed, unkeyed := read("replay-prose"), read("")
 	if keyed != `{"accepted":2,"stored":0}` {
 		t.Errorf("a keyed replay answered %s, which the operation's prose would then misreport", keyed)
 	}
-	if unkeyed != `{"accepted":2,"stored":2}` {
-		t.Errorf("an unkeyed replay answered %s; the feed has no key to suppress it, so both lines are stored again", unkeyed)
+	if unkeyed != `{"accepted":2,"stored":0}` {
+		t.Errorf("an unkeyed replay answered %s; the content-derived keys suppress it, so nothing is stored again", unkeyed)
 	}
 	for _, ack := range []string{keyed, unkeyed} {
 		if !strings.Contains(desc, "`"+ack+"`") {

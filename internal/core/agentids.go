@@ -8,7 +8,12 @@
 
 package core
 
-import "time"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strconv"
+	"time"
+)
 
 // The dedup window for event ids, and its bounds.
 //
@@ -112,4 +117,43 @@ func (l *AgentIDLedger) forget(cutoff time.Time) {
 			delete(l.ids, front.id)
 		}
 	}
+}
+
+// DerivedAgentID is the dedup key for an event that carried no id of its
+// own: a hash of everything the sender put in the event, so resending the
+// same send byte for byte lands on the same key and the ledger above
+// answers it as the duplicate it is. It lives beside the ledger because
+// both recorders of the feed must derive it identically, or a replay
+// answered by the demo source would not match the live collector's key.
+//
+// The event's own timestamp is part of the hash, and the arrival stamp is
+// not: a retry after a lost response carries the sender's clock on both
+// sends, while the instant this process stamps an unstamped event differs
+// per attempt, so callers derive before any arrival stamp replaces a
+// zero one. Two distinct turns with identical counts at the same sender
+// instant — or with no sender stamp at all — collide here and the second
+// is dropped; turns are orders of magnitude longer than that instant's
+// resolution, and a sender that needs them distinguished can carry an id
+// or an Idempotency-Key, both of which bypass this derivation. Retention
+// is the ledger's: the horizon and count cap above, so the key set stays
+// bounded.
+func DerivedAgentID(ev AgentEvent) string {
+	h := sha256.New()
+	field := func(s string) {
+		h.Write([]byte(s))
+		h.Write([]byte{0})
+	}
+	num := func(n int64) { field(strconv.FormatInt(n, 10)) }
+	field(ev.Agent)
+	field(ev.Model)
+	field(ev.Kind)
+	num(ev.PromptTokens)
+	num(ev.OutputTokens)
+	num(ev.ThinkingTokens)
+	num(ev.Span.Nanoseconds())
+	field(ev.ViaEngine)
+	field(ev.Note)
+	field(strconv.FormatInt(ev.At.UnixNano(), 10))
+	sum := h.Sum(nil)
+	return "auto:" + hex.EncodeToString(sum[:16])
 }

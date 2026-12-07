@@ -400,12 +400,18 @@ func (s *Source) RecordAgent(ev core.AgentEvent) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.stamp()
+	// No id of its own: derive the dedup key from the send itself, the
+	// live collector's rule, so a resent POST counts once here too. The
+	// derivation reads the event's own stamp, so it runs before the
+	// arrival stamp below replaces a zero one.
 	id := ""
 	if ev.ID != "" {
 		id = norm.NFC.String(ev.ID)
-		if s.agentIDs.Seen(id, now) {
-			return false
-		}
+	} else {
+		id = core.DerivedAgentID(ev)
+	}
+	if s.agentIDs.Seen(id, now) {
+		return false
 	}
 	if ev.At.IsZero() {
 		ev.At = now

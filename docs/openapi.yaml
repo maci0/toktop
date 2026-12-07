@@ -84,12 +84,14 @@ paths:
         The body is read as JSON or NDJSON whatever the `Content-Type` says,
         so a plain `curl -d` works unmodified.
 
-        Resending a body needs one of the two keys, or the events it carries
-        are counted a second time: an `id` on each event, or one
-        `Idempotency-Key` on the request, which keys every id-less line by its
-        position in the body. A body carrying neither is stored again on every
-        replay, and the second send reads `{"accepted":2,"stored":2}` rather
-        than the `{"accepted":2,"stored":0}` a keyed replay reads.
+        Resending a body is answered as the same send either way, so the
+        second send reads `{"accepted":2,"stored":0}`: an `id` on each
+        event is its own key, one `Idempotency-Key` on the request keys
+        every id-less line by its position in the body, and a body with
+        neither derives each line's key from the line itself, so only a
+        byte-for-byte resend collides. The derived key cannot tell two
+        distinct sends with identical content apart; a sender that must
+        keep them apart carries an `id` or a request key.
       operationId: recordEvents
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"

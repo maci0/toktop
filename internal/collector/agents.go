@@ -233,19 +233,27 @@ func (c *Collector) RecordAgent(ev core.AgentEvent) bool {
 	if newMin {
 		offset = lead
 	}
+	// The dedup key is settled before the correction moves the stamp: an
+	// event with no id of its own derives its key from the send itself,
+	// so a resend after a lost response lands on the same key. Only the
+	// key is derived and ledgered; the stored event keeps the empty id it
+	// arrived with. A caller that reaches here with a real id, or an
+	// Idempotency-Key-derived id from the ingest path, never derives.
+	id := ""
+	if ev.ID != "" {
+		id = norm.NFC.String(ev.ID)
+	} else {
+		id = core.DerivedAgentID(ev)
+	}
 	ev.At = ev.At.Add(-offset)
 	// The id index answers the dedup check in one map probe. Scanning the
 	// window instead cost a full slice walk plus an NFC normalization per
 	// retained event, under the mutex emit needs, for every ingested line.
-	id := ""
-	if ev.ID != "" {
-		id = norm.NFC.String(ev.ID)
-		// Ageing out runs inside Seen, first: an id still in the index but past
-		// the horizon is not a duplicate, and the sweep is O(evicted) only when
-		// something actually fell out of the window.
-		if c.agentIDs.Seen(id, now) {
-			return false
-		}
+	// Ageing out runs inside Seen, first: an id still in the index but past
+	// the horizon is not a duplicate, and the sweep is O(evicted) only when
+	// something actually fell out of the window.
+	if c.agentIDs.Seen(id, now) {
+		return false
 	}
 	// Sorted insert and the window trim are one call, and the trim reports
 	// itself: AppendRetained drops whatever falls outside the newest

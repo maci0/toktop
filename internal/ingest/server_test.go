@@ -290,9 +290,10 @@ func TestIngestBodyIDWinsOverIdempotencyKey(t *testing.T) {
 	}
 }
 
-// A server-minted X-Request-Id is per attempt. Using it as an event id would
-// make every retry look new, and a harness that reuses one correlation id
-// across turns would collapse them.
+// A server-minted X-Request-Id is per attempt, and a reused correlation id
+// would collapse distinct turns: neither becomes the event id. An id-less
+// line with no Idempotency-Key is keyed from its own content instead, which
+// only a byte-for-byte resend of the same send can collide with.
 func TestIngestDoesNotMintEventIDFromRequestID(t *testing.T) {
 	rec := &memRecorder{}
 	s := startIngest(t, rec)
@@ -301,8 +302,8 @@ func TestIngestDoesNotMintEventIDFromRequestID(t *testing.T) {
 		t.Fatalf("status = %d", code)
 	}
 	awaitEvents(t, rec, 1)
-	if rec.evs[0].ID != "" {
-		t.Fatalf("server-minted request id became event id %q", rec.evs[0].ID)
+	if !strings.HasPrefix(rec.evs[0].ID, "auto:") {
+		t.Fatalf("event id %q is not the content-derived key", rec.evs[0].ID)
 	}
 
 	code := postWithHeader(t, "http://"+s.Addr()+"/v1/events",
@@ -311,8 +312,8 @@ func TestIngestDoesNotMintEventIDFromRequestID(t *testing.T) {
 		t.Fatalf("status = %d", code)
 	}
 	awaitEvents(t, rec, 2)
-	if rec.evs[1].ID != "" {
-		t.Fatalf("X-Request-Id became event id %q", rec.evs[1].ID)
+	if rec.evs[1].ID == rec.evs[0].ID || rec.evs[1].ID == "always-the-same" {
+		t.Fatalf("distinct sends share an id, or the request id became it: %q vs %q", rec.evs[0].ID, rec.evs[1].ID)
 	}
 }
 
@@ -705,8 +706,14 @@ func TestIngestTreatsNullFieldsAsOmitted(t *testing.T) {
 	if ev.Agent != "anonymous" || ev.Kind != core.AgentKindTurn {
 		t.Errorf("null did not take the defaults: %+v", ev)
 	}
-	if ev.ID != "" || ev.Model != "" || ev.ViaEngine != "" || ev.Note != "" {
+	// A null id is an absent id, so the line takes the content-derived
+	// dedup key like any other id-less line; the fields the sender left
+	// null stay empty.
+	if ev.Model != "" || ev.ViaEngine != "" || ev.Note != "" {
 		t.Errorf("null did not leave the optional fields empty: %+v", ev)
+	}
+	if !strings.HasPrefix(ev.ID, "auto:") {
+		t.Errorf("a null id did not take the content-derived key: %+v", ev)
 	}
 	if ev.PromptTokens != 0 || ev.OutputTokens != 0 || ev.ThinkingTokens != 0 || ev.Span != 0 {
 		t.Errorf("null did not leave the counts at zero: %+v", ev)
@@ -1632,7 +1639,10 @@ func TestIngestClampKeepsCharactersWhole(t *testing.T) {
 			agent := strings.Repeat("\U0001F1E9\U0001F1EA", tc.agents)
 			note := strings.Repeat("\U0001F469\u200d\U0001F4BB", tc.notes)
 			before := rec.count()
-			body := fmt.Sprintf(`{"agent":%q,"note":%q}`, agent, note)
+			// Distinct counts per case: at-cap and above-cap clamp to the same
+			// agent and note, and an id-less line's content key must not fold
+			// two different sends into one.
+			body := fmt.Sprintf(`{"agent":%q,"note":%q,"output_tokens":%d}`, agent, note, tc.agents*1000+tc.notes)
 			resp := post(t, "http://"+s.Addr()+"/v1/events", body)
 			if resp != http.StatusAccepted {
 				t.Fatalf("status = %d", resp)
@@ -1873,7 +1883,9 @@ func TestIngestShortensAPathNote(t *testing.T) {
 	// above the last two.
 	under := filepath.Join(home, "clients", "AcmeCorp", "migrator")
 	outside := filepath.Join(string(filepath.Separator)+"srv", "clients", "AcmeCorp", "migrator")
-	body := fmt.Sprintf(`{"agent":"coder","note":%q}`+"\n"+`{"agent":"coder","note":%q}`, under, outside)
+	// Different token counts: both notes shorten to migrator, and identical
+	// id-less lines would fold into one content key.
+	body := fmt.Sprintf(`{"agent":"coder","note":%q,"output_tokens":1}`+"\n"+`{"agent":"coder","note":%q,"output_tokens":2}`, under, outside)
 	resp := post(t, "http://"+s.Addr()+"/v1/events", body)
 	if resp != http.StatusAccepted {
 		t.Fatalf("status = %d", resp)

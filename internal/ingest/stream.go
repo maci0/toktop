@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/logcfg"
 )
 
@@ -78,6 +79,17 @@ func (s *Server) decodeStream(dec *json.Decoder, progress *progressBody, replayK
 			}
 			return r
 		}
+		// The stable key for a line with no id is settled on the event as
+		// decoded, before the arrival stamp below: a resend carries the
+		// sender's stamp (or none) on both attempts, while the arrival
+		// instant differs per attempt and would mint a fresh key each
+		// time. With a POST key the key-plus-index id stands in instead,
+		// so a resumed stream keeps the whole-request replay the keyed
+		// recovery hint below names.
+		derivedUUID := ""
+		if ev.ID == "" && replayKey == "" {
+			derivedUUID = core.DerivedAgentID(ev)
+		}
 		now := s.instant()
 		if ev.At.IsZero() {
 			ev.At = now
@@ -85,11 +97,15 @@ func (s *Server) decodeStream(dec *json.Decoder, progress *progressBody, replayK
 			ev.At = now
 		}
 		// Body id wins: that is the event's own identity. When the sender
-		// omitted one, the POST-level key plus this line's index stands in,
-		// so retrying the whole request does not double-count.
+		// omitted one, the POST key or the derived content key above
+		// stands in, so retrying the whole request does not double-count.
 		if ev.ID == "" {
-			keyed = replayKey != ""
-			ev.ID = derivedEventID(keyPrefix, r.decoded+1)
+			if replayKey != "" {
+				keyed = true
+				ev.ID = derivedEventID(keyPrefix, r.decoded+1)
+			} else {
+				ev.ID = derivedUUID
+			}
 		}
 		if s.rec.RecordAgent(ev) {
 			r.stored++
