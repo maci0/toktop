@@ -467,7 +467,13 @@ func (w *Watcher) forgetSpec() {
 	w.defsGen = defsGen.Load()
 }
 
-// Supported reports whether live usage can be read for an agent.
+// Supported reports whether live usage can be read for an agent: a
+// registered database source, a built-in file adapter, a [RegisterSpec]
+// adapter, or a loaded definition naming a usable transcript root. The name
+// is canonicalized like everywhere else. Whether the agent is known at all
+// is [Agents]; recognition and readability are separate questions, which is
+// why crush and opencode can be listed there and still report false here on
+// a build without the sqlite tag (opencode also needs [EnableOpenCodeDB]).
 func Supported(tool string) bool {
 	tool = canonicalTool(tool)
 	if _, ok := sourceFor(tool); ok {

@@ -263,7 +263,7 @@ func snapshotArgs() []schemaArg {
 	return []schemaArg{
 		{Name: "--ingest", Type: "string", Description: "Agent-event endpoint address."},
 		{Name: "--no-hot-reload", Type: "boolean", Description: "Do not restart when the binary changes. Dashboard only."},
-		{Name: "--opencode-db", Type: "path", Description: "OpenCode SQLite database path for agent spend."},
+		{Name: "--opencode-db", Type: "boolean", Description: "With --agents: read opencode's SQLite session database (needs a build with -tags sqlite; --opencode-db=false skips it)."},
 		{Name: "--demo", Type: "boolean", Description: "Simulated fleet, no engines and no network."},
 		{Name: "--once", Type: "boolean", Description: "Same run as the snapshot command."},
 		{Name: "--plain", Type: "boolean", Description: "Linear text report. Ignored when the snapshot is JSON."},

@@ -16,7 +16,7 @@ omission. This document is the map; the test is the enforcement.
 | 1 | `internal/logcfg` | how the audit log is written: level from the environment, `$HOME` and address redaction, capped fields |
 | 2 | `internal/bearer`, `internal/lockfile`, `internal/procs`, `internal/selfreload`, `agentusage` | one job each, no peers: the bearer token, the cross-process lock file, local engine discovery from process tables, executable watching, agent token usage |
 | 3 | `internal/gpu`, `internal/probe`, `internal/provider`, `internal/demo`, `internal/selfupdate`, `internal/ui` | the work that has a shape specific to its subject: accelerator telemetry, streaming probe requests, engine scraping, the simulated fleet, release install, the dashboard |
-| 4 | `internal/sysmon`, `internal/ingest`, `internal/agentwatch` | collection and event intake: host vitals, the localhost events endpoint, the bridge from `agentusage` watchers to the dashboard |
+| 4 | `internal/sysmon`, `internal/ingest`, `internal/agentwatch` | collection and event intake: host vitals, the events endpoint (loopback by default), the bridge from `agentusage` watchers to the dashboard |
 | 5 | `internal/remote`, `internal/collector` | the two fan-ins: the ssh client and host-relayed stats, and the poller every engine-side package reports into |
 | 6 | `cmd/toktop` | the only package allowed to wire the rest together |
 | 7 | `internal/repogate` | no shipped code: the tests over the repository's own metadata (the tier table above, the dependency table, the tool pins, the changelog, the CI action refs, the `--json` report's schema revision) |
@@ -72,7 +72,7 @@ alongside them would be a layer importing sideways into itself.
   `gpu.go` the per-tick sampling fan-out, `run.go` the vendor-CLI execution and
   the caches around it (the resolved path, the injected clock, the outage
   latch), `parse.go` the decoders for what those tools printed.
-- `internal/ingest`: a tiny localhost HTTP endpoint (`POST /v1/events`) that
+- `internal/ingest`: a tiny HTTP endpoint, loopback by default (`POST /v1/events`), that
   harnesses and agents post usage into, plus the `GET`/`HEAD` `/healthz`
   liveness probe. One concern per file: `server.go` is the listener, its
   timeouts and the event clock, `endpoints.go` the route table behind the

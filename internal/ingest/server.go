@@ -1,5 +1,6 @@
-// Package ingest runs a tiny localhost HTTP endpoint so agents, harnesses and
-// scripts can push token-usage events that toktop renders live.
+// Package ingest runs a tiny HTTP endpoint (loopback by default; --ingest
+// can bind it wider) so agents, harnesses and scripts can push token-usage
+// events that toktop renders live.
 //
 // One concern per file: server.go is the listener and the clock, endpoints.go
 // the route table, middleware.go the chain every request passes, post.go the
