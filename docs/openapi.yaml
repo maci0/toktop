@@ -178,6 +178,20 @@ paths:
             text/plain:
               schema:
                 $ref: "#/components/schemas/Reason"
+        "404":
+          description: |
+            No such path. The reason lists every served endpoint with the
+            methods it takes, so a sender correcting a typo can split the
+            list on `; ` and read each path's methods off its parentheses.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/Reason"
         "405":
           description: The path takes POST only.
           headers:
@@ -299,6 +313,20 @@ paths:
             text/plain:
               schema:
                 $ref: "#/components/schemas/Reason"
+        "404":
+          description: |
+            No such path. The reason lists every served endpoint with the
+            methods it takes, so a sender correcting a typo can split the
+            list on `; ` and read each path's methods off its parentheses.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/Reason"
         "405":
           description: The path takes GET and HEAD only.
           headers:
@@ -375,6 +403,15 @@ paths:
           description: |
             The `Host` named another machine on a loopback-bound listener, the
             same refusal the GET gets and before routing rather than after it.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "404":
+          description: |
+            No such path; the GET's answer without a body. The reason lists
+            every served endpoint with the methods it takes.
           headers:
             X-Request-Id:
               $ref: "#/components/headers/RequestId"

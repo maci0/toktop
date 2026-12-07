@@ -2232,3 +2232,34 @@ test("a degraded health probe keeps logging past the refusal cap", async () => {
     logs.restore();
   }
 });
+
+// docs/openapi-site.yaml is the Worker's machine-readable contract, the
+// same role docs/openapi.yaml plays for the ingest port. A path the Worker
+// serves but the spec omits (or a status it answers but does not declare)
+// means a generated client meets an answer its types do not know, so the
+// spec is pinned against the surfaces above: every served path, and the
+// statuses each one answers.
+test("the site OpenAPI declares every served path and its statuses", () => {
+  const spec = repoFile(["docs", "openapi-site.yaml"]);
+  const imagePaths = [
+    "/dashboard.png",
+    "/dashboard-card.png",
+    "/dashboard.avif",
+    "/dashboard-1280.avif",
+    "/dashboard-768.avif",
+    "/dashboard.webp",
+    "/dashboard-1280.webp",
+    "/dashboard-768.webp",
+  ];
+  for (const path of ["/", "/health", "/favicon.ico", ...imagePaths]) {
+    expect(spec).toContain(`\n  ${path}:`);
+  }
+  // The page: 200, 304, 405, 406, 500. The probe: 200, 503 with no body on
+  // HEAD. Captures: 200, 304, 404, 405, 500 and the pass-through default.
+  for (const code of ['"200"', '"304"', '"405"', '"406"', '"500"', '"503"', '"404"', "default:"]) {
+    expect(spec).toContain(code);
+  }
+  expect(spec).toContain('const: "GET, HEAD"');
+  expect(spec).toContain("max-age=86400");
+  expect(spec).toContain("max-age=300");
+});

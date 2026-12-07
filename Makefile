@@ -62,7 +62,7 @@ PUBLIC_PKGS = ./agentusage
 # for the same reason help.go is: it holds the keys of the --json report, and
 # a key renamed or a field dropped is a report a script decodes into a zero
 # with no error to notice it by.
-CHANGELOG_WATCHED = README.md cmd/toktop/help.go docs/openapi.yaml agentusage internal/ui/json.go site/worker.js site/README.md
+CHANGELOG_WATCHED = README.md cmd/toktop/help.go docs/openapi.yaml docs/openapi-site.yaml agentusage internal/ui/json.go site/worker.js site/README.md
 
 # The declarations each public package exports, taken from `go doc` with the
 # prose dropped by scripts/api-surface.awk. A removed or reshaped declaration
@@ -1371,10 +1371,11 @@ check-install-prefix: ## fail if PREFIX resolves to no installable prefix on a p
 #
 # docs/openapi.yaml is the third kind of file: not a gate, but the
 # machine-readable feed contract internal/ingest's test reads, and the only
-# YAML in the tree outside .github. It was the same unmapped document for the
+# YAML in the tree outside .github until docs/openapi-site.yaml joined it as
+# the Worker surface's contract. It was the same unmapped document for the
 # same reason, and a duplicate key or a bad indent in it fails the Go test that
 # parses it with a message about a path rather than about the line that is
-# wrong.
+# wrong. The site document is pinned by site/worker.test.js the same way.
 #
 # yamllint runs from the scripts env, the one black, ruff and mypy run from, so
 # its pin is a line in scripts/requirements-dev.txt with a hash on the wheel
@@ -1399,7 +1400,7 @@ check-install-prefix: ## fail if PREFIX resolves to no installable prefix on a p
 # locally and remotely.
 # Every non-jsonc YAML document in the tree, so a new one has to be added here
 # deliberately rather than linting by accident on whatever a glob returned.
-YAML_FILES := $(WORKFLOWS) .github/dependabot.yml docs/openapi.yaml
+YAML_FILES := $(WORKFLOWS) .github/dependabot.yml docs/openapi.yaml docs/openapi-site.yaml
 
 # Three shell scripts ship from this tree, one per shell in $(COMPLETION_SHELLS),
 # and each is a completion a user's shell sources. The bash one carried a

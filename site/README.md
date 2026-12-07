@@ -108,6 +108,10 @@ system drawn over it. Neither costs a byte of JavaScript, and the only
 script on the page is the bar measurement at the end of the body, which
 observes one element and writes one custom property.
 
+`docs/openapi-site.yaml` is the same surface in OpenAPI 3.1, for a generated
+client; a test in `worker.test.js` fails when a served path or an answer is
+missing from it, the way `internal/ingest` pins `docs/openapi.yaml`.
+
 The Worker answers `/health` with `ok` for uptime checks, serves the
 dashboard capture from `public/` at `/dashboard.png`, `/dashboard.avif`,
 `/dashboard-1280.avif`, `/dashboard-768.avif`, `/dashboard.webp`,

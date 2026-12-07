@@ -287,3 +287,89 @@ func TestSnapshotJSONAndText(t *testing.T) {
 		t.Fatalf("-o text snapshot = %q, want the frame", textOut)
 	}
 }
+
+// The CLI Spec snapshot fields must name every field the report emits, and
+// name no field it does not: a field a client cannot see in the spec is
+// invisible to codegen, and one declared but never written misleads.
+// Optional (omitempty) fields may be absent from a given run, so the
+// emitted check is the union over runs.
+func TestSchemaSnapshotFieldsMatchReport(t *testing.T) {
+	doc := newSchema("test")
+	var snap *schemaCommand
+	for i := range doc.Commands {
+		if doc.Commands[i].Name == "snapshot" {
+			snap = &doc.Commands[i]
+			break
+		}
+	}
+	if snap == nil {
+		t.Fatal("schema declares no snapshot command")
+	}
+	declared := map[string]bool{}
+	var collect func(prefix string, fields []schemaField)
+	collect = func(prefix string, fields []schemaField) {
+		for _, f := range fields {
+			name := prefix + f.Name
+			declared[name] = true
+			if f.Items != nil && len(f.Items.Fields) > 0 {
+				collect(name+"[].", f.Items.Fields)
+			}
+			if len(f.Fields) > 0 {
+				collect(name+".", f.Fields)
+			}
+		}
+	}
+	collect("", snap.OutputFields)
+
+	bin := buildToktop(t)
+	emitted := map[string]bool{}
+	var walk func(prefix string, v any)
+	walk = func(prefix string, v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			for k, val := range x {
+				emitted[prefix+k] = true
+				switch val.(type) {
+				case []any:
+					walk(prefix+k+"[].", val)
+				case map[string]any:
+					walk(prefix+k+".", val)
+				}
+			}
+		case []any:
+			for _, e := range x {
+				walk(prefix, e)
+			}
+		}
+	}
+	for _, extra := range [][]string{
+		{"snapshot", "--demo", "--no-ingest", "--frames", "1", "--interval", "50ms", "-o", "json"},
+		{"snapshot", "--no-ingest", "--frames", "1", "--interval", "50ms", "-o", "json"},
+	} {
+		stdout, _, code := runToktop(t, bin, extra...)
+		if code != 0 {
+			t.Fatalf("%v exit = %d", extra, code)
+		}
+		var report any
+		if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+			t.Fatalf("snapshot JSON: %v\n%s", err, stdout)
+		}
+		walk("", report)
+	}
+	for name := range emitted {
+		if !declared[name] {
+			t.Errorf("report emits %q, which the CLI Spec snapshot does not declare", name)
+		}
+	}
+	// Top-level fields are written on every report (lists as []), so each
+	// must appear in at least one run, except the nullable omitempty ones
+	// the spec marks as such. Nested omitempty fields are exempt.
+	for _, f := range snap.OutputFields {
+		if f.Nullable {
+			continue
+		}
+		if !emitted[f.Name] {
+			t.Errorf("CLI Spec declares %q, which the report never emits", f.Name)
+		}
+	}
+}

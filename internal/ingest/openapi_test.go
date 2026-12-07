@@ -117,6 +117,23 @@ func TestOpenAPIDocumentsEveryServedEndpoint(t *testing.T) {
 	}
 }
 
+// The 404 is answered for a path no operation names, so driving a declared
+// operation never produces it: the drives below cannot see it missing.
+// Every operation has to declare it, with the same headers the chain sets,
+// or a generated client meets a status its types do not know.
+func TestOpenAPIDeclaresNotFoundOnEveryOperation(t *testing.T) {
+	for _, e := range ingestEndpoints {
+		section := openapiSection(t, e.path)
+		for _, method := range e.methods {
+			op := splitOperation(t, section, method)
+			if !containsCode(openapiCodes(op), http.StatusNotFound) {
+				t.Errorf("%s %s: docs/openapi.yaml does not declare the 404 the router answers for an unknown path",
+					strings.ToUpper(method), e.path)
+			}
+		}
+	}
+}
+
 // Every answer the handlers actually give has to be declared, per operation.
 // The statuses are collected by driving the server, not read off the handler,
 // so an answer nobody can produce and an answer the spec omits both fail.
@@ -663,6 +680,32 @@ func opName(path, op string) string {
 		return path + " " + strings.ToUpper(m[1])
 	}
 	return path
+}
+
+// splitOperation cuts one operation out of a path block, by the method key
+// the block declares for it.
+func splitOperation(t *testing.T, section, method string) string {
+	t.Helper()
+	lower := strings.ToLower(method)
+	lines := strings.Split(section, "\n")
+	start := -1
+	for i, l := range lines {
+		if m := openapiMethodRE.FindStringSubmatch(l); m != nil && m[1] == lower {
+			start = i
+			break
+		}
+	}
+	if start < 0 {
+		t.Fatalf("%s: docs/openapi.yaml declares no %s operation", section, lower)
+	}
+	end := len(lines)
+	for i := start + 1; i < len(lines); i++ {
+		if openapiMethodRE.MatchString(lines[i]) {
+			end = i
+			break
+		}
+	}
+	return strings.Join(lines[start:end], "\n")
 }
 
 // splitOperations cuts a path block into its GET and HEAD operations, by the

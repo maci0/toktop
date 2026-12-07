@@ -26,6 +26,18 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   Latin/Cyrillic/Greek `agent` name collapses to `anonymous`.
 - Provider version retry and refresh windows now age on the collector clock, so a seeded replay decides the version readout from its timeline rather than wall time.
 - The plain report now stays unstyled through help and startup, so the screen-reader path never meets drawn-frame styling.
+- The CLI Spec snapshot now declares the engine fields the JSON report has
+  always emitted (kind, error, version, pid, models, running, waiting,
+  kv_cache_pct, ttft_ms) and the full agents, probes, system and
+  agent_rates item shapes, so a generated client can see them.
+- docs/openapi.yaml declares the 404 unknown-path answer on every
+  operation; it was described in prose but missing from the operations a
+  generated client branches on.
+
+### Added
+
+- docs/openapi-site.yaml: the site Worker's surface (page, /health,
+  favicon, captures) as OpenAPI 3.1 for a generated client.
 
 ## [0.27.0] - 2026-11-04
 

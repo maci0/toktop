@@ -116,21 +116,118 @@ type schemaError struct {
 }
 
 func newSchema(ver string) schemaDoc {
+	// Snapshot item shapes mirror internal/ui/jsonReport field for field:
+	// a field the report emits but the spec does not declare is invisible
+	// to a codegen client, and one declared but never emitted misleads.
+	modelItems := &schemaTypeNode{
+		Type: "object",
+		Fields: []schemaField{
+			{Name: "name", Type: "string"},
+			{Name: "size_vram_bytes", Type: "integer"},
+			{Name: "context_max", Type: "integer"},
+		},
+	}
 	engineItems := &schemaTypeNode{
 		Type: "object",
 		Fields: []schemaField{
 			{Name: "label", Type: "string"},
+			{Name: "kind", Type: "string"},
 			{Name: "addr", Type: "string"},
 			{Name: "ok", Type: "boolean"},
+			{Name: "error", Type: "string"},
+			{Name: "version", Type: "string"},
+			{Name: "pid", Type: "integer"},
+			{Name: "proc_rss_mib", Type: "number"},
+			{Name: "proc_cpu_pct", Type: "number"},
+			{Name: "models", Type: "array", Items: modelItems},
 			{Name: "out_tok_per_s", Type: "number"},
 			{Name: "in_tok_per_s", Type: "number"},
-			{Name: "kind", Type: "string"},
-			{Name: "models", Type: "array", Items: &schemaTypeNode{Type: "string"}},
 			{Name: "running", Type: "integer"},
 			{Name: "waiting", Type: "integer"},
 			{Name: "kv_cache_pct", Type: "number"},
 			{Name: "ttft_ms", Type: "number", Nullable: true},
 		},
+	}
+	agentItems := &schemaTypeNode{
+		Type: "object",
+		Fields: []schemaField{
+			{Name: "at", Type: "string"},
+			{Name: "id", Type: "string"},
+			{Name: "agent", Type: "string"},
+			{Name: "model", Type: "string"},
+			{Name: "kind", Type: "string"},
+			{Name: "prompt_tokens", Type: "integer"},
+			{Name: "output_tokens", Type: "integer"},
+			{Name: "thinking_tokens", Type: "integer"},
+			{Name: "span_ms", Type: "integer"},
+			{Name: "via_engine", Type: "string"},
+			{Name: "note", Type: "string"},
+		},
+	}
+	probeItems := &schemaTypeNode{
+		Type: "object",
+		Fields: []schemaField{
+			{Name: "at", Type: "string"},
+			{Name: "addr", Type: "string"},
+			{Name: "model", Type: "string"},
+			{Name: "ok", Type: "boolean"},
+			{Name: "error", Type: "string"},
+			{Name: "ttft_ms", Type: "number"},
+			{Name: "tok_per_s", Type: "number"},
+			{Name: "tokens", Type: "integer"},
+		},
+	}
+	rateItems := &schemaTypeNode{
+		Type: "object",
+		Fields: []schemaField{
+			{Name: "agent", Type: "string"},
+			{Name: "tok_per_s", Type: "number"},
+			{Name: "prompt_per_s", Type: "number"},
+			{Name: "tokens", Type: "integer"},
+			{Name: "prompt_tokens", Type: "integer"},
+			{Name: "thinking_tokens", Type: "integer"},
+			{Name: "via_engine", Type: "string"},
+			{Name: "last", Type: "string"},
+		},
+	}
+	systemFields := []schemaField{
+		{Name: "cpu_model", Type: "string"},
+		{Name: "os", Type: "string"},
+		{Name: "kernel", Type: "string"},
+		{Name: "mem_total_mib", Type: "integer"},
+		{Name: "mem_used_mib", Type: "integer"},
+		{Name: "swap_total_mib", Type: "integer"},
+		{Name: "swap_used_mib", Type: "integer"},
+		{Name: "load1", Type: "number"},
+		{Name: "load5", Type: "number"},
+		{Name: "load15", Type: "number"},
+		{Name: "host_uptime_secs", Type: "number"},
+		{Name: "drivers", Type: "object", Description: "Accelerator driver versions keyed by vendor."},
+		{Name: "remote_host", Type: "string"},
+		{Name: "remote_error", Type: "string"},
+		{Name: "npus", Type: "array", Items: &schemaTypeNode{Type: "string"}},
+		{Name: "temps", Type: "array", Items: &schemaTypeNode{
+			Type: "object",
+			Fields: []schemaField{
+				{Name: "label", Type: "string"},
+				{Name: "milli_c", Type: "integer"},
+				{Name: "is_gpu", Type: "boolean"},
+			},
+		}},
+		{Name: "gpus", Type: "array", Items: &schemaTypeNode{
+			Type: "object",
+			Fields: []schemaField{
+				{Name: "vendor", Type: "string"},
+				{Name: "index", Type: "integer"},
+				{Name: "name", Type: "string"},
+				{Name: "milli_c", Type: "integer"},
+				{Name: "mem_used_mib", Type: "integer"},
+				{Name: "mem_total_mib", Type: "integer"},
+				{Name: "util_pct", Type: "number"},
+				{Name: "power_w", Type: "number"},
+				{Name: "driver", Type: "string"},
+			},
+		}},
 	}
 	return schemaDoc{
 		Clispec:     "0.3",
@@ -184,10 +281,10 @@ func newSchema(ver string) schemaDoc {
 					{Name: "engines", Type: "array", Items: engineItems},
 					{Name: "out_tok_per_s", Type: "number"},
 					{Name: "in_tok_per_s", Type: "number"},
-					{Name: "agents", Type: "array", Items: &schemaTypeNode{Type: "object"}},
-					{Name: "probes", Type: "array", Items: &schemaTypeNode{Type: "object"}},
-					{Name: "system", Type: "object", Nullable: true},
-					{Name: "agent_rates", Type: "array", Items: &schemaTypeNode{Type: "object"}},
+					{Name: "agents", Type: "array", Items: agentItems},
+					{Name: "probes", Type: "array", Items: probeItems},
+					{Name: "system", Type: "object", Nullable: true, Fields: systemFields},
+					{Name: "agent_rates", Type: "array", Items: rateItems},
 				},
 				Errors: []string{"usage", "failure", "interrupted"},
 			},

@@ -1,0 +1,361 @@
+openapi: 3.1.0
+info:
+  title: toktop.ai worker
+  version: "1"
+  description: |
+    The one-page site Worker (site/worker.js). Every path takes GET and
+    HEAD; a HEAD carries the GET's status and headers, `Content-Length`
+    included, with no body. A wrong method answers 405 with
+    `Allow: GET, HEAD` and a reason naming the path and the methods it
+    takes, the same envelope the ingest port uses. Every failure is a
+    one-line `text/plain; charset=utf-8` reason ending in a newline with
+    `Cache-Control: no-store`, so a client reading a failure the way it
+    reads `/health` gets a whole reason whichever status it was given.
+    Every answer carries `Server-Timing: edge;dur=<ms>`.
+
+    Any path that is not a capture, `/health`, or `/favicon.ico` answers
+    the page: a one-page site does not 404 on a typo. The page revalidates
+    to a bodyless 304 on a matching `If-None-Match` and negotiates
+    `Accept-Encoding` (identity, br, zstd, gzip); refusing every coding
+    answers 406. Captures revalidate the same way against the store's own
+    tag and are the only paths that answer 404/410 (a missing capture) or
+    a rewritten store error, status kept.
+servers:
+  - url: https://toktop.ai
+paths:
+  /:
+    get:
+      summary: The page
+      operationId: getPage
+      parameters:
+        - $ref: "#/components/parameters/AcceptEncoding"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: The page, in the accepted coding.
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              description: "public, max-age=300, stale-while-revalidate=3600"
+              schema:
+                type: string
+                const: "public, max-age=300, stale-while-revalidate=3600"
+            Vary:
+              schema:
+                type: string
+                const: Accept-Encoding
+          content:
+            text/html:
+              schema:
+                type: string
+                format: html
+        "304":
+          description: The held copy is fresh; no body.
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                const: "public, max-age=300, stale-while-revalidate=3600"
+            Vary:
+              schema:
+                type: string
+                const: Accept-Encoding
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "406":
+          description: Every offered coding was refused.
+          headers:
+            Vary:
+              schema:
+                type: string
+                const: Accept-Encoding
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/Reason"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    head:
+      summary: The page, headers only
+      operationId: headPage
+      parameters:
+        - $ref: "#/components/parameters/AcceptEncoding"
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: The GET's headers, no body.
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                const: "public, max-age=300, stale-while-revalidate=3600"
+            Content-Length:
+              description: The length the body would have had.
+              schema:
+                type: integer
+        "304":
+          description: The held copy is fresh; no body.
+          headers:
+            ETag:
+              schema:
+                type: string
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "406":
+          $ref: "#/components/responses/NotAcceptable"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /health:
+    get:
+      summary: Liveness probe
+      operationId: getHealth
+      responses:
+        "200":
+          description: The captures are served.
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: "ok\n"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          description: |
+            The captures are not served (no binding, or the store cannot
+            produce the share card). The reason names which.
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/Reason"
+    head:
+      summary: Liveness probe, headers only
+      operationId: headHealth
+      responses:
+        "200":
+          description: The GET's status and headers, no body.
+          headers:
+            Content-Length:
+              schema:
+                type: integer
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          description: Every capture is unserved; the GET's answer without a body.
+          headers:
+            Content-Length:
+              schema:
+                type: integer
+  /favicon.ico:
+    get:
+      summary: The page icon
+      operationId: getFavicon
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: The icon, with a strong ETag over its own bytes.
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                const: "public, max-age=300, stale-while-revalidate=3600"
+        "304":
+          description: The held icon is fresh; no body.
+          headers:
+            ETag:
+              schema:
+                type: string
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    head:
+      summary: The page icon, headers only
+      operationId: headFavicon
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: The GET's headers, no body.
+          headers:
+            ETag:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+        "304":
+          description: The held icon is fresh; no body.
+          headers:
+            ETag:
+              schema:
+                type: string
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /dashboard.png:
+    $ref: "#/components/pathItems/Image"
+  /dashboard-card.png:
+    $ref: "#/components/pathItems/Image"
+  /dashboard.avif:
+    $ref: "#/components/pathItems/Image"
+  /dashboard-1280.avif:
+    $ref: "#/components/pathItems/Image"
+  /dashboard-768.avif:
+    $ref: "#/components/pathItems/Image"
+  /dashboard.webp:
+    $ref: "#/components/pathItems/Image"
+  /dashboard-1280.webp:
+    $ref: "#/components/pathItems/Image"
+  /dashboard-768.webp:
+    $ref: "#/components/pathItems/Image"
+components:
+  schemas:
+    Reason:
+      type: string
+      description: A one-line plain-text reason ending in a newline.
+  parameters:
+    AcceptEncoding:
+      name: Accept-Encoding
+      in: header
+      required: false
+      description: |
+        Codings offered are identity plus br, zstd and gzip; the smallest
+        accepted body at the highest q-value wins. Refusing every coding
+        answers 406.
+      schema:
+        type: string
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: |
+        Weak comparison (RFC 9110): any list member counts, an optional
+        `W/` prefix is ignored, and `*` matches whatever is held.
+      schema:
+        type: string
+  responses:
+    MethodNotAllowed:
+      description: The path takes GET and HEAD only.
+      headers:
+        Allow:
+          schema:
+            type: string
+            const: "GET, HEAD"
+      content:
+        text/plain:
+          schema:
+            $ref: "#/components/schemas/Reason"
+    NotAcceptable:
+      description: Every offered coding was refused.
+      content:
+        text/plain:
+          schema:
+            $ref: "#/components/schemas/Reason"
+    InternalError:
+      description: An unhandled throw; the reason carries no detail of the fault.
+      content:
+        text/plain:
+          schema:
+            $ref: "#/components/schemas/Reason"
+  pathItems:
+    Image:
+      get:
+        summary: A dashboard capture
+        operationId: getImage
+        parameters:
+          - $ref: "#/components/parameters/IfNoneMatch"
+        responses:
+          "200":
+            description: The capture.
+            headers:
+              ETag:
+                schema:
+                  type: string
+              Cache-Control:
+                schema:
+                  type: string
+                  const: "public, max-age=86400, stale-while-revalidate=3600"
+          "304":
+            description: The held copy is fresh; no body.
+            headers:
+              ETag:
+                schema:
+                  type: string
+              Cache-Control:
+                schema:
+                  type: string
+                  const: "public, max-age=86400, stale-while-revalidate=3600"
+          "404":
+            description: No capture behind that name (`not found`).
+            content:
+              text/plain:
+                schema:
+                  $ref: "#/components/schemas/Reason"
+          "405":
+            $ref: "#/components/responses/MethodNotAllowed"
+          "500":
+            $ref: "#/components/responses/InternalError"
+          default:
+            description: |
+              The asset store answered another error status; it passes
+              through unchanged, with the body rewritten to `asset store
+              error`. (404 and 410 both read `not found`.)
+            content:
+              text/plain:
+                schema:
+                  $ref: "#/components/schemas/Reason"
+      head:
+        summary: A dashboard capture, headers only
+        operationId: headImage
+        parameters:
+          - $ref: "#/components/parameters/IfNoneMatch"
+        responses:
+          "200":
+            description: The GET's headers, no body.
+            headers:
+              ETag:
+                schema:
+                  type: string
+              Cache-Control:
+                schema:
+                  type: string
+                  const: "public, max-age=86400, stale-while-revalidate=3600"
+          "304":
+            description: The held copy is fresh; no body.
+            headers:
+              ETag:
+                schema:
+                  type: string
+          "404":
+            description: No capture behind that name; headers only.
+            headers:
+              Content-Length:
+                schema:
+                  type: integer
+          "405":
+            $ref: "#/components/responses/MethodNotAllowed"
+          "500":
+            $ref: "#/components/responses/InternalError"
+          default:
+            description: The asset store errored; the GET's answer without a body.
+            headers:
+              Content-Length:
+                schema:
+                  type: integer
