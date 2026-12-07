@@ -81,6 +81,12 @@ var (
 	dshDecOnce sync.Once
 	dshDec     *zstd.Decoder
 	dshDecErr  error
+	// dshDecMu serializes DecodeAll on the one shared decoder. A zstd
+	// Decoder is not safe for concurrent use (its DecodeAll reuses internal
+	// buffers), and every watcher with a dsh store reaches it from its own
+	// poll goroutine, so two watchers on one store — or a watcher's final
+	// Poll racing another's tick — would corrupt each other's output.
+	dshDecMu sync.Mutex
 )
 
 func dshDecoder() (*zstd.Decoder, error) {
@@ -397,6 +403,8 @@ func decodeZstdPrefix(src []byte) (plain []byte, consumed int, err error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	dshDecMu.Lock()
+	defer dshDecMu.Unlock()
 	// One reservation up front. Without it every frame reallocates and copies
 	// the accumulator so far, so a window of N small frames costs O(N^2)
 	// bytes moved. A window larger than zstdInitialPlainBytes still grows the

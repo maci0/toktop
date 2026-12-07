@@ -193,6 +193,10 @@ var openaiShapes = []openaiShape{shapeBoth, shapeCompletion, shapeLegacy, shapeR
 // find out, and the memo is rewritten from the answer either way.
 var shapeMemo sync.Map // base URL -> openaiShape
 
+// shapeMemoMu makes rememberShape's compare-and-store atomic. Without it the
+// check-then-act lets a stale probe downgrade the memo (see rememberShape).
+var shapeMemoMu sync.Mutex
+
 // memoShape returns the shape that last answered for base, if any.
 func memoShape(base string) (openaiShape, bool) {
 	v, ok := shapeMemo.Load(base)
@@ -206,7 +210,15 @@ func memoShape(base string) (openaiShape, bool) {
 // rememberShape records the shape that answered for base. A shape later in the
 // walk than the one already recorded is kept: the walk only ever widens its
 // concessions, so a later shape is strictly the more compatible one.
+//
+// The compare and the store are one mutex section, not a Load followed by a
+// Store: two concurrent probes for one engine both pass the Load check and
+// the later Store wins regardless of shape, so a probe that answered at
+// shapeBoth could downgrade a memo a concurrent probe had just raised to
+// shapeLegacy. Every later wave then pays the refused shapes again.
 func rememberShape(base string, shape openaiShape) {
+	shapeMemoMu.Lock()
+	defer shapeMemoMu.Unlock()
 	if prev, ok := memoShape(base); !ok || shape > prev {
 		shapeMemo.Store(base, shape)
 	}
@@ -217,7 +229,23 @@ func rememberShape(base string, shape openaiShape) {
 // port), and a memo left over from the old endpoint would send the first
 // probe of the new one straight into a refusal the walk would have recovered
 // from.
-func forgetShape(base string) { shapeMemo.Delete(base) }
+func forgetShape(base string) {
+	shapeMemoMu.Lock()
+	defer shapeMemoMu.Unlock()
+	shapeMemo.Delete(base)
+}
+
+// forgetShapeUpTo drops base's memo only while it names no shape beyond the
+// refused one. A concurrent probe may have answered at a later shape and
+// raised the memo since this probe read it: deleting unconditionally would
+// discard that proof and send the next wave back to the refused shapes.
+func forgetShapeUpTo(base string, refused openaiShape) {
+	shapeMemoMu.Lock()
+	defer shapeMemoMu.Unlock()
+	if prev, ok := memoShape(base); !ok || prev <= refused {
+		shapeMemo.Delete(base)
+	}
+}
 
 // postOpenAI POSTs the probe, walking the request shapes on a rejection. Only
 // 400 and 422 continue the walk: they are refused before any generation runs,
@@ -249,7 +277,7 @@ func postOpenAI(ctx context.Context, url, model, base string) (*http.Response, e
 			return nil, err
 		}
 		if memoized && shape <= from {
-			forgetShape(base)
+			forgetShapeUpTo(base, shape)
 		}
 	}
 	return nil, err
