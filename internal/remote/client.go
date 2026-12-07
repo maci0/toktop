@@ -116,7 +116,12 @@ func (c *Client) setErr(err error) {
 // and an empty result leaves ssh to its own default.
 var currentUser = func() string {
 	for _, name := range []string{"USER", "USERNAME"} {
-		if u := os.Getenv(name); u != "" && validTargetField(u) == nil {
+		// Trimmed the way the other environment readers trim: a wrapper
+		// exporting `export USER=$(cat name)` leaves a newline behind, and
+		// validTargetField would refuse the whole value for it and fall
+		// through to the passwd name, opening the connection as a different
+		// account than the one named.
+		if u := strings.TrimSpace(os.Getenv(name)); u != "" && validTargetField(u) == nil {
 			return u
 		}
 	}

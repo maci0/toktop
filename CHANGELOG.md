@@ -15,6 +15,14 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Fixed
 
+- Path and token environment variables (`OPENCODE_DB`, `XDG_DATA_HOME`,
+  `XDG_CONFIG_HOME`, `GAUNTLET_HOME`, `KIMI_CODE_HOME`, `USER`/`USERNAME`,
+  `GITHUB_TOKEN`) now trim surrounding whitespace the way the other
+  environment readers already did, so a wrapper exporting `$(cat path)`
+  resolves instead of naming a nonexistent path. A set-but-empty
+  `OPENCODE_DB` previously resolved to the data directory's `opencode/`
+  folder instead of `opencode.db`, leaving opencode reporting no tokens;
+  it now reads as the default.
 - A damaged fresher copy of the host-key store no longer ends the recovery:
   recovery now falls back to the next copy beside the store that still
   parses, so a truncated `known_hosts.bak` does not hide a usable

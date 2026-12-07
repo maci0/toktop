@@ -641,7 +641,7 @@ const OpenCodeDBEnv = "OPENCODE_DB"
 // documented default keeps the run reading the file it always read; the
 // startup warning (warnIgnoredGauntletHome) names the ignored value.
 func DefinitionsPath() string {
-	if h := os.Getenv(GauntletHomeEnv); filepath.IsAbs(h) {
+	if h := strings.TrimSpace(os.Getenv(GauntletHomeEnv)); filepath.IsAbs(h) {
 		return filepath.Join(h, "agents.json")
 	}
 	home := HomeDir()

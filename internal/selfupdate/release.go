@@ -47,14 +47,17 @@ const DefaultRepo = "maci0/toktop"
 // API calls `toktop update` makes, past the anonymous rate limit.
 const TokenEnv = "GITHUB_TOKEN"
 
-// githubToken reads that variable. A trailing newline, which
-// `export GITHUB_TOKEN=$(cat token)` leaves behind, is stripped: the same
-// rule sshPasswordEnv applies in internal/remote, and for the same reason,
-// since a header value carrying one is refused by net/http with an error
-// naming the transport rather than the variable. A line break anywhere else
-// cannot be sent as a header at all, so the variable is named here.
+// githubToken reads that variable. Surrounding whitespace is trimmed: a
+// trailing newline, which `export GITHUB_TOKEN=$(cat token)` leaves behind,
+// would be refused by net/http with an error naming the transport rather
+// than the variable, and a leading space (an editor's stray indent in the
+// file the wrapper cats) is the same misreading. This is one step wider
+// than sshPasswordEnv's trailing-newline-only rule, because a password may
+// genuinely begin or end with a space and a token never does. A line break
+// anywhere else cannot be sent as a header at all, so the variable is named
+// here.
 func githubToken() (string, error) {
-	tok := strings.TrimRight(os.Getenv(TokenEnv), "\r\n")
+	tok := strings.TrimSpace(os.Getenv(TokenEnv))
 	if strings.ContainsAny(tok, "\r\n") {
 		return "", fmt.Errorf("$%s contains a line break; the token file must hold the token alone", TokenEnv)
 	}

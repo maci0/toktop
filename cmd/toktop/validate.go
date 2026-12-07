@@ -164,7 +164,7 @@ func warnIgnoredGauntletHome(agents bool) {
 	if !agents {
 		return
 	}
-	v := os.Getenv(agentusage.GauntletHomeEnv)
+	v := strings.TrimSpace(os.Getenv(agentusage.GauntletHomeEnv))
 	if v == "" {
 		return
 	}
@@ -209,7 +209,10 @@ func warnIgnoredUserHome() {
 // OpenCode resolves its data root per agent; the other readers reject relative
 // roots. Kimi's absolute override is also checked for a missing session store.
 func warnIgnoredXDGHome(opencodeDB, sshTargets, agents bool) {
-	if data := os.Getenv(agentusage.XDGDataHomeEnv); opencodeDB && data != "" && !filepath.IsAbs(data) && !filepath.IsAbs(os.Getenv(agentusage.OpenCodeDBEnv)) && os.Getenv(agentusage.OpenCodeDBEnv) != ":memory:" {
+	// Trimmed the way the readers trim: a padded absolute value resolves in
+	// the reader and must not warn as relative here.
+	dbName := strings.TrimSpace(os.Getenv(agentusage.OpenCodeDBEnv))
+	if data := strings.TrimSpace(os.Getenv(agentusage.XDGDataHomeEnv)); opencodeDB && data != "" && !filepath.IsAbs(data) && !filepath.IsAbs(dbName) && dbName != ":memory:" {
 		fmt.Fprintf(os.Stderr, "toktop: $%s is relative; OpenCode databases resolve from each agent's working directory\n", agentusage.XDGDataHomeEnv)
 	}
 	for _, e := range [...]struct {
@@ -227,7 +230,7 @@ func warnIgnoredXDGHome(opencodeDB, sshTargets, agents bool) {
 		if !e.read {
 			continue
 		}
-		v := os.Getenv(e.name)
+		v := strings.TrimSpace(os.Getenv(e.name))
 		if v == "" {
 			continue
 		}

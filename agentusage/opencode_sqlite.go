@@ -431,8 +431,17 @@ func (o openCodeUntimedSource) sessionsTxMessages(ctx context.Context, tx *sql.T
 
 // openCodeDBPath locates the session database. A relative data root stays
 // relative until the watched agent's working directory is known.
+//
+// Both overrides are trimmed like the other environment readers: a wrapper
+// exporting `$(cat path)` leaves a newline behind, and `export OPENCODE_DB=`
+// in a defaulted shell profile sets the variable empty. Untrimmed, the
+// newline lands in the path and the database is silently never found; set
+// empty, LookupEnv reported the variable set and the name resolved to the
+// data directory's opencode/ folder rather than opencode.db, so opencode
+// reported no tokens for the whole run. A blank value reads as unset, the
+// rule frameEnv and LogLevel apply to their variables.
 func openCodeDBPath() string {
-	data := os.Getenv(XDGDataHomeEnv)
+	data := strings.TrimSpace(os.Getenv(XDGDataHomeEnv))
 	if data == "" {
 		if dir := HomeDir(); dir != "" {
 			data = filepath.Join(dir, ".local", "share")
@@ -440,8 +449,8 @@ func openCodeDBPath() string {
 			data = ""
 		}
 	}
-	name, set := os.LookupEnv(OpenCodeDBEnv)
-	if !set {
+	name := strings.TrimSpace(os.Getenv(OpenCodeDBEnv))
+	if name == "" {
 		name = "opencode.db"
 	}
 	if name == ":memory:" {

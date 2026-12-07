@@ -43,7 +43,7 @@ const XDGConfigHomeEnv = "XDG_CONFIG_HOME"
 var knownHostsPath = defaultKnownHostsPath
 
 func defaultKnownHostsPath() string {
-	if dir := os.Getenv(XDGConfigHomeEnv); filepath.IsAbs(dir) {
+	if dir := strings.TrimSpace(os.Getenv(XDGConfigHomeEnv)); filepath.IsAbs(dir) {
 		return filepath.Join(dir, "toktop", "known_hosts")
 	}
 	dir, err := os.UserConfigDir()
