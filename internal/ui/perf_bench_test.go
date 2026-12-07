@@ -5,6 +5,7 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -167,9 +168,15 @@ func BenchmarkStaticFrame(b *testing.B) {
 		snap := perfSnap()
 		b.Run(fmt.Sprintf("%dx%d", sz[0], sz[1]), func(b *testing.B) {
 			b.ReportAllocs()
+			var sink int
 			for b.Loop() {
-				_ = StaticFrame(cfg, snap, sz[0], sz[1])
+				frame := StaticFrame(cfg, snap, sz[0], sz[1])
+				if len(frame) < 1000 || !strings.Contains(frame, "engine-0") {
+					b.Fatalf("frame %dx%d did no work: len=%d", sz[0], sz[1], len(frame))
+				}
+				sink += len(frame)
 			}
+			_ = sink
 		})
 	}
 }
@@ -178,7 +185,13 @@ func BenchmarkPlainFrame(b *testing.B) {
 	cfg := Config{Version: "0.10.0", IngestAddr: "127.0.0.1:8420", Agents: true}
 	snap := perfSnap()
 	b.ReportAllocs()
+	var sink int
 	for b.Loop() {
-		_ = PlainTextFrame(cfg, snap)
+		frame := PlainTextFrame(cfg, snap)
+		if len(frame) < 500 || !strings.Contains(frame, "engine-0") {
+			b.Fatalf("plain frame did no work: len=%d", len(frame))
+		}
+		sink += len(frame)
 	}
+	_ = sink
 }

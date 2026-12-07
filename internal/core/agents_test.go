@@ -403,9 +403,17 @@ func BenchmarkSummarize(b *testing.B) {
 		}
 	}
 	b.ReportAllocs()
+	var sink int64
 	for b.Loop() {
-		_ = Summarize(events, now)
+		sum := Summarize(events, now)
+		if len(sum.Rates) != 4 {
+			b.Fatalf("Summarize rates = %d, want 4 agents in window", len(sum.Rates))
+		}
+		for _, r := range sum.Rates {
+			sink += r.Tokens
+		}
 	}
+	_ = sink
 }
 
 // The feed is not time-ordered: the ingest endpoint accepts any ts, and a

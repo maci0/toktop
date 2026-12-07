@@ -148,15 +148,20 @@ func BenchmarkCollectRecords(b *testing.B) {
 	w := &Watcher{ad: adapter{kind: perMessage, parse: parseGeneric}}
 	line := []byte(`{"output_tokens":3,"input_tokens":5}`)
 	b.ReportAllocs()
+	var sink int
 	for b.Loop() {
 		var recs []values
 		for range 10000 {
 			recs = w.collect(recs, line)
 		}
-		if len(recs) == 0 {
-			b.Fatal("no records collected")
+		// perMessage folds every record into one entry, so the count is
+		// 1 by construction; the summed tokens are the work proof.
+		if len(recs) != 1 || recs[0].output != 30000 || recs[0].input != 50000 {
+			b.Fatalf("collect did no work: recs=%d %+v", len(recs), recs)
 		}
+		sink += recs[0].output + recs[0].input
 	}
+	_ = sink
 }
 
 func TestClaudeUsageIsSummedPerMessage(t *testing.T) {

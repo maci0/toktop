@@ -229,9 +229,22 @@ func BenchmarkScrapeProm(b *testing.B) {
 		b.Run(fmt.Sprintf("models=%d", models), func(b *testing.B) {
 			text := promExposition(models)
 			b.ReportAllocs()
+			var sink float64
 			for b.Loop() {
-				classify(parseProm(text), &Metrics{})
+				fam := parseProm(text)
+				if len(fam) == 0 {
+					b.Fatalf("parseProm parsed no families from %d-model exposition", models)
+				}
+				m := &Metrics{}
+				classify(fam, m)
+				// models=1 wraps its token totals to 0 (i*2500 at i=0);
+				// HasKV is the work proof at every size.
+				if !m.HasKV {
+					b.Fatalf("classify did no work: HasKV=%v OutTotal=%v", m.HasKV, m.OutTotal)
+				}
+				sink += m.OutTotal + m.InTotal + m.KVPct
 			}
+			_ = sink
 		})
 	}
 }

@@ -121,11 +121,17 @@ func TestSamplerLinuxLongCmdlineIsBounded(t *testing.T) {
 // are what set the cost, and neither is visible from a fixture.
 func BenchmarkListLinux(b *testing.B) {
 	b.ReportAllocs()
+	var sink int
 	for b.Loop() {
-		if _, err := listLinux(); err != nil {
+		// raws holds only engine processes, so an engine-less host
+		// legitimately returns none; the sweep still walked /proc.
+		raws, err := listLinux()
+		if err != nil {
 			b.Fatal(err)
 		}
+		sink += len(raws)
 	}
+	_ = sink
 }
 
 func TestPagesToBytesSaturates(t *testing.T) {

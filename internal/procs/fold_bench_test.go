@@ -29,9 +29,21 @@ var foldCorpus = []Info{
 func BenchmarkMatchEngineFold(b *testing.B) {
 	b.ReportAllocs()
 	scratch := &foldScratch{}
+	var sink int
 	for b.Loop() {
+		matched := 0
 		for _, i := range foldCorpus {
-			matchEngine(scratch, i)
+			eng, _, ok := matchEngine(scratch, i)
+			if ok {
+				matched++
+				sink += len(eng)
+			}
+		}
+		// Three corpus lines name engines; a matcher that stopped matching
+		// would report a faster pass that did no work.
+		if matched != 3 {
+			b.Fatalf("matched %d corpus lines, want 3", matched)
 		}
 	}
+	_ = sink
 }

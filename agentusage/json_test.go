@@ -470,11 +470,15 @@ func BenchmarkParseJSON(b *testing.B) {
 		"output_tokens_details":{"thinking_tokens":40}}}}`)
 	b.SetBytes(int64(len(line)))
 	b.ReportAllocs()
+	var sink int
 	for b.Loop() {
-		if _, ok := parseJSON(line); !ok {
-			b.Fatal("valid JSON was rejected")
+		ev, ok := parseJSON(line)
+		if !ok || ev.Usage.Output != 120 || ev.Usage.Input != 900 {
+			b.Fatalf("parseJSON did no work: ok=%v usage=%+v", ok, ev.Usage)
 		}
+		sink += ev.Usage.Output + ev.Usage.Thinking
 	}
+	_ = sink
 }
 
 // FuzzParse feeds the parser arbitrary agent output and pins the invariants

@@ -313,17 +313,23 @@ func TestRedactAnyUserHomeCopiesOnceForAMatch(t *testing.T) {
 }
 
 func BenchmarkRedactAnyUserHome(b *testing.B) {
-	for name, msg := range map[string]string{
-		"name":     "claude",
-		"prose":    "edit internal/ui/ui.go and run the test suite",
-		"maxnote":  strings.Repeat("some note text here ", 20),
-		"withhome": "/home/asmith/projects/toktop",
+	for name, tc := range map[string]struct{ in, want string }{
+		"name":     {"claude", "claude"},
+		"prose":    {"edit internal/ui/ui.go and run the test suite", "edit internal/ui/ui.go and run the test suite"},
+		"maxnote":  {strings.Repeat("some note text here ", 20), strings.Repeat("some note text here ", 20)},
+		"withhome": {"/home/asmith/projects/toktop", "~/projects/toktop"},
 	} {
 		b.Run(name, func(b *testing.B) {
 			b.ReportAllocs()
+			var sink int
 			for b.Loop() {
-				_ = RedactAnyUserHome(msg)
+				got := RedactAnyUserHome(tc.in)
+				if got != tc.want {
+					b.Fatalf("RedactAnyUserHome(%q) = %q, want %q", tc.in, got, tc.want)
+				}
+				sink += len(got)
 			}
+			_ = sink
 		})
 	}
 }
