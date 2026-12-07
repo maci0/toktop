@@ -124,15 +124,19 @@ func FuzzLoopbackPort(f *testing.F) {
 		}
 
 		// Loopback oracle, independent of the implementation's fold:
-		// only an IP that IsLoopback, or a host that folds (NFC, ASCII
-		// fold) to exactly "localhost", may pass. A host that merely
-		// ends in localhost, carries the long s, or decomposes around
-		// it must not.
+		// only an IP that IsLoopback, or a host that folds (NFC over the
+		// trailing-dot-trimmed spelling, ASCII fold) to exactly
+		// "localhost" or a name under the reserved ".localhost" suffix,
+		// may pass — the rulings endpoints.localHost and
+		// ingest.loopbackHostGuard make (2050f8b2), so the same engine
+		// spelled either way is judged alike. A host that merely ends in
+		// "localhost" without the dot, carries the long s, or
+		// decomposes around it must not.
 		host := u.Hostname()
 		wantLoopback := false
 		if ip := net.ParseIP(host); ip != nil {
 			wantLoopback = ip.IsLoopback()
-		} else if core.FoldASCII(norm.NFC.String(host)) == "localhost" {
+		} else if folded := core.FoldASCII(norm.NFC.String(strings.TrimSuffix(host, "."))); folded == "localhost" || strings.HasSuffix(folded, ".localhost") {
 			wantLoopback = true
 		}
 		if loopback != wantLoopback {
@@ -144,10 +148,11 @@ func FuzzLoopbackPort(f *testing.F) {
 		// nothing. The misattribution is loopback on a remote host,
 		// which the oracle above already refuses.
 		// The misattribution shape: loopback true for a host that is
-		// neither a loopback IP nor the folded localhost literal.
+		// neither a loopback IP nor the folded localhost literal or
+		// a name under the reserved suffix.
 		if loopback {
 			if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
-				if folded := core.FoldASCII(norm.NFC.String(host)); folded != "localhost" {
+				if folded := core.FoldASCII(norm.NFC.String(strings.TrimSuffix(host, "."))); folded != "localhost" && !strings.HasSuffix(folded, ".localhost") {
 					t.Fatalf("loopbackPort(%q) accepted non-loopback host %q as loopback", addr, host)
 				}
 			}
