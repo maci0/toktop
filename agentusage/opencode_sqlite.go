@@ -102,6 +102,21 @@ func openCodeEventPredicate(sequenced bool) string {
 	return "(m.type IN ('session.usage.recorded.1', 'session.step.failed.1') AND ((" + usage + ") OR (" + openCodeRetryPredicate() + ")))"
 }
 
+func openCodeSessionTable(split bool) string {
+	if split {
+		return "session_v2"
+	}
+	return "session"
+}
+
+func openCodeContextTotal() string {
+	var tokens []string
+	for _, path := range []string{"$.tokens.input", "$.tokens.output", "$.tokens.reasoning", "$.tokens.cache.read", "$.tokens.cache.write"} {
+		tokens = append(tokens, "MAX(COALESCE(CAST("+jsonToken(path)+" AS REAL), 0), 0)")
+	}
+	return strings.Join(tokens, " + ")
+}
+
 func openCodeV2BoundCounters(query string) string {
 	for _, path := range []string{"$.tokens.output", "$.tokens.reasoning", "$.tokens.input"} {
 		value := "CAST(" + jsonToken(path) + " AS REAL)"
@@ -176,10 +191,7 @@ func (o openCodeUntimedSource) sessionsTx(ctx context.Context, tx *sql.Tx, dirs 
 	boundaryMessages := map[string]sessionCounts{}
 	if applicable {
 		fold := foldSessionDirectory.Load()
-		sessionTable, untimed := "session", "1"
-		if split {
-			sessionTable = "session_v2"
-		}
+		sessionTable, untimed := openCodeSessionTable(split), "1"
 		if timed {
 			untimed = "m.created = 0"
 			if !o.since.IsZero() {
@@ -221,10 +233,7 @@ func (o openCodeUntimedSource) sessionsTx(ctx context.Context, tx *sql.Tx, dirs 
 			auditStoreRead("opencode auxiliary", o.path, err)
 			return nil, false
 		}
-		var parts []string
-		for _, path := range []string{"$.tokens.input", "$.tokens.output", "$.tokens.reasoning", "$.tokens.cache.read", "$.tokens.cache.write"} {
-			parts = append(parts, "MAX(COALESCE(CAST("+jsonToken(path)+" AS REAL), 0), 0)")
-		}
+		contextTotal := openCodeContextTotal()
 		kind := eventKind
 		if sequenced {
 			kind = openCodeEventPredicate(true)
@@ -242,7 +251,7 @@ func (o openCodeUntimedSource) sessionsTx(ctx context.Context, tx *sql.Tx, dirs 
 		query = fmt.Sprintf(`SELECT %s, CAST((%s) AS INTEGER)
 			FROM %s AS session CROSS JOIN event m
 			WHERE m.aggregate_id = session.id AND %s AND %s AND %s`,
-			identity, strings.Join(parts, " + "), sessionTable, directoryPred(len(dirs), fold), untimed, kind)
+			identity, contextTotal, sessionTable, directoryPred(len(dirs), fold), untimed, kind)
 		rows, err = tx.QueryContext(ctx, query, dirArgs(dirs, fold)...)
 		if err != nil {
 			auditStoreRead("opencode auxiliary", o.path, err)
@@ -333,7 +342,7 @@ func (o openCodeUntimedSource) sessionsTx(ctx context.Context, tx *sql.Tx, dirs 
 				FROM %s AS session CROSS JOIN session_message m
 				WHERE m.session_id = session.id AND m.id IS NOT NULL AND m.type = 'assistant' AND %s
 				AND COALESCE(CAST(%s AS INTEGER), m.time_created) = %d %s`,
-				strings.Join(parts, " + "), jsonToken("$.tokens"), ended, jsonToken("$.tokens.output"), jsonToken("$.tokens.input"), jsonToken("$.tokens.reasoning"),
+				contextTotal, jsonToken("$.tokens"), ended, jsonToken("$.tokens.output"), jsonToken("$.tokens.input"), jsonToken("$.tokens.reasoning"),
 				"CASE WHEN 1=1 "+fork+" THEN 1 ELSE 0 END", sessionTable, directoryPred(len(dirs), fold), jsonToken("$.time.completed"), o.since.UnixMilli(), contextFork)
 			query = openCodeV2BoundCounters(query)
 			messages, err := tx.QueryContext(ctx, query, dirArgs(dirs, fold)...)
@@ -672,10 +681,7 @@ func (o openCodeDBSource) readSnapshot(dirs []string, since time.Time) (v values
 	v2 = v2 || split
 	hasFork, eventTime, eventSeq, eventID := false, false, false, false
 	if v2 {
-		sessionTable := "session"
-		if split {
-			sessionTable = "session_v2"
-		}
+		sessionTable := openCodeSessionTable(split)
 		if err := tx.QueryRowContext(ctx, `SELECT
 			EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name = 'fork_session_id'),
 			EXISTS(SELECT 1 FROM pragma_table_info('event') WHERE name = 'created'),
@@ -698,11 +704,7 @@ func (o openCodeDBSource) readSnapshot(dirs []string, since time.Time) (v values
 			// later than the watch attaching to its already-created message.
 			query = strings.Replace(query, sincePred(true), "COALESCE(CAST("+jsonToken("$.time.completed")+" AS INTEGER), m.time_created) > ?", 1)
 		}
-		var tokens []string
-		for _, path := range []string{"$.tokens.input", "$.tokens.output", "$.tokens.reasoning", "$.tokens.cache.read", "$.tokens.cache.write"} {
-			tokens = append(tokens, "MAX(COALESCE(CAST("+jsonToken(path)+" AS REAL), 0), 0)")
-		}
-		contextTotal := strings.Join(tokens, " + ")
+		contextTotal := openCodeContextTotal()
 		query = strings.Replace(query, jsonToken("$.tokens.total"), fmt.Sprintf("CASE WHEN (%s) <= %d THEN (%s) END", contextTotal, maxSaneTokens, contextTotal), 1)
 		if hasFork {
 			query = strings.Replace(query, "AND m.type = 'assistant'", "AND m.type = 'assistant' AND (session.fork_session_id IS NULL OR m.time_created >= session.time_created)", 1)
@@ -722,19 +724,12 @@ func (o openCodeDBSource) readSnapshot(dirs []string, since time.Time) (v values
 	// Untimed events use the watcher's per-session baseline for bounded reads.
 	if v2 && (eventTime || !bounded) {
 		// Title and compaction usage is stored as events, not assistant messages.
-		sessionTable := "session"
-		if split {
-			sessionTable = "session_v2"
-		}
+		sessionTable := openCodeSessionTable(split)
 		eventKind := openCodeEventPredicate(eventSeq)
 		if eventID {
 			eventKind = "(" + eventKind + ") AND m.id IS NOT NULL"
 		}
-		var eventTokens []string
-		for _, path := range []string{"$.tokens.input", "$.tokens.output", "$.tokens.reasoning", "$.tokens.cache.read", "$.tokens.cache.write"} {
-			eventTokens = append(eventTokens, "MAX(COALESCE(CAST("+jsonToken(path)+" AS REAL), 0), 0)")
-		}
-		eventTotal := strings.Join(eventTokens, " + ")
+		eventTotal := openCodeContextTotal()
 		query = fmt.Sprintf(`SELECT
 			COALESCE(CAST(SUM(MAX(CAST(%s AS REAL), 0)) AS INTEGER), 0),
 			COALESCE(CAST(SUM(MAX(CAST(%s AS REAL), 0)) AS INTEGER), 0),
