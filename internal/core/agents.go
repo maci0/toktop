@@ -45,6 +45,12 @@ type AgentRate struct {
 // a map key here, and norm.NFC alone would pass the bytes through.
 func CanonicalAgent(name string) string {
 	if name == "" || utf8.ValidString(name) {
+		// Most agent names are already NFC (JSON senders, process comm).
+		// norm.IsNormalString avoids the allocation and full transform when
+		// the input is already composed; grouping keys are unchanged.
+		if norm.NFC.IsNormalString(name) {
+			return name
+		}
 		return norm.NFC.String(name)
 	}
 	return norm.NFC.String(dropIllFormed(name))
@@ -194,6 +200,7 @@ func Summarize(events []AgentEvent, now time.Time) AgentSummary {
 		return AgentSummary{}
 	}
 	by := map[string]*agentAcc{}
+	byRaw := map[string]string{}
 	cutoff := now.Add(-AgentRateWindow)
 	for _, ev := range events {
 		if ev.At.Before(cutoff) {
@@ -202,7 +209,17 @@ func Summarize(events []AgentEvent, now time.Time) AgentSummary {
 		if ev.OutputTokens <= 0 && ev.PromptTokens <= 0 && ev.ThinkingTokens <= 0 && ev.ViaEngine == "" {
 			continue
 		}
-		agent := CanonicalAgent(ev.Agent)
+		// Group on the raw name first: the retained feed holds few distinct
+		// agents, so the NFC key is resolved once per distinct raw name
+		// instead of once per event (512 retained events, a handful of
+		// agents, every frame).
+		raw := ev.Agent
+		canonical, cached := byRaw[raw]
+		if !cached {
+			canonical = CanonicalAgent(raw)
+			byRaw[raw] = canonical
+		}
+		agent := canonical
 		a, ok := by[agent]
 		if !ok {
 			a = &agentAcc{}

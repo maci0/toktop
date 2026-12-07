@@ -155,48 +155,49 @@ func writeThroughputPlain(b *strings.Builder, s core.Snapshot, cfg Config) {
 // historyWindow is the span the plotted samples actually cover, oldest sample
 // to newest across every engine.
 func historyWindow(s core.Snapshot, cad time.Duration) time.Duration {
-	var stamps []time.Time
 	plotted := 0
+	var oldest, newest time.Time
 	for i := range s.Providers {
 		for _, out := range [2]bool{true, false} {
 			vals, series := historyOf(s.Providers[i], out)
 			plotted = max(plotted, len(vals))
 			for j := range vals {
 				if at := sampleTime(series, j); !at.IsZero() {
-					stamps = append(stamps, at)
+					if oldest.IsZero() || at.Before(oldest) {
+						oldest = at
+					}
+					if at.After(newest) {
+						newest = at
+					}
 				}
 			}
 		}
 	}
-	return spanOf(stamps, plotted, cad)
+	return spanOfStamps(oldest, newest, plotted, cad)
 }
 
 // probeWindow is historyWindow over the probe samples: the span the PROBES
 // plot covers, on the same terms.
 func probeWindow(s core.Snapshot, cad time.Duration) time.Duration {
-	stamps := make([]time.Time, 0, len(s.Probes))
-	for _, p := range s.Probes {
-		stamps = append(stamps, p.At)
+	var oldest, newest time.Time
+	for _, pr := range s.Probes {
+		if oldest.IsZero() || pr.At.Before(oldest) {
+			oldest = pr.At
+		}
+		if pr.At.After(newest) {
+			newest = pr.At
+		}
 	}
-	return spanOf(stamps, len(stamps), cad)
+	return spanOfStamps(oldest, newest, len(s.Probes), cad)
 }
 
-// spanOf is what a plotted window spans, oldest stamp to newest. The sample
-// buffers are sized for a full run, so naming their capacity here would claim a
-// three-minute window for a five-frame `--once` render that measured four
-// seconds. The stamps that travel with the values are the real answer; plotted,
-// the number of samples on the collector cadence, stands in only for a caller
-// that built a snapshot without them.
-func spanOf(stamps []time.Time, plotted int, cad time.Duration) time.Duration {
-	var oldest, newest time.Time
-	for _, at := range stamps {
-		if oldest.IsZero() || at.Before(oldest) {
-			oldest = at
-		}
-		if at.After(newest) {
-			newest = at
-		}
-	}
+// spanOfStamps is what a plotted window spans, oldest stamp to newest. The
+// sample buffers are sized for a full run, so naming their capacity here would
+// claim a three-minute window for a five-frame `--once` render that measured
+// four seconds. The stamps that travel with the values are the real answer;
+// plotted, the number of samples on the collector cadence, stands in only for
+// a caller that built a snapshot without them.
+func spanOfStamps(oldest, newest time.Time, plotted int, cad time.Duration) time.Duration {
 	if !oldest.IsZero() && newest.After(oldest) {
 		return newest.Sub(oldest)
 	}

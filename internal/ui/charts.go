@@ -18,7 +18,7 @@ func (m Model) renderCharts() string {
 	w := m.w - 4 // panel borders + padding
 	cad := m.chartCadence()
 	outH, _, _ := m.sectionHeights()
-	agg, grid := m.rateSeries(w, cad, true, true)
+	agg, inVals, grid := m.rateSeriesPair(w, cad)
 	out := panel(
 		m.throughputTitle(w, seriesPeak(agg)),
 		BrailleChart(agg, w, outH, ChartStyle{Heat: heatColor, Grid: grid}),
@@ -29,7 +29,6 @@ func (m Model) renderCharts() string {
 	// with no labels on either. Left on the uniform cadence, pressing t made the
 	// pair disagree about how much wall clock a column spans, and a reader
 	// comparing the two traces had no way to tell the mode had split them.
-	inVals, _ := m.rateSeries(w, cad, false, false)
 	in := panel(
 		// Same text alternative as THROUGHPUT: the prompt plot is one braille
 		// row, so the current rate in the title is the only number on the frame
@@ -59,6 +58,32 @@ func (m Model) rateSeries(w int, cadence time.Duration, out, wantBounds bool) ([
 	}
 	tv := timedSeries(m.snap, out, cadence)
 	return compressSeriesOpts(tv, newestOf(tv), w, compressBlock, wantBounds)
+}
+
+// rateSeriesPair builds both directions of the stacked pair in one pass: the
+// out and in timed samples share bucket boundaries, engine indices and the
+// agent grid, so building each separately walked the whole retained history
+// twice and allocated the compressed tables twice per frame.
+func (m Model) rateSeriesPair(w int, cadence time.Duration) (outVals, inVals []float64, grid map[int]bool) {
+	if !m.chartCompressed {
+		return aggHist(m.snap, true, w, cadence), aggHist(m.snap, false, w, cadence), nil
+	}
+	outTV := timedSeries(m.snap, true, cadence)
+	inTV := timedSeries(m.snap, false, cadence)
+	end := newestOf(outTV)
+	if len(outTV) == 0 || w <= 0 || end.IsZero() {
+		return nil, nil, nil
+	}
+	cum, total, bounds := compressCum(w, compressBlock, true)
+	nEngines := 0
+	for _, tv := range [2][]timedVal{outTV, inTV} {
+		for _, sample := range tv {
+			nEngines = max(nEngines, sample.engine+1)
+		}
+	}
+	a := compressWithCum(outTV, cum, total, end, w, nEngines)
+	b := compressWithCum(inTV, cum, total, end, w, nEngines)
+	return a, b, bounds
 }
 
 // throughputTitle is the chart heading: the current rate, the peak the plot is
@@ -280,17 +305,25 @@ func compressSeriesOpts(tv []timedVal, end time.Time, w, block int, wantBounds b
 	// i.e. the smallest j with cum[j+1] >= total-offset; the binary search
 	// below tests exactly that predicate, so bucketing is unchanged while
 	// the per-sample walk drops from O(w) to O(log w).
+	cum, total, bounds := compressCum(w, block, wantBounds)
+
+	nEngines := 0
+	for _, sample := range tv {
+		nEngines = max(nEngines, sample.engine+1)
+	}
+	return compressWithCum(tv, cum, total, end, w, nEngines), bounds
+}
+
+// compressCum builds the shared bucket edges for the compressed timescale.
+func compressCum(w, block int, wantBounds bool) ([]time.Duration, time.Duration, map[int]bool) {
 	cum := make([]time.Duration, w+1)
 	total := time.Duration(0)
 	maxLevel := spanCap(w)
-	for j := range w { // j=0 oldest … w-1 newest
-		level := min((w-1-j)/block,
-			// wider shifts would overflow the span sums
-			maxLevel)
+	for j := range w {
+		level := min((w-1-j)/block, maxLevel)
 		total += time.Second << level
 		cum[j+1] = total
 	}
-
 	var bounds map[int]bool
 	if wantBounds {
 		bounds = make(map[int]bool, w/block+1)
@@ -300,10 +333,13 @@ func compressSeriesOpts(tv []timedVal, end time.Time, w, block int, wantBounds b
 			}
 		}
 	}
+	return cum, total, bounds
+}
 
-	nEngines := 0
-	for _, sample := range tv {
-		nEngines = max(nEngines, sample.engine+1)
+// compressWithCum buckets one timed series onto shared edges.
+func compressWithCum(tv []timedVal, cum []time.Duration, total time.Duration, end time.Time, w, nEngines int) []float64 {
+	if nEngines <= 0 {
+		return nil
 	}
 	// Per-engine bucket sums and counts, one flat row per table indexed
 	// j*nEngines+e. A row of slices materialized each occupied bucket
@@ -337,7 +373,7 @@ func compressSeriesOpts(tv []timedVal, end time.Time, w, block int, wantBounds b
 			}
 		}
 	}
-	return grid, bounds
+	return grid
 }
 
 // spanCap is the largest shift keeping w spans, and thus the whole summed
