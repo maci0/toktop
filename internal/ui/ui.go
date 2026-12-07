@@ -451,7 +451,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			if len(m.snap.Providers) == 0 && !m.focusAgents {
-				m.setNotice("a: already on agents; no engines to swap back to")
+				// Two states share "no engines": the agents view, where the
+				// press is inert because there is nothing to swap back to,
+				// and the empty setup card, where the user is not on agents
+				// at all and the card's own re-run advice is the answer.
+				// (With --agents or retained events the card never draws:
+				// draw hands those runs the agents view instead.)
+				if len(m.snap.Agents) > 0 || m.cfg.Agents {
+					m.setNotice("a: already on agents; no engines to swap back to")
+				} else {
+					m.setNotice("a: no engines or agents shown yet; see the setup steps above")
+				}
 				return m, nil
 			}
 			// The compact strip draws no panels to swap, so the focus flip

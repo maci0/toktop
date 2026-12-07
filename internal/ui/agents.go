@@ -249,15 +249,24 @@ func (m Model) renderAgentsOnly() string {
 		add(moreMarker(title, w, hidden))
 	}
 
-	feed := feedLines(m.snap.Agents, feedIn, w)
+	// The degraded-feed reason comes first, the way renderFeed puts it on a
+	// fleet frame that still has rows: this view used to print it only into
+	// an empty feed, so a dead stream behind retained events left the title
+	// badge naming a failure whose cause — otherwise only on stderr, hidden
+	// under the alternate screen — was nowhere on screen.
+	var feed []string
+	if m.feedDown != "" {
+		feed = append(feed, m.feedEmptyLines(w)...)
+	}
+	feed = append(feed, feedLines(m.snap.Agents, max(feedIn-len(feed), 0), w)...)
+	if m.feedDown != "" && len(feed) < feedIn {
+		// The way out, in the slack the events left: this view has no setup
+		// card to carry it. It names no subsystem: the remedy differs by
+		// cause, and the reason above names the cause.
+		feed = append(feed, dim("fix the cause named above, then q and restart toktop"))
+	}
 	if len(feed) == 0 {
 		feed = append(feed, m.feedEmptyLines(w)...)
-		if m.feedDown != "" {
-			// The line above says why; this is the way out, and the agents
-			// view has no setup card to carry it. It names no subsystem: the
-			// remedy differs by cause, and the message above names the cause.
-			feed = append(feed, dim("fix the cause named above, then q and restart toktop"))
-		}
 	}
 
 	body := lipgloss.JoinVertical(lipgloss.Left,

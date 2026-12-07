@@ -261,6 +261,18 @@ func TestAgentsOnlyFeedMirrorsIngestStatus(t *testing.T) {
 	if !strings.Contains(out, "feed error") {
 		t.Errorf("agents-only missing the feed-error badge after the feed died:\n%s", out)
 	}
+	// Retained events must not hide the reason behind the badge: the fleet
+	// frame prints it above its rows, and this view printed it only into an
+	// empty feed, so the moment that mattered — death after startup, with
+	// events still on screen — left the badge with no cause anywhere.
+	down.feedDown = "ingest stopped: listener closed"
+	out = strip(down.renderAgentsOnly())
+	for _, want := range []string{"ingest stopped: listener closed", "fix the cause named above"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("agents-only dead feed with rows missing %q:\n%s", want, out)
+		}
+	}
+	assertFitsPane(t, "agents-only degraded feed", down.renderAgentsOnly(), 110, 36)
 }
 
 func TestAgentsOnlyFrameFitsPane(t *testing.T) {

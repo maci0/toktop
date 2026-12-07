@@ -3201,6 +3201,30 @@ func TestTimescaleKeyExplainsItselfInCompactStrip(t *testing.T) {
 	}
 }
 
+// On the empty setup card the user is not on the agents view at all, so the
+// inert-a notice must not claim they are: it points at the card's own
+// re-run steps instead. The agents view itself keeps the swap-back wording.
+func TestANoticeOnEmptyCardDoesNotClaimAgentsView(t *testing.T) {
+	m := New(Config{Version: "t"}, nil)
+	m.w, m.h, m.ready = 110, 36, true
+	nm, _ := m.Update(keyMsg("a"))
+	m = nm.(Model)
+	if strings.Contains(m.notice, "already on agents") {
+		t.Errorf("a on the setup card claims the agents view: %q", m.notice)
+	}
+	if !strings.Contains(m.notice, "setup steps") {
+		t.Errorf("a on the setup card does not point at its steps: %q", m.notice)
+	}
+	m2 := New(Config{Version: "t", Agents: true}, nil)
+	m2.w, m2.h, m2.ready, m2.clock = 110, 36, true, time.Now()
+	m2.snap = core.Snapshot{Agents: []core.AgentEvent{{At: time.Now(), Agent: "claude", Kind: "turn", OutputTokens: 5}}}
+	nm, _ = m2.Update(keyMsg("a"))
+	m2 = nm.(Model)
+	if !strings.Contains(m2.notice, "already on agents") {
+		t.Errorf("a on the agents view lost its swap-back wording: %q", m2.notice)
+	}
+}
+
 // The overflow count is worded the same wherever it is counted, and the
 // compact strip is the one row that prints it on a line of its own: it spelled
 // its own "+N more (enlarge window to view)" where every panel title says
