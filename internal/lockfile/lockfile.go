@@ -168,8 +168,15 @@ func With(lock, owner string, p Policy, redact func(string) string, fn func() er
 		// resumed laptop) makes the age negative. A negative age is not
 		// "older than the stale age", so the lock from a killed toktop is
 		// never broken and the give-up below names a peer that is not
-		// running.
-		if info, serr := os.Stat(lock); serr == nil && core.Age(now(), info.ModTime()) > p.Stale {
+		// running. A forward step does the opposite: it makes a lock written
+		// seconds ago look older than Stale at once, and breaking it puts two
+		// holders in the section together, so a token naming a process that
+		// is still running is never broken on age alone. The pid is this
+		// host's own spelling of the holder: a lock carried in from another
+		// machine names a pid that means nothing here, and holderAlive
+		// answers false for it, which leaves the age rule in charge exactly
+		// as it was.
+		if info, serr := os.Stat(lock); serr == nil && core.Age(now(), info.ModTime()) > p.Stale && !holderAlive(lock) {
 			if breakErr = os.Remove(lock); breakErr == nil {
 				// An unflushed break resurrects beside the acquisition
 				// that replaced it, so two holders stand at once: flush
@@ -221,4 +228,22 @@ func lockIs(path, token string) bool {
 		return false
 	}
 	return string(b) == token
+}
+
+// holderAlive reports whether the lock at path names a holder that is still
+// running on this host. The token's pid is the only name the file carries;
+// anything this process cannot read as another process's pid — no token, a
+// token of an older build, this process's own pid (a lock this process took
+// itself is the age rule's business, as it always was) — answers false, and
+// the stale break falls back to age alone.
+func holderAlive(lock string) bool {
+	b, err := os.ReadFile(lock)
+	if err != nil {
+		return false
+	}
+	var pid int
+	if _, serr := fmt.Sscanf(string(b), "toktop-lock %d", &pid); serr != nil || pid <= 0 || pid == os.Getpid() {
+		return false
+	}
+	return pidAlive(pid)
 }

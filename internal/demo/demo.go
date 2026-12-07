@@ -87,6 +87,15 @@ type Source struct {
 	agentIDs core.AgentIDLedger
 }
 
+// maxProbeCatchUp bounds the waves one frame fires catching up a cadence
+// grid the timeline jumped past (a suspend across a weekend, a driver
+// stepping an hour at once): past it the missed cadences coalesce
+// arithmetically instead of firing wave by wave, so the frame's cost is
+// bound however far the jump was. Ordinary frames — a cadence shorter
+// than the poll interval, a driver stepping a few cadences at a time —
+// never reach it.
+const maxProbeCatchUp = 1000
+
 // NewSource builds the simulated fleet: interval is the simulated tick (a
 // non-positive value becomes a second) and seed fixes the whole run, so two
 // sources stepped at the same instants produce the same frames.
@@ -278,10 +287,20 @@ func (s *Source) frame(now time.Time) {
 	// Auto-probe waves ride the simulated clock, so the wave count and every
 	// sample's instant are functions of the frames elapsed. A cadence shorter
 	// than the poll interval catches up in a loop rather than leaving the
-	// schedule behind the timeline.
-	for s.probeEvery > 0 && !now.Before(s.nextUIProbe) {
+	// schedule behind the timeline. The catch-up is bounded: a timeline that
+	// jumps past the grid by whole orders of magnitude more cadences than a
+	// frame spans (a suspend, a driver stepping weeks at once) coalesces the
+	// rest arithmetically — the missed boundaries are skipped in one division
+	// and the grid itself is kept, so the next wave lands on the same instant
+	// the unbounded loop would have reached, without firing each of them.
+	for waves := 0; s.probeEvery > 0 && !now.Before(s.nextUIProbe); waves++ {
 		s.probeAllLocked(now)
 		s.nextUIProbe = s.nextUIProbe.Add(s.probeEvery)
+		if waves+1 >= maxProbeCatchUp {
+			if missed := now.Sub(s.nextUIProbe) / s.probeEvery; missed > 0 {
+				s.nextUIProbe = s.nextUIProbe.Add(missed * s.probeEvery)
+			}
+		}
 	}
 	s.t += s.interval.Seconds()
 	for i, b := range s.backends {

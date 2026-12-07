@@ -5,9 +5,13 @@ package lockfile
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -453,6 +457,83 @@ func TestWithFailsWhenTheLockCannotBeCreated(t *testing.T) {
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("With = %v, want the create failure folded in", err)
+	}
+}
+
+// TestLockHelperProcess is not a test: it is the live peer the tests below
+// contend with, re-exec'd through the test binary and held open on stdin, so
+// its pid names a process that is genuinely running rather than this one.
+func TestLockHelperProcess(t *testing.T) {
+	if os.Getenv("LOCKFILE_TEST_HELPER") != "1" {
+		return
+	}
+	_, _ = io.Copy(io.Discard, os.Stdin)
+}
+
+// A forward wall-clock step (NTP catch-up at boot, a resumed VM) inflates a
+// live holder's lock age past Stale in one read, and breaking it puts two
+// holders in the read-modify-write at once — the interleaving the lock
+// exists to close. Age alone must not break a lock whose token names a
+// process that is still running; once that process is gone the same aged
+// lock breaks as before.
+func TestLiveHolderLockIsNotBrokenByAgeAlone(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("pidAlive has no Windows reading; the age-only break stands there")
+	}
+	helper := exec.Command(os.Args[0], "-test.run=TestLockHelperProcess")
+	helper.Env = append(os.Environ(), "LOCKFILE_TEST_HELPER=1")
+	if _, err := helper.StdinPipe(); err != nil {
+		t.Fatal(err)
+	}
+	if err := helper.Start(); err != nil {
+		t.Fatal(err)
+	}
+	reaped := make(chan struct{})
+	go func() {
+		_ = helper.Wait()
+		close(reaped)
+	}()
+	defer func() {
+		_ = helper.Process.Kill()
+		<-reaped
+	}()
+
+	lock := filepath.Join(t.TempDir(), "store.lock")
+	token := fmt.Sprintf("toktop-lock %d 1\n", helper.Process.Pid)
+	if err := os.WriteFile(lock, []byte(token), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Age the lock an hour: what a forward step of that size makes a lock
+	// written seconds ago look like.
+	stale := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(lock, stale, stale); err != nil {
+		t.Fatal(err)
+	}
+
+	ran := false
+	err := With(lock, "store", testPolicy(), Raw, func() error {
+		ran = true
+		return nil
+	})
+	if ran {
+		t.Fatal("With ran beside a live holder whose lock only looked stale")
+	}
+	if err == nil {
+		t.Fatal("With succeeded against a live holder's aged lock")
+	}
+
+	// The holder dies holding it: the same aged lock now breaks.
+	_ = helper.Process.Kill()
+	<-reaped
+	ran = false
+	if err := With(lock, "store", testPolicy(), Raw, func() error {
+		ran = true
+		return nil
+	}); err != nil {
+		t.Fatalf("a stale lock whose holder is gone was not broken: %v", err)
+	}
+	if !ran {
+		t.Error("fn never ran after the dead holder's lock was broken")
 	}
 }
 
