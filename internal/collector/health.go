@@ -7,6 +7,8 @@ import (
 	"os"
 	"time"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/logcfg"
 	"github.com/maci0/toktop/internal/probe"
@@ -219,9 +221,16 @@ func (c *Collector) providerSnapshot(p provider.Provider, r result, now time.Tim
 // providerKey is the per-provider state key: the endpoint when known, else
 // the display label. Endpoints are unique per instance; labels repeat across
 // instances of the same engine kind.
+//
+// The endpoint half is NFC-composed first, the same fold remote.foldHost
+// and bearer apply to a host name: a macOS terminal hands the operator the
+// NFD spelling of an accented host or path, and the same engine named
+// "http://café:11434" in both forms is one engine. Keying the raw bytes
+// made New keep both providers, poll both, and sum one engine's tokens
+// twice, with a separate rate baseline and history ring for each spelling.
 func providerKey(p provider.Provider) string {
 	if addr := p.Addr; addr != "" {
-		return addr
+		return norm.NFC.String(addr)
 	}
 	return p.Label
 }

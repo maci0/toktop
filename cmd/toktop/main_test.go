@@ -2149,6 +2149,16 @@ func TestParseAddRejectsDuplicate(t *testing.T) {
 			t.Fatalf("parseAdd(%q) = nil error, want rejection as a duplicate", dup)
 		}
 	}
+	// The NFD spelling a macOS terminal supplies is the same endpoint as
+	// the NFC one, so it is a duplicate too rather than a second poll of
+	// one engine (the fold remote.foldHost applies to a host name).
+	var accented []string
+	if err := parseAdd("http://caf\u00e9.example:8000/v1", &accented); err != nil {
+		t.Fatal(err)
+	}
+	if err := parseAdd("http://cafe\u0301.example:8000/v1", &accented); err == nil {
+		t.Fatal("parseAdd(NFD spelling of an added endpoint) = nil error, want rejection as a duplicate")
+	}
 	if err := parseAdd("http://127.0.0.1:8000/v2", &adds); err != nil {
 		t.Fatalf("a distinct endpoint must be accepted: %v", err)
 	}

@@ -73,10 +73,15 @@ func parseAdd(v string, target *[]string) error {
 	// One poll per endpoint. Each --add builds its own provider, and the
 	// dashboard sums them, so the same URL named twice reads as double the
 	// tokens. Compared the way attach.go polls it (trailing slashes trimmed),
-	// since that is the form under which the two collide.
-	endpoint := strings.TrimRight(v, "/")
+	// since that is the form under which the two collide, and composed to
+	// NFC first: a macOS terminal hands the operator the NFD spelling of an
+	// accented host or path, and remote.foldHost already folds a host name
+	// that way for the same reason. Without the composition the two
+	// spellings of one engine slipped this check and the collector's
+	// duplicate collapse (which keys on the same bytes) alike.
+	endpoint := norm.NFC.String(strings.TrimRight(v, "/"))
 	for _, seen := range *target {
-		if strings.TrimRight(seen, "/") == endpoint {
+		if norm.NFC.String(strings.TrimRight(seen, "/")) == endpoint {
 			return fmt.Errorf("duplicate --add endpoint %q", v)
 		}
 	}

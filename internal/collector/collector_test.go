@@ -2324,6 +2324,17 @@ func TestProviderKey(t *testing.T) {
 	if got := providerKey(pNoAddr); got != "gpu-monitor" {
 		t.Errorf("providerKey without Addr = %q, want gpu-monitor", got)
 	}
+
+	// One engine named with the NFC spelling and again with the NFD
+	// spelling a macOS terminal supplies is one engine: the key composes
+	// to NFC (the fold remote.foldHost applies to a host name), so New's
+	// duplicate collapse and every per-provider map see one endpoint
+	// instead of two baselines.
+	nfc := provider.Provider{Label: "x", Addr: "http://caf\u00e9.example:11434"}
+	nfd := provider.Provider{Label: "x", Addr: "http://cafe\u0301.example:11434"}
+	if providerKey(nfc) != providerKey(nfd) {
+		t.Errorf("providerKey(NFC) = %q, providerKey(NFD) = %q, want one key", providerKey(nfc), providerKey(nfd))
+	}
 }
 
 func TestUnloadedModelClearsCachedKVPct(t *testing.T) {

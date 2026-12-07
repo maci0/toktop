@@ -355,9 +355,17 @@ func dirSpellings(dir string) []string {
 }
 
 // uniqueRoots drops a root that names a directory already in the list.
-// dirSpellings yields several spellings of one path, and on Windows those
-// spellings are the same directory. Walking each one counts its transcripts
-// again.
+// dirSpellings yields several spellings of one path, and on macOS and
+// Windows those spellings are the same directory: NFC beside NFD on macOS,
+// slash and case variants on Windows. Walking each one counts its
+// transcripts again.
+//
+// The comparison is sameSpelling, not spellingEqual on the raw roots:
+// spellingEqual compares forms foldSpelling has already brought to one
+// spelling (see pathnorm.go), so on macOS it folds case but not
+// normalization, and an NFC root beside its NFD twin — exactly what
+// dirSpellings + pathSlug yield for an accented project — survived as two
+// roots and walked the transcripts twice.
 func uniqueRoots(roots []string) []string {
 	var out []string
 	for _, root := range roots {
@@ -366,7 +374,7 @@ func uniqueRoots(roots []string) []string {
 		}
 		dup := false
 		for _, have := range out {
-			if spellingEqual(have, root) {
+			if sameSpelling(have, root) {
 				dup = true
 				break
 			}
