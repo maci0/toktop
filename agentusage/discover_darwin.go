@@ -68,7 +68,7 @@ func Discover() []Process {
 func psTable() (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := commandOutput(ctx, "ps", "-axo", "pid=,ucomm=,command=")
+	out, err := commandOutput(ctx, psPathDarwin, "-axo", "pid=,ucomm=,command=")
 	if err != nil {
 		return "", err
 	}
@@ -81,7 +81,7 @@ func psTable() (string, error) {
 func cwdOf(pid int) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := commandOutput(ctx, "lsof", "-a", "-w", "-p", strconv.Itoa(pid),
+	out, err := commandOutput(ctx, lsofPathDarwin, "-a", "-w", "-p", strconv.Itoa(pid),
 		"-d", "cwd", "-Fn")
 	if err != nil {
 		return ""

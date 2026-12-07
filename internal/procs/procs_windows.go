@@ -5,8 +5,10 @@ package procs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -46,7 +48,26 @@ func windowsCPUTicks(kernel, user uint64) uint64 {
 
 // windowsShell is the PowerShell CIM runs under, resolved once. See pickShell
 // for why neither implementation can be named outright.
-var windowsShell = sync.OnceValue(func() string { return pickShell(exec.LookPath, "pwsh", "powershell") })
+var windowsShell = sync.OnceValue(func() string {
+	name := pickShell(exec.LookPath, "pwsh", "powershell")
+	if name == "" {
+		return ""
+	}
+	// Resolve to the full path: exec.Command with a bare name falls back to
+	// the implicit current-directory search on Windows, so a pwsh.exe or
+	// powershell.exe planted in the working directory would run instead
+	// of the installed shell. A match in "." (exec.ErrDot) is that plant,
+	// so it is refused rather than absolutized.
+	p, err := exec.LookPath(name)
+	if err != nil || errors.Is(err, exec.ErrDot) {
+		return ""
+	}
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return ""
+	}
+	return abs
+})
 
 // listWindows queries Win32_Process via PowerShell CIM once per poll.
 // There is no unprivileged pure-Go window into the NT process table with

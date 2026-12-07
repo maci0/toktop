@@ -13,8 +13,11 @@ import (
 	"github.com/maci0/toktop/internal/core"
 )
 
-// bytesPerKiB is the unit of the ps(1) rss column.
-const bytesPerKiB uint64 = 1 << 10
+const bytesPerKiB uint64 = 1 << 10 // unit of the ps(1) rss column
+
+// psPath is /bin/ps absolute: a bare name resolves through PATH, and a
+// planted ps earlier on PATH would be run on every sweep instead.
+const psPath = "/bin/ps"
 
 func init() {
 	platformList = listDarwin
@@ -25,7 +28,7 @@ func init() {
 func listDarwin() ([]raw, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), listTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "ps", "-axo", "pid=,%cpu=,rss=,command=")
+	cmd := exec.CommandContext(ctx, psPath, "-axo", "pid=,%cpu=,rss=,command=")
 	cmd.WaitDelay = listPipeGrace
 	core.GroupKill(cmd)
 	// Deferred beside the group: ps is polled on a timer, and a helper it

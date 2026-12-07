@@ -434,23 +434,25 @@ func TestWithBreaksAStaleLock(t *testing.T) {
 	}
 }
 
-// A lock that cannot be created at all is not a lock failure: the directory
-// is missing or unwritable, and the work itself reports that with a clearer
-// error. Reporting a lock error here would name a peer that does not exist
-// and leave the operator with nothing to act on, so fn runs either way.
-func TestWithRunsWhenTheLockCannotBeCreated(t *testing.T) {
+// A lock that cannot be created fails the work rather than running it
+// unlocked: an unwritable directory or a filesystem without exclusive
+// create would otherwise put the host-key store and the installed binary
+// back to last-write-wins between two processes, silently.
+func TestWithFailsWhenTheLockCannotBeCreated(t *testing.T) {
 	lock := filepath.Join(t.TempDir(), "absent", "store.lock")
-	want := errors.New("the work reports its own cause")
 	ran := false
 	err := With(lock, "store", testPolicy(), Raw, func() error {
 		ran = true
-		return want
+		return nil
 	})
-	if !ran {
-		t.Error("fn never ran, so the caller saw a lock error instead of the work's")
+	if ran {
+		t.Error("fn ran unlocked: the missing exclusion is the failure, not a fallback")
 	}
-	if !errors.Is(err, want) {
-		t.Fatalf("With = %v, want the failure fn returned", err)
+	if err == nil {
+		t.Fatal("With succeeded over a lock it could not take")
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("With = %v, want the create failure folded in", err)
 	}
 }
 

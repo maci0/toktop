@@ -20,6 +20,11 @@ import (
 // lifetime.
 const pipeGrace = 500 * time.Millisecond
 
+const (
+	psPathDarwin   = "/bin/ps"
+	lsofPathDarwin = "/usr/sbin/lsof"
+)
+
 func commandOutput(ctx context.Context, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.WaitDelay = pipeGrace

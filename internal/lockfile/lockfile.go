@@ -146,10 +146,14 @@ func With(lock, owner string, p Policy, redact func(string) string, fn func() er
 		}
 		if !os.IsExist(cerr) {
 			// The directory is unwritable, or the filesystem has no
-			// exclusive create. The work itself fails on its own with a
-			// clearer error, so run it rather than reporting a lock error
-			// the operator cannot act on.
-			return fn()
+			// exclusive create. Running fn unlocked silently drops the
+			// exclusion this lock exists to provide: two processes then
+			// interleave a read-modify-write and the loser resurrects its
+			// snapshot over the winner's (a host-key pin dropped, an
+			// install replaced mid-replace). Fail the work instead, with
+			// the create error folded in so the operator sees the cause.
+			return fmt.Errorf("cannot take the lock at %s for %s: %w",
+				redact(lock), redact(owner), redactPathErr(redact, cerr))
 		}
 		// A stale lock is only retried once the break actually took. A lock
 		// that cannot be unlinked (a read-only config dir, a peer recreating

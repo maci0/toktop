@@ -61,8 +61,13 @@ func init() {
 }
 
 // systemProfiler is the tool the identity probe runs, named once because it is
-// the outage latch's key and the command's path in the same breath.
-const systemProfiler = "system_profiler"
+// the outage latch's key and the command's path in the same breath. The path
+// is absolute: a bare name resolves through PATH, and a PATH planted in a
+// working directory would run instead of the system tool.
+const systemProfiler = "/usr/sbin/system_profiler"
+
+// ioregPath is /usr/sbin/ioreg by the same reasoning.
+const ioregPath = "/usr/sbin/ioreg"
 
 // identityRetry spaces out retries of an unresolved identity probe. Success
 // is still cached for the process lifetime; only failures come back here.
@@ -213,7 +218,7 @@ func applyIOAccelStats(ctx context.Context, devs []core.GPUDevice) {
 		// No decode: ioreg answers exit 0 with an empty match on a Mac with
 		// no accelerator, and that is a host with no GPU rather than a tool
 		// this build cannot read, so the empty answer is left to stand.
-		out, ok := run(ctx, "ioreg", "ioreg", nil, "-r", "-d", "1", "-w", "0", "-c", "IOAccelerator")
+		out, ok := run(ctx, "ioreg", ioregPath, nil, "-r", "-d", "1", "-w", "0", "-c", "IOAccelerator")
 		noteIOAccel(ok, out)
 	}
 	devs[0].MemUsed = ioAccelMemUsed
