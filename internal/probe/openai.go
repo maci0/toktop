@@ -339,41 +339,68 @@ func postOpenAI(ctx context.Context, url, model, base string) (*http.Response, e
 	return nil, err
 }
 
+// openaiRequest is the chat-completions probe body. A typed struct rather
+// than a map: postOpenAI encodes it once per probe wave, and map marshaling
+// sorts keys through reflection on every call. Optional fields are pointers
+// so omitempty drops exactly the fields a shape must not send.
+type openaiRequest struct {
+	Model               string          `json:"model"`
+	Messages            []openaiMessage `json:"messages"`
+	MaxTokens           *int            `json:"max_tokens,omitempty"`
+	MaxCompletionTokens *int            `json:"max_completion_tokens,omitempty"`
+	// n caps the choices at one: some engines default n>1, and that is n
+	// times the probe budget.
+	N             int               `json:"n"`
+	Temperature   *float64          `json:"temperature,omitempty"`
+	Stream        bool              `json:"stream"`
+	StreamOptions *openaiStreamOpts `json:"stream_options,omitempty"`
+}
+
+type openaiMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+type openaiStreamOpts struct {
+	IncludeUsage bool `json:"include_usage"`
+}
+
 // openaiBody is the chat-completions probe in one of its shapes. Every shape
 // caps the generation and asks for a single choice; what differs is the field
 // naming that cap and, on shapeReasoning, whether a sampling value is sent at
 // all.
 func openaiBody(model string, shape openaiShape) ([]byte, error) {
-	m := map[string]any{
-		"model": model,
-		"messages": []map[string]string{
-			{"role": "user", "content": promptText},
-		},
-		"n":           1, // some engines default n>1; that is n times the budget
-		"temperature": 0.2,
-		"stream":      true,
+	tokens := probeTokens
+	temp := 0.2
+	req := openaiRequest{
+		Model:    model,
+		Messages: []openaiMessage{{Role: "user", Content: promptText}},
+		N:        1,
+		Stream:   true,
 	}
 	switch shape {
 	case shapeCompletion:
-		m["max_completion_tokens"] = probeTokens
-		m["stream_options"] = map[string]bool{"include_usage": true}
+		req.Temperature = &temp
+		req.MaxCompletionTokens = &tokens
+		req.StreamOptions = &openaiStreamOpts{IncludeUsage: true}
 	case shapeLegacy:
-		m["max_tokens"] = probeTokens
+		req.Temperature = &temp
+		req.MaxTokens = &tokens
 	case shapeReasoning:
-		m["max_completion_tokens"] = probeTokens
-		m["stream_options"] = map[string]bool{"include_usage": true}
+		req.MaxCompletionTokens = &tokens
+		req.StreamOptions = &openaiStreamOpts{IncludeUsage: true}
 		// The model runs at whatever temperature it defaults to, so the probe
 		// reports the engine's own decode rate rather than a rate this request
 		// asked for. There is no field to drop and put back: a reasoning model
 		// that 400s on one value 400s on the default spelled out, and the walk
 		// has no shape left to fall back on.
-		delete(m, "temperature")
 	default:
-		m["max_tokens"] = probeTokens
-		m["max_completion_tokens"] = probeTokens
-		m["stream_options"] = map[string]bool{"include_usage": true}
+		req.Temperature = &temp
+		req.MaxTokens = &tokens
+		req.MaxCompletionTokens = &tokens
+		req.StreamOptions = &openaiStreamOpts{IncludeUsage: true}
 	}
-	body, err := json.Marshal(m)
+	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("encode probe request for model %q: %w", model, err)
 	}

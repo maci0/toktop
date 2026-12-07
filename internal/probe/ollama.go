@@ -13,23 +13,35 @@ import (
 	"github.com/maci0/toktop/internal/core"
 )
 
+// ollamaRequest is the /api/generate probe body, typed so encoding spends
+// no map sorting or reflection per probe wave.
+type ollamaRequest struct {
+	Model  string `json:"model"`
+	Prompt string `json:"prompt"`
+	Stream bool   `json:"stream"`
+	// Think stays false: thinking models (deepseek-r1, qwen3, …) generate a
+	// reasoning trace that num_predict does not cap, and turning it off
+	// keeps the probe inside the 32-token budget instead of filling the
+	// 30s timeout (and a billed gateway's invoice).
+	Think   bool           `json:"think"`
+	Options ollamaBodyOpts `json:"options"`
+}
+
+type ollamaBodyOpts struct {
+	NumPredict  int     `json:"num_predict"`
+	Temperature float64 `json:"temperature"`
+}
+
 // probeOllama measures a generation against the Ollama /api/generate dialect,
 // whose terminal frame carries the engine's own eval_count and eval_duration
 // and whose stream is NDJSON rather than SSE.
 func probeOllama(ctx context.Context, r Request, s *core.ProbeSample) (tokens int, evalDur, ttft time.Duration, err error) {
-	body, err := json.Marshal(map[string]any{
-		"model":  r.Model,
-		"prompt": promptText,
-		"stream": true,
-		// Thinking models (deepseek-r1, qwen3, …) generate a reasoning
-		// trace that num_predict does not cap. Turning think off keeps the
-		// probe inside the 32-token budget instead of filling the 30s
-		// timeout (and a billed gateway's invoice).
-		"think": false,
-		"options": map[string]any{
-			"num_predict": probeTokens,
-			"temperature": 0.2,
-		},
+	body, err := json.Marshal(ollamaRequest{
+		Model:   r.Model,
+		Prompt:  promptText,
+		Stream:  true,
+		Think:   false,
+		Options: ollamaBodyOpts{NumPredict: probeTokens, Temperature: 0.2},
 	})
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("encode probe request for %s: %w", r.Base, err)
