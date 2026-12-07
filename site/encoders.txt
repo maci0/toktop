@@ -1,0 +1,2 @@
+Version: ImageMagick 7.1.2-36 Q16-HDRI x86_64 983df25e4:20261116 https://imagemagick.org
+Version: 1.4.2 (dav1d [dec]:1.5.5, aom [enc/dec]:v3.15.3, rav1e [enc]:0.8.1 (UNKNOWN), svt [enc]:v4.3.0)

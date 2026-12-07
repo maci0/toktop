@@ -486,7 +486,8 @@ def render(src: str, out: str, scale: int, cols: int, rows: int) -> None:
     font_size = 16 * scale
     font_path, font_bold_path = resolve_fonts()
     font, font_bold = load_fonts(font_path, font_bold_path, font_size)
-    fallbacks = load_fallback_fonts(resolve_fallback_fonts(), font_size)
+    fallback_paths = resolve_fallback_fonts()
+    fallbacks = load_fallback_fonts(fallback_paths, font_size)
     faces = select_faces(screen, rows, cols, (font, font_bold), fallbacks)
 
     img = Image.new("RGB", (cols * cell_w, rows * cell_h), BG)
@@ -525,6 +526,33 @@ def render(src: str, out: str, scale: int, cols: int, rows: int) -> None:
 
     img.save(out)
     print(f"{out}: {img.width}x{img.height} from {cols}x{rows} cells")
+    record_faces(font_path, font_bold_path, faces, fallback_paths, fallbacks)
+
+
+def record_faces(
+    font_path: str,
+    font_bold_path: str,
+    faces: dict[str, FreeTypeFont],
+    fallback_paths: tuple[str, ...],
+    fallbacks: tuple[FreeTypeFont, ...],
+) -> None:
+    """Print the faces the pixels were drawn with.
+
+    The image is a build output, and the font files are inputs the operator
+    installs rather than pins declare, so a recapture on a machine with a
+    different Meslo build (or a different fallback face winning the glob)
+    produces different pixels with nothing saying which face made them. The
+    lines are the record, the way the Go binary's buildinfo names its
+    toolchain: a second render with the same lines is the same inputs. Only
+    the faces actually drawn are named, so the record stays the handful of
+    files that made the pixels rather than every mono face the glob found.
+    """
+    print(f"font: {font_path}")
+    print(f"font-bold: {font_bold_path}")
+    drawn = {id(face) for face in faces.values()}
+    for fallback_path, face in zip(fallback_paths, fallbacks, strict=True):
+        if id(face) in drawn:
+            print(f"font-fallback: {fallback_path}")
 
 
 def ansi_or_truecolor(color: str | None) -> RGB | None:

@@ -303,12 +303,12 @@ stay silent.
 
 One request for the page, no JavaScript beyond the bar-measuring script, no
 webfonts, inline CSS only. The
-hero is the real dashboard capture: AVIF (45,559 bytes at 1920px, 25,360 at
-1280px, 10,577 at 768px), then WebP (148,050 / 81,540 / 36,130 bytes), then
+hero is the real dashboard capture: AVIF (45,475 bytes at 1920px, 25,343 at
+1280px, 10,600 at 768px), then WebP (148,050 / 81,540 / 36,130 bytes), then
 the full-size PNG for a client that speaks neither. A phone lays the figure
 out at about 360 CSS px,
 so the 768w candidate is the slot a 2x screen takes: without it every phone
-rounded up to 1280w and fetched 25,360 bytes to fill 722 of them, which is the
+rounded up to 1280w and fetched 25,343 bytes to fill 722 of them, which is the
 58% the 768w AVIF saves. A 3x phone (1083 device pixels) and a 1x desktop
 (1216) still take 1280w, and 1920w remains the 2x desktop slot.
 For public visitors, including mobile networks, `sizes` follows the body
@@ -331,14 +331,14 @@ Measured
 against the current source with Bun 1.4.2: 13,801 bytes identity / 4,852 gzip /
 4,092 brotli for the HTML, still inside the
 ~14 KB initial congestion window. A phone's whole visit is those 4,092 bytes
-plus the 10,577-byte 768w capture, 14,669 bytes in two requests; that pair has
+plus the 10,600-byte 768w capture, 14,692 bytes in two requests; that pair has
 a ceiling of its own in the same test, next to the per-asset ones, because
 each half can pass its own limit while the visit still gets heavy. The PNG
 original is the one download no
 srcset narrows, so it carries a ceiling of its own in the same test.
 
 The AVIF candidates are encoded at `-q 32`, which is where this capture stops
-paying: 10,577 bytes at 768w against 13,563 at `-q 40`, at 30.0 dB PSNR
+paying: 10,600 bytes at 768w against 13,563 at `-q 40`, at 30.0 dB PSNR
 against the resized source. The page draws that candidate into about 662 device
 pixels, so the browser downscales it and the difference is not on screen at the
 size anyone reads it. 4:2:0 was measured for the same widths and is not

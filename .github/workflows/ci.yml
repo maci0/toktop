@@ -47,6 +47,7 @@ env:
   GONOPROXY: ""
   GOINSECURE: ""
   GOSUMDB: "sum.golang.org"
+  GOPROXY: "https://proxy.golang.org,direct"
 
 jobs:
   test:

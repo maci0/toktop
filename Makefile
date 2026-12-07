@@ -255,6 +255,15 @@ export GOINSECURE :=
 # nothing on a clean machine and refuses the override on a dirty one.
 export GONOPROXY :=
 export GOSUMDB := sum.golang.org
+# GOPROXY is the other half of that switch: an ambient GOPROXY=direct (or a
+# `go env -w` setting, which GOENV=off already refuses) fetches modules
+# straight from their VCS hosts, bypassing the proxy's mirrored bytes the
+# go.sum hashes were taken against, so the same go.mod can resolve to
+# different source on two machines. Naming the proxy the toolchain defaults
+# to changes nothing on a clean machine and refuses the override on a dirty
+# one, the same rule GOSUMDB above follows. check-ci-env holds the workflows
+# to it, so a runner-level GOPROXY cannot reach the compiler either.
+export GOPROXY := https://proxy.golang.org,direct
 # Strip paths, omit git stamps (checkout vs tarball would disagree), honor
 # go.sum, produce a PIE.
 GO_BUILDFLAGS := -trimpath -buildvcs=false -mod=readonly -buildmode=pie
@@ -992,6 +1001,13 @@ govulncheck: ## run govulncheck at the GOVULNCHECK pin (same pin as CI)
 # `sed -n 1p`, not `head -1`: head closes the pipe on its first line, and
 # pipefail turns the encoder's SIGPIPE into a failed recipe.
 ENCODER_VERSIONS = magick -version 2>&1 | sed -n 1p; avifenc --version 2>&1 | sed -n 1p
+# avifenc's worker count is not inert: its default (`all`) sizes the tile
+# grid from the host's core count, so the same source encodes to different
+# bytes on machines with different core counts (measured: -j 1 gives a
+# 45,475-byte 1920w capture where -j 2 and up give 45,559). Pin it, so the
+# version record above names the whole encoder configuration and a
+# recapture is byte-identical on any machine with the recorded encoders.
+AVIFENC = avifenc -q 32 -s 2 -y 444 -j 1 --ignore-exif --ignore-xmp
 .PHONY: require-encoders
 require-encoders:
 	@for tool in magick avifenc; do \
@@ -1021,9 +1037,9 @@ site-assets: require-encoders require-bun ## rebuild the site dashboard captures
 	magick docs/images/dashboard.png -strip -resize 1280x -quality 82 $(SITE_PUBLIC)/dashboard-1280.webp
 	magick docs/images/dashboard.png -strip -resize 768x -quality 82 $(SITE_PUBLIC)/dashboard-768.webp
 	magick docs/images/dashboard.png -strip -resize 1200x -colors 128 PNG8:$(SITE_PUBLIC)/dashboard-card.png
-	# avifenc -q 32 is the measured floor for this capture: 10,577 bytes at
+	# avifenc -q 32 is the measured floor for this capture: 10,600 bytes at
 	# 768w against 13,563 at -q 40, a 22% cut of the image that is 72% of a
-	# phone's 14,669-byte visit, at 30.0 dB PSNR against the resized source.
+	# phone's 14,692-byte visit, at 30.0 dB PSNR against the resized source.
 	# The page draws that candidate into about 662 device pixels, so the
 	# browser downscales it, and a 2x crop of the 768w frame shows no artifact a
 	# reader would see. 4:2:0 was measured too and is not smaller here: the
@@ -1032,8 +1048,7 @@ site-assets: require-encoders require-bun ## rebuild the site dashboard captures
 	@for width in 1920 1280 768; do \
 		stem=$$( [ "$$width" = 1920 ] && echo dashboard || echo "dashboard-$$width" ); \
 		magick docs/images/dashboard.png -strip -resize $${width}x $(DIST)/$$stem.png; \
-		avifenc -q 32 -s 2 -y 444 --ignore-exif --ignore-xmp \
-			$(DIST)/$$stem.png $(SITE_PUBLIC)/$$stem.avif; \
+		$(AVIFENC) $(DIST)/$$stem.png $(SITE_PUBLIC)/$$stem.avif; \
 	done
 	@{ $(ENCODER_VERSIONS); } | tr -d '\r' > $(ENCODER_RECORD)
 	@bun test site/
@@ -1042,7 +1057,7 @@ site-assets: require-encoders require-bun ## rebuild the site dashboard captures
 # picture, so the repository front page gets exactly the image the README
 # names, at whatever size that file is: the 3240px PNG it used to name was
 # 303,865 bytes on every visit, where the same frame at 1920px in AVIF is
-# 45,559, a 85% cut of the first thing a reader downloads. 1920px is the slot
+# 45,475, a 85% cut of the first thing a reader downloads. 1920px is the slot
 # that fills the README's width=900 at 2x; the encode is the site recipe's,
 # so the two captures are the same bytes and a re-capture cannot show the
 # repository and the landing page different dashboards.
@@ -1050,8 +1065,7 @@ site-assets: require-encoders require-bun ## rebuild the site dashboard captures
 readme-assets: require-encoders ## rebuild the README's dashboard capture from docs/images/dashboard.png
 	@mkdir -p $(DIST)
 	magick docs/images/dashboard.png -strip -resize 1920x $(DIST)/readme-dashboard.png
-	avifenc -q 32 -s 2 -y 444 --ignore-exif --ignore-xmp \
-		$(DIST)/readme-dashboard.png $(DOCS_IMAGES)/dashboard.avif
+	$(AVIFENC) $(DIST)/readme-dashboard.png $(DOCS_IMAGES)/dashboard.avif
 	@{ $(ENCODER_VERSIONS); } | tr -d '\r' > $(ENCODER_RECORD)
 	@bun test site/
 
@@ -1358,7 +1372,7 @@ CI_ENV_REQUIRED := \
 	GOTOOLCHAIN=go$(GO_VERSION) \
 	GOAMD64=v1 GOARM64=v8.0 GOFIPS140=off CGO_ENABLED=0 \
 	GOFLAGS= GOEXPERIMENT= GODEBUG= GOENV=off GOWORK=off \
-	GOPRIVATE= GONOSUMDB= GONOPROXY= GOINSECURE= GOSUMDB=sum.golang.org
+	GOPRIVATE= GONOSUMDB= GONOPROXY= GOINSECURE= GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org,direct
 
 .PHONY: check-ci-env
 check-ci-env: ## fail unless every workflow env block pins the build inputs the Makefile exports
@@ -1912,6 +1926,9 @@ scripts-check: ## black, ruff and mypy over scripts/ (same pins as CI)
 .PHONY: screenshot
 screenshot: ## render a tmux capture: make screenshot CAPTURE=.scratch/capture.txt OUT=docs/images/dashboard.png [SCALE COLS ROWS]
 	@$(MAKE) --no-print-directory scripts-env
+	# The renderer prints the faces it resolved after the size line, so the
+	# record of which font files made the bytes lands in the same log as the
+	# render itself rather than in a separate file nobody commits.
 	$(SCRIPTS_BIN)/python scripts/screenshot.py $(CAPTURE) $(OUT) $(SCALE) $(COLS) $(ROWS)
 
 .PHONY: check

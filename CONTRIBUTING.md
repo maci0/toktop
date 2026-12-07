@@ -85,8 +85,7 @@
   which rebuilds the captures under `site/public/`. Nothing in `make pr` runs
   them, so a machine without them passes every gate and only fails when it
   tries to recapture. `make site-assets` writes the two versions to
-  `site/encoders.txt`, which is not tracked yet, so the check against it is
-  inert until the first recapture commits the record; from then on a machine
+  `site/encoders.txt`, which is tracked, so a machine
   whose encoders disagree with it is refused, so a recapture cannot quietly
   rewrite every shipped capture with a different encoder's bytes. Bumping
   them is a deliberate act: delete `site/encoders.txt`, recapture, and commit
@@ -224,8 +223,8 @@ widths match the `srcset` in `site/worker.js`: 768w is the ~720px slot,
 1280w covers phones at 3x and desktops at 1x, 1920w is the 2x desktop.
 `-q 32` rather than 40 or 50: the capture is flat color and hard edges, and
 the page downscales each candidate, so 32 is where the bytes stop paying:
-10,577 bytes at 768w against 13,563 at `-q 40`, a 22% cut of the image that is
-72% of a phone's 14,669-byte visit, at 30.0 dB PSNR against the resized
+10,600 bytes at 768w against 13,563 at `-q 40`, a 22% cut of the image that is
+72% of a phone's 14,692-byte visit, at 30.0 dB PSNR against the resized
 source. The gain
 below 32 is not on screen at the size anyone reads it, so compare a crop
 before moving it.
@@ -243,7 +242,7 @@ The README shows the same frame and is the other browser surface in the
 repository. GitHub's renderer drops `srcset` and `picture`, so it gets the one
 file the README names, at whatever size that file is, and it used to name the
 3240px PNG: 303,865 bytes on the first thing a reader downloads, against
-45,559 for `docs/images/dashboard.avif`, the site's 1920w candidate at the
+45,475 for `docs/images/dashboard.avif`, the site's 1920w candidate at the
 same encode settings. `make readme-assets` rebuilds that one file from the
 same source with the same encoders, so the two captures stay the same bytes
 and a recapture cannot leave the repository and the landing page showing

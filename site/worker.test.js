@@ -1569,7 +1569,7 @@ test("the READMEs record the transfer sizes the page actually ships", async () =
   }
   // The same pair the phone test bounds above, stated as the whole visit.
   expect(visit).toEqual([[stated[2], stated[2] + assetBytes("dashboard-768.avif")]]);
-  expect(visit[0][1]).toBe(14_669);
+  expect(visit[0][1]).toBe(14_692);
   for (const name of ["CONTRIBUTING.md", "Makefile"]) {
     const quoted = readFileSync(join(import.meta.dir, "..", name), "utf8").match(VISIT_TOTAL_RE);
     expect(`${name} quotes ${quoted?.[1]}`).toBe(
@@ -1631,7 +1631,7 @@ test("a phone's visit is the document and the 768w capture, and fits in 25 KB", 
   const brotli = new Uint8Array(await (await call({ "accept-encoding": "br" })).arrayBuffer())
     .byteLength;
   const visit = brotli + assetBytes("dashboard-768.avif");
-  expect(visit).toBe(14_669);
+  expect(visit).toBe(14_692);
   expect(visit).toBeLessThan(25_000);
 });
 
@@ -1686,7 +1686,7 @@ test("hero AVIF is smaller than WebP at every width, and each width beats the ne
 
 // The slot a phone actually takes: a 2x screen at the 360 CSS px the figure
 // occupies needs 722 device pixels, so the srcset hands it the 768w candidate.
-// Without that entry the browser rounds up to 1280w and downloads 25,360 bytes
+// Without that entry the browser rounds up to 1280w and downloads 25,343 bytes
 // to fill 722 of them. A 768w capture covers 36% of the 1280w area and lands
 // at 42% of its weight; the ceiling is set past that, so a re-capture that
 // drops or fattened the phone candidate fails here instead of quietly
@@ -1710,7 +1710,7 @@ test("the PNG fallback stays bounded", () => {
 // than the site it links to: GitHub's renderer drops srcset and picture, so
 // the README gets exactly the one file it names, at whatever size that file
 // is. It named the 3240px PNG, 303,865 bytes, where the same frame at 1920px
-// in AVIF is 45,559. The ceiling and the identity of the bytes are both
+// in AVIF is 45,475. The ceiling and the identity of the bytes are both
 // pinned: the capture is the site's 1920w candidate, so a re-capture cannot
 // leave the repository showing one dashboard and the landing page another.
 const REPO = join(import.meta.dir, "..");
