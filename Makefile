@@ -752,6 +752,12 @@ define CHECK_RUN_MATCHES
 matched() { tags="$(ZONE_TAG)"; [ -n "$$1" ] && tags="$$1 $(ZONE_TAG)"; $(GO) test -mod=readonly -tags "$$tags" -list "$(RUN_PATTERN)" "$(PKG)" 2>/dev/null | grep -E '^(Test|Example|Benchmark|Fuzz)' || true; }; \
 	names=$$(matched "$(TESTTAGS)"); \
 	if [ -z "$$names" ] && [ -n "$(BOTH_HALVES)" ]; then names=$$(matched sqlite); fi; \
+	if [ -n "$$names" ] && ! printf '%s\n' "$$names" | grep -Eq '^(Test|Example)'; then \
+		echo "make test-pkg: RUN=$(RUN_PATTERN) matches only benchmarks or fuzz targets, which -run never executes, so the run would report success with nothing run:" >&2; \
+		printf '%s\n' "$$names" | sed 's/^/  matched: /' >&2; \
+		echo "  run a benchmark with: make bench PKG=$(PKG) BENCH='<name>'" >&2; \
+		exit 1; \
+	fi; \
 	if [ -z "$$names" ]; then \
 		echo "make test-pkg: no test in $(PKG) matches RUN=$(RUN_PATTERN); the run would report success without testing anything" >&2; \
 		all=$$($(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -list '.*' "$(PKG)" 2>/dev/null | grep -Eo '^(Test|Example|Benchmark|Fuzz)[A-Za-z0-9_]*' || true); \
@@ -763,6 +769,38 @@ matched() { tags="$(ZONE_TAG)"; [ -n "$$1" ] && tags="$$1 $(ZONE_TAG)"; $(GO) te
 		exit 1; \
 	fi
 endef
+
+# Benchmarks take their figures in the shipped mode only. `go test -bench`
+# already builds optimized, so the one thing that can put a figure in the
+# wrong mode here is the test loop's own switches: `-race` (an instrumented
+# build) and `-shuffle=on` (measures nothing, and a benchmark is not a test
+# run). So bench spells the command out with none of them, CGO off like
+# `make build`, and refuses RACE=0 on its own line so the edit loop's switch
+# cannot be mistaken for a mode here. BENCH defaults to every benchmark in
+# PKG; BENCHTIME and BENCHMEM pass through. The list check runs first with
+# the same regexp the bench run gets, so a renamed benchmark fails here
+# instead of reporting ok for a binary that measured nothing.
+#
+# Both sqlite tag halves run when TESTTAGS is unset and PKG is ./agentusage,
+# matching test-pkg: the sqlite-only benchmarks (crush_bench_test.go) exist in
+# one half only, and a bench that silently skipped them reads as a full run.
+.PHONY: bench
+bench: ## run benchmarks in the shipped (optimized, no -race) mode: [PKG=./...] [BENCH=Name] [BENCHTIME=1s] [BENCHMEM=1]
+	@if [ "$(RACE)" = "0" ]; then echo "make bench: RACE=0 selects nothing here; benchmarks always run uninstrumented (optimized), so drop RACE" >&2; exit 1; fi
+	@if [ -n "$(BENCH)" ]; then \
+		names=$$($(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -list "$(BENCH)" "$(or $(PKG),./...)" 2>/dev/null | grep -E '^Benchmark' || true); \
+		if [ -z "$(TESTTAGS)" ] && [ -z "$$names" ]; then names=$$($(GO) test -mod=readonly $(GOTAGS) -list "$(BENCH)" "$(PKG)" 2>/dev/null | grep -E '^Benchmark' || true); fi; \
+		if [ -z "$$names" ]; then \
+			echo "make bench: no benchmark in $(or $(PKG),./...) matches BENCH=$(BENCH); the run would report success without measuring anything" >&2; \
+			echo "  list the names with: $(GO) test -mod=readonly -tags \"$(strip $(TESTTAGS) $(ZONE_TAG))\" -list 'Benchmark.*' $(or $(PKG),./...)" >&2; \
+			exit 1; \
+		fi; \
+	fi
+	CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -run '^$$' -bench "$(or $(BENCH),.)" -benchtime "$(or $(BENCHTIME),1s)" $(if $(filter 1,$(BENCHMEM)),-benchmem )"$(or $(PKG),./...)"
+	@if [ -n "$(BOTH_HALVES)" ]; then \
+		echo "make bench: also running the tagged half (set TESTTAGS to run one half)"; \
+		CGO_ENABLED=0 $(GO) test -mod=readonly $(GOTAGS) -run '^$$' -bench "$(or $(BENCH),.)" -benchtime "$(or $(BENCHTIME),1s)" $(if $(filter 1,$(BENCHMEM)),-benchmem )"$(PKG)" || exit 1; \
+	fi
 
 .PHONY: cover
 cover: ## test coverage summary per package into dist/
@@ -1194,7 +1232,9 @@ WF_SHELL_DIR := $(DIST)/workflow-shell
 # against a preceding non-space character; none may hand -tags an unquoted
 # shell variable where the shell splits a two-tag list into a tag and a
 # package pattern; and every one that runs tests rather than listing them
-# must carry -shuffle=on.
+# must carry -shuffle=on. A benchmark line (`go test ... -bench`) is the one
+# exemption: a benchmark run is not a test run, so it carries no shuffle, and
+# `make bench` is the only line that may take a figure.
 #
 # The guard skips any line containing awk, because its own recipe lines
 # quote the very text being searched for and a check that matches itself
@@ -1213,7 +1253,7 @@ check-test-flags: ## fail if a Makefile go test line lost the zone tag, glued a 
 		echo "$$glued" >&2; \
 		exit 1; \
 	fi
-	@unshuffled=$$(awk '/^[[:space:]]*#/ || /awk/ { next } index($$0, "$$(GO) test") && !index($$0, "-list") && !index($$0, "-shuffle=on") { print "  Makefile:" FNR ": " $$0 }' $(MAKEFILE_LIST)); \
+	@unshuffled=$$(awk '/^[[:space:]]*#/ || /awk/ { next } index($$0, "$$(GO) test") && !index($$0, "-list") && !index($$0, "-bench") && !index($$0, "-shuffle=on") { print "  Makefile:" FNR ": " $$0 }' $(MAKEFILE_LIST)); \
 	if [ -n "$$unshuffled" ]; then \
 		echo "make check-test-flags: these lines run tests without -shuffle=on, so an order-dependent test passes locally and fails under the shuffled order CI uses:" >&2; \
 		echo "$$unshuffled" >&2; \
@@ -1223,6 +1263,37 @@ check-test-flags: ## fail if a Makefile go test line lost the zone tag, glued a 
 	if [ -n "$$split" ]; then \
 		echo "make check-test-flags: these lines hand -tags an unquoted shell variable holding more than one tag, and the shell splits it: go takes the first word as the tag list and the rest as package patterns, the run fails with 'package <tag> is not in std', and the line it was meant to run is never reached:" >&2; \
 		echo "$$split" >&2; \
+		exit 1; \
+	fi
+
+# A timing, benchmark or profile figure is only comparable in one mode: the
+# shipped build's. `go test -bench` builds optimized by itself, but the test
+# loop's own switches can still put a figure in an instrumented build or drop
+# the run altogether: a `-bench` line carrying `-race`, `-asan` or
+# `$(race_flag)` reads as a race-instrumented figure next to an uninstrumented
+# one, and a `-run Benchmark...` under test-pkg exits 0 having run nothing at
+# all (the list check there now refuses it; this guard is the same refusal
+# read off the recipes, so a future bench-shaped line cannot grow a second,
+# unguarded spelling). The one allowed bench line is `make bench`'s, which
+# spells `-bench` with no race switch and a `-list` check ahead of it.
+#
+# `-cpuprofile`/`-memprofile`/`-trace` on a `go test` line are the same shape:
+# a profile taken in a race or asan build names instrumented frames the
+# shipped binary does not have. No such line exists today; the guard is here
+# so the first one lands in the mode `make bench` uses or not at all.
+.PHONY: check-benchmark-modes
+check-benchmark-modes: ## fail if a benchmark/profile command in the Makefile or workflows runs in an instrumented mode, or outside make bench
+	@bad=$$(awk '/^[[:space:]]*#/ || /awk/ { next } (index($$0, "go test") || index($$0, "$$(GO) test")) && (index($$0, "-bench ") || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-trace")) && (index($$0, "-race") || index($$0, "-asan") || index($$0, "race_flag")) { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
+	if [ -n "$$bad" ]; then \
+		echo "make check-benchmark-modes: these commands take a timing or profile figure in an instrumented build (-race/-asan), so the figure reads against optimized runs as if it were the code slowing down:" >&2; \
+		echo "$$bad" >&2; \
+		echo "  take the figure with 'make bench' (optimized, no -race), which is the only bench line this tree allows" >&2; \
+		exit 1; \
+	fi
+	@stray=$$(awk '/^[[:space:]]*#/ || /awk/ { next } /^bench:/ { inbench=1; next } /^[a-zA-Z_-]+:/ { inbench=0 } (index($$0, "go test") || index($$0, "$$(GO) test")) && index($$0, "-bench ") && !inbench { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
+	if [ -n "$$stray" ]; then \
+		echo "make check-benchmark-modes: these -bench lines take figures outside 'make bench', so nothing checks the regexp matched a benchmark before the run measured nothing:" >&2; \
+		echo "$$stray" >&2; \
 		exit 1; \
 	fi
 
@@ -1820,6 +1891,7 @@ screenshot: ## render a tmux capture: make screenshot CAPTURE=.scratch/capture.t
 .PHONY: check
 check: ## verify go.mod, gofmt -s formatting, vet, staticcheck, the completion and workflow shell, the workflow YAML and the doc guards (CI parity)
 	@$(MAKE) --no-print-directory check-test-flags
+	@$(MAKE) --no-print-directory check-benchmark-modes
 	@$(MAKE) --no-print-directory check-ci-tags
 	@$(MAKE) --no-print-directory check-ci-env
 	@$(MAKE) --no-print-directory check-ci-platforms

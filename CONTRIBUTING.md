@@ -148,6 +148,24 @@ Makefile drops the zone tag or `-shuffle=on`, or glues one flag onto the
 other, which is a different argument rather than a missing one and so
 stays invisible to a `go test` that exits 0.
 
+Benchmarks do not run through `test-pkg` (`-run` never executes one, so a
+`RUN=Benchmark...` there used to exit 0 with `[no tests to run]`; the list
+check now refuses a name that matches only benchmarks or fuzz targets).
+`make bench` takes the figure in the shipped mode: optimized, no `-race`,
+no `-shuffle=on`, `CGO_ENABLED=0` like `make build`. It lists `BENCH`
+first and fails on an empty match, and refuses `RACE=0` on its own line so
+the edit-loop switch cannot be read as a mode. `BENCHTIME` and `BENCHMEM`
+pass through:
+
+```
+make bench PKG=./internal/ui BENCH=BenchmarkStaticFrame
+make bench PKG=./internal/ui BENCHMEM=1
+make bench PKG=./agentusage    # both sqlite halves; TESTTAGS=sqlite is one
+```
+
+`make check-benchmark-modes` fails if a benchmark or profile command in the
+Makefile or a workflow runs in an instrumented build or outside `make bench`.
+
 To see the dashboard render without an interactive terminal, keep the sized
 frame with `-o text`: a piped `--once` is JSON by default, so `--frames` and
 the size variables are ignored there (the startup line warns about both).
@@ -245,8 +263,9 @@ in day-to-day work:
 | `make test` | all tests, `-race -shuffle=on` (same flags as CI); `RACE=0` skips `-race` |
 | `make test-asan` | all tests again under `-asan` (both sqlite tag halves); the go command refuses `-race -asan` together, so this is a second run and not a flag on `make test`. It skips `TestStaticFrameAllocBudget` by name, because an instrumented allocator makes an exact allocation count meaningless; `make test` still asserts that budget. Linux CI and `make ci` run it; it needs a C compiler and does not enter the edit-test loop |
 | `make test-pkg` | one package or test: `PKG=./internal/ui` `[RUN=TestName]` `[TESTTAGS=sqlite]` `[RACE=0]` |
+| `make bench` | benchmarks in the shipped mode (optimized, no `-race`, no `-shuffle=on`): `PKG=./internal/ui` `[BENCH=Name]` `[BENCHTIME=1s]` `[BENCHMEM=1]`; `./agentusage` without `TESTTAGS` runs both sqlite halves |
 | `make cover` | coverage summary per package into `dist/` |
-| `make check` | go.mod tidy-diff + gofmt -s + staticcheck + vet + shellcheck plus zsh/fish parse over the completion scripts + shellcheck over the workflows' `run:` blocks + yamllint over `.github/workflows/`, `.github/dependabot.yml` and `docs/openapi.yaml` + the doc and CI guards (`check-test-flags`, `check-ci-tags`, `check-ci-env`, `check-ci-platforms`, `check-install-prefix`, `check-shell`, `check-workflow-shell`, `check-yaml`, `check-help-docs`, `check-changelog-structure`, `check-changelog-covers`) |
+| `make check` | go.mod tidy-diff + gofmt -s + staticcheck + vet + shellcheck plus zsh/fish parse over the completion scripts + shellcheck over the workflows' `run:` blocks + yamllint over `.github/workflows/`, `.github/dependabot.yml` and `docs/openapi.yaml` + the doc and CI guards (`check-test-flags`, `check-benchmark-modes`, `check-ci-tags`, `check-ci-env`, `check-ci-platforms`, `check-install-prefix`, `check-shell`, `check-workflow-shell`, `check-yaml`, `check-help-docs`, `check-changelog-structure`, `check-changelog-covers`) |
 | `make ci` | Go merge gates: tidy-diff, fmt, lint, vet, govulncheck, race tests, address-sanitized tests |
 | `make pr` | every PR merge gate except the OS matrix: `ci` + `site-lint` + `site-check` + `check-wrangler-doc` + `scripts-check` + `repro-check-pair` |
 | `make fmt` | rewrite files with gofmt -s |
@@ -266,6 +285,7 @@ in day-to-day work:
 | `make check-wrangler-doc` | fail unless CONTRIBUTING.md's login command and docs/THREAT_MODEL.md's deploy path name the Makefile's `WRANGLER` pin (`make pr` and `site-deploy` run it) |
 | `make check-ci-tags` | fail unless every `go test` / `go vet` / staticcheck line in `.github/workflows/` carries the zone tag, and every `go vet` line carries `-tests=true` (`make check` runs it) |
 | `make check-test-flags` | fail unless every `go test` line in the Makefile carries the zone tag, keeps `$(race_flag)` off the tag value, hands `-tags` one quoted argument, and keeps `-shuffle=on` (`make check` runs it) |
+| `make check-benchmark-modes` | fail if a benchmark or profile command in the Makefile or a workflow runs in an instrumented build (`-race`/`-asan`), or takes a figure outside `make bench` (`make check` runs it) |
 | `make check-ci-env` | fail unless every workflow env block pins the build inputs the Makefile exports, name and value (`make check` runs it) |
 | `make check-ci-platforms` | fail unless the `ci.yml` build matrix and the Makefile's `PLATFORMS` are the same set (`make check` runs it) |
 | `make check-install-prefix` | fail unless `PREFIX` resolves to an installable prefix on every platform `PLATFORMS` ships a binary for: it reads `HOME` then `USERPROFILE`, and a Windows shell names the home directory with the second and leaves the first unset (`make check` runs it) |
@@ -313,7 +333,7 @@ resolves a genuine collision, through the Cloudflare dashboard's deploy log.
 CI (`.github/workflows/ci.yml`) runs gofmt -s and `go mod tidy -diff` on
 Linux only, plus `make govulncheck` for both sqlite tag halves on Linux, and
 the Linux leg of the test job runs twelve of the `make check` guards
-(`check-ci-tags`, `check-ci-env`, `check-test-flags`, `check-ci-platforms`,
+(`check-ci-tags`, `check-ci-env`, `check-test-flags`, `check-benchmark-modes`, `check-ci-platforms`,
 `check-install-prefix`, `check-help-docs`, `check-site-records`,
 `check-site-rollback-states`,
 `check-site-tools`, `check-changelog-structure`, `check-changelog-covers`,
