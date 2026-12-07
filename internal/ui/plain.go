@@ -287,8 +287,8 @@ func writeSystemPlain(b *strings.Builder, sy *core.SysSample) {
 			swPct := core.UsedPct(sy.SwapUsed, sy.SwapTotal)
 			line += fmt.Sprintf(" · swap %.0f%%%s", swPct, severityWord(memBand(swPct)))
 		}
-		if sy.Load1 > 0 || sy.Load5 > 0 {
-			line += fmt.Sprintf(" · load %.2f", sy.Load1)
+		if sy.Load1 > 0 || sy.Load5 > 0 || sy.Load15 > 0 {
+			line += fmt.Sprintf(" · load %.2f %.2f %.2f", sy.Load1, sy.Load5, sy.Load15)
 		}
 		b.WriteString(line + "\n")
 	}

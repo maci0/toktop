@@ -50,8 +50,8 @@ func (m Model) renderSystem() string {
 			vitals = append(vitals, dim("swp ")+
 				wrap(fgRun(mb.color()), mb.markPrefix()+fmt.Sprintf("%.0f%%", swPct)))
 		}
-		if sy.Load1 > 0 || sy.Load5 > 0 {
-			vitals = append(vitals, dim("ld ")+styleValue.Render(fmt.Sprintf("%.2f", sy.Load1)))
+		if sy.Load1 > 0 || sy.Load5 > 0 || sy.Load15 > 0 {
+			vitals = append(vitals, dim("ld ")+styleValue.Render(fmt.Sprintf("%.1f/%.1f/%.1f", sy.Load1, sy.Load5, sy.Load15)))
 		}
 	}
 	vitals = append(vitals, gpuSegments(sy)...)
