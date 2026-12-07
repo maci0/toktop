@@ -520,10 +520,6 @@ func runMain() int {
 // that will not bind degrades instead, and says so on stderr and in the audit
 // log because a run that silently ingests nothing looks exactly like a run
 // whose agents post nothing.
-func startIngest(f *cliFlags, ingestSet bool, recorder core.AgentRecorder, demoSrc *demo.Source, feedErr chan<- string) (srv *ingest.Server, addr string, abort bool) {
-	return startIngestMode(f, ingestSet, recorder, demoSrc, feedErr, "text")
-}
-
 func startIngestMode(f *cliFlags, ingestSet bool, recorder core.AgentRecorder, demoSrc *demo.Source, feedErr chan<- string, mode string) (srv *ingest.Server, addr string, abort bool) {
 	srv, err := ingest.New(f.ingest, recorder)
 	if err != nil {

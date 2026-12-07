@@ -513,8 +513,6 @@ func mergeCallerMode(caller, own string) string {
 	return "auto"
 }
 
-func rejectExtra(cmd, arg string) int { return rejectExtraMode("text", cmd, arg) }
-
 func rejectExtraMode(mode, cmd, arg string) int {
 	msg := fmt.Sprintf("%s: unexpected argument %q (see '%s --help')", cmd, arg, cmd)
 	if isJSONFormat(mode) {

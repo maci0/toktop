@@ -95,17 +95,9 @@ func longOutput(flagName string) string {
 	return flagName
 }
 
-// dropOutputFlags removes output flags wherever they sit, so a subcommand
-// that parses its own FlagSet does not reject a global -o written after it.
-// The value is checked and then discarded: those commands do not change
-// their success bytes for the flag.
-func dropOutputFlags(args []string) ([]string, error) {
-	rest, _, err := dropOutputFlagsMode(args)
-	return rest, err
-}
-
-// dropOutputFlagsMode is dropOutputFlags plus the selected format, so a
-// subcommand reports failures in the format its caller chose.
+// dropOutputFlagsMode removes output flags wherever they sit, so a subcommand
+// that parses its own FlagSet does not reject a global -o written after it,
+// and reports failures in the format its caller chose.
 func dropOutputFlagsMode(args []string) ([]string, string, error) {
 	spec := outputSpec{mode: "auto"}
 	var rest []string
