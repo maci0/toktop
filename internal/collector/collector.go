@@ -204,8 +204,10 @@ func New(providers []provider.Provider, interval time.Duration) *Collector {
 //
 // The same clock is handed to the host-vitals sampler, which ages its CPU
 // model memo, its host-identity retry window and its sensor layout sweep
-// against it. A collector that stamps its frames on a seeded timeline while
-// those windows age on the wall clock decides the host strip of a frame by
+// against it, and to the provider version caches, whose retry and refresh
+// windows decide which polls reach the network at all. A collector that
+// stamps its frames on a seeded timeline while those windows age on the
+// wall clock decides the host strip and the version readout of a frame by
 // how long the process happened to run, which is the one thing a replay
 // cannot reproduce.
 func (c *Collector) SetNow(fn func() time.Time) {
@@ -213,6 +215,7 @@ func (c *Collector) SetNow(fn func() time.Time) {
 		fn = time.Now
 	}
 	sysmon.SetNow(fn)
+	provider.SetNow(fn)
 	// Stamped before the lock is taken, for the reason instant documents: the
 	// clock is caller-supplied, and calling it under clockMu is a
 	// self-deadlock the moment it reads the collector back. Both fields are

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
@@ -188,5 +189,54 @@ func TestSetPacerNilRestoresWallClock(t *testing.T) {
 	c.SetPacer(nil)
 	if got := c.pacer(); got != core.WallPacer {
 		t.Fatalf("pacer = %v after SetPacer(nil), want the wall clock", got)
+	}
+}
+
+// The provider version caches decide which polls reach the network at all:
+// a miss is retried after 30s and a hit refreshed after 10m on the clock
+// they age against. A collector that steps its own clock while those
+// windows stay on the wall clock replays differently depending on how long
+// the process ran, so SetNow has to reach them. The engine answers nothing
+// for a version: poll once on the collector clock, step it past the retry
+// window, and the next poll probes again.
+func TestCollectorClockDrivesProviderVersionRetryWindow(t *testing.T) {
+	var versionHits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "version") {
+			versionHits.Add(1)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Write([]byte(`{"models":[]}`))
+	}))
+	defer srv.Close()
+
+	origin := time.Unix(1_700_000_000, 0).UTC()
+	now := origin
+	c := New([]provider.Provider{provider.NewOllama(srv.URL)}, time.Second)
+	c.SetSysFn(nil)
+	c.SetNow(func() time.Time { return now })
+	defer c.SetNow(nil)
+
+	if _, err := c.providers[0].Poll(context.Background()); err != nil {
+		t.Fatalf("poll: %v", err)
+	}
+	primed := versionHits.Load()
+	if primed == 0 {
+		t.Fatal("first poll probed no version endpoint; the step below proves nothing")
+	}
+	now = now.Add(10 * time.Second)
+	if _, err := c.providers[0].Poll(context.Background()); err != nil {
+		t.Fatalf("poll: %v", err)
+	}
+	if got := versionHits.Load(); got != primed {
+		t.Fatalf("version hits inside the retry window = %d, want %d (no re-probe)", got, primed)
+	}
+	now = now.Add(21 * time.Second)
+	if _, err := c.providers[0].Poll(context.Background()); err != nil {
+		t.Fatalf("poll: %v", err)
+	}
+	if got := versionHits.Load(); got <= primed {
+		t.Fatalf("version hits past the retry window = %d, want > %d: the collector clock never reached the version cache", got, primed)
 	}
 }
