@@ -1137,6 +1137,12 @@ command -v curl >/dev/null 2>&1 || { \
 	echo "  install it, or the health poll below cannot distinguish a broken deploy from a missing curl" >&2; \
 	exit 1; \
 }; \
+if [ -z "$${CLOUDFLARE_API_TOKEN:-}" ] && [ -z "$${CLOUDFLARE_ACCOUNT_ID:-}" ] && ! ls ~/.config/.wrangler/config/default.toml >/dev/null 2>&1 && ! ls ~/.wrangler/config/default.toml >/dev/null 2>&1; then \
+	echo "make: no Cloudflare credential found for the wrangler call below" >&2; \
+	echo "  export CLOUDFLARE_API_TOKEN (Workers Scripts edit) and CLOUDFLARE_ACCOUNT_ID," >&2; \
+	echo "  or run 'cd site && bunx wrangler@$(WRANGLER) login' once; see CONTRIBUTING.md" >&2; \
+	exit 1; \
+fi; \
 if ! mkdir $(SITE_LOCK) 2>/dev/null; then \
 	echo "another site deploy or rollback holds $(SITE_LOCK); wait for it, or remove the directory if that process is gone" >&2; \
 	exit 1; \
@@ -1397,7 +1403,7 @@ check-ci-platforms: ## fail if the ci.yml build matrix does not match PLATFORMS
 # USERPROFILE and leaves HOME unset, so a default reading only $HOME expanded
 # to nothing there and `make install` refused with a message naming an unset
 # HOME the operator never had. That is breakage on a claimed, CI-tested
-# platform (windows/amd64 and windows/arm64 are in PLATFORMS, and windows-2022
+# platform (windows/amd64 and windows/arm64 are in PLATFORMS, and windows-2025
 # runs the test matrix), and the default is one ?: line that reads the same on
 # a machine with both variables set, so nothing else would have caught it.
 #
@@ -1788,6 +1794,7 @@ check-site-tools: ## fail unless the site deploy path names curl before taking t
 	@guard=$$(awk '/^define SITE_GUARD/ { inguard = 1 } /^endef/ { inguard = 0 } inguard { print }' $(MAKEFILE_LIST)); \
 	curl_line=$$(printf '%s\n' "$$guard" | grep -F -n 'command -v curl' | head -1 | cut -d: -f1 || true); \
 	lock_line=$$(printf '%s\n' "$$guard" | grep -F -n 'mkdir $$(SITE_LOCK)' | head -1 | cut -d: -f1 || true); \
+	cred_line=$$(printf '%s\n' "$$guard" | grep -F -n 'CLOUDFLARE_API_TOKEN' | head -1 | cut -d: -f1 || true); \
 	if [ -z "$$curl_line" ]; then \
 		echo "make check-site-tools: the site deploy path does not check for curl" >&2; \
 		echo "  wait_for_site reads $(SITE_HEALTH_URL) over curl, so a machine without one runs every" >&2; \
@@ -1802,6 +1809,17 @@ check-site-tools: ## fail unless the site deploy path names curl before taking t
 	if [ "$$curl_line" -gt "$$lock_line" ]; then \
 		echo "make check-site-tools: \$$(SITE_GUARD) takes the deploy lock before it checks for curl, so a machine" >&2; \
 		echo "  missing curl holds the lock and a second deploy on the same checkout waits on it" >&2; \
+		exit 1; \
+	fi; \
+	if [ -z "$$cred_line" ]; then \
+		echo "make check-site-tools: the site deploy path does not name a Cloudflare credential check" >&2; \
+		echo "  a machine with no token and no wrangler login would write the deploy marker, then fail at the" >&2; \
+		echo "  platform call, leaving a claim of a deploy that never happened. Add the check to \$$(SITE_GUARD), before the lock" >&2; \
+		exit 1; \
+	fi; \
+	if [ "$$cred_line" -gt "$$lock_line" ]; then \
+		echo "make check-site-tools: \$$(SITE_GUARD) takes the deploy lock before it checks credentials, so a machine" >&2; \
+		echo "  with none holds the lock for a deploy that cannot authenticate" >&2; \
 		exit 1; \
 	fi; \
 	for target in site-deploy site-rollback; do \
