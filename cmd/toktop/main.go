@@ -607,6 +607,14 @@ func runTUI(ctx context.Context, cfg ui.Config, ch <-chan core.Snapshot, now fun
 	if hotReload {
 		if selfErr != nil {
 			fmt.Fprintf(os.Stderr, "toktop: hot reload disabled (%s)\n", core.RedactHome(selfErr.Error()))
+			// The alt screen hides that stderr line for the life of the
+			// run, and this is the one reload state with no audit record:
+			// the watcher lines in selfreload cover a binary that stops
+			// answering, not one that was never watched. Without it a
+			// rebuild that never lands reads as a dashboard that simply
+			// stopped refreshing.
+			logcfg.Logger().Warn("toktop: hot reload disabled",
+				"error", logcfg.RedactedField(selfErr.Error(), logcfg.FieldCap))
 		} else {
 			wctx, cancel := context.WithCancel(ctx)
 			defer cancel()
@@ -658,10 +666,19 @@ func runTUI(ctx context.Context, cfg ui.Config, ch <-chan core.Snapshot, now fun
 			return code
 		}
 		fmt.Fprintln(os.Stderr, "toktop:", err)
+		// The dashboard that could not run leaves no audit record of why:
+		// every subsystem's failure before it reached the log, and this
+		// one reached only the terminal it failed on. A report pasted
+		// from a capture that lost stderr then shows a run that ended
+		// with nothing between its config line and its exit.
+		logcfg.Logger().Error("toktop: dashboard stopped",
+			"error", logcfg.RedactedField(err.Error(), logcfg.FieldCap))
 		return 1
 	}
 	if reloaded.Load() {
-		fmt.Fprintln(os.Stderr, "toktop: binary changed, restarting…")
+		// No stderr line here: the audit line below replaces this process
+		// image and is the record that survives it, and a stderr copy
+		// would be the one line in the pair no log reader ever sees.
 		// The exec below replaces this process, so the audit log holds the two
 		// startup lines of the run it ends and the two of the run that follows
 		// with nothing between them. The line names the gap: a log read across

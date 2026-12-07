@@ -149,16 +149,79 @@ func rootListKey(root string, suffixes []string) string {
 	return root + "\x00" + strings.Join(suffixes, "\x00")
 }
 
+// walkFailures latches a walk outage per root: the same unreadable store
+// fails on every rescan (listTranscripts leaves it unstamped, so the next
+// poll walks again), and without the latch the audit log takes one
+// identical line per rescan for as long as the store stays unreadable.
+// Keyed by root plus the error text, so a different failure on the same
+// root is a new thing to report and the recovery line clears both.
+var walkFailures sync.Map // root+"\x00"+error -> *walkFailure
+
+type walkFailure struct {
+	mu    sync.Mutex
+	since time.Time
+	now   func() time.Time
+}
+
 // auditWalkFailure writes the one line a transcript walk that could not
 // finish produces. Both values on it are folded to "~": the root is the
 // store, and the error is the path the walk failed on, which is under that
 // store and names the account the same way. Folding the root alone would
 // leave the account spelled out in the value beside it, and a host that
 // installs its own logger (SetLogger) has no fold of its own to catch it.
+//
+// Latched per root and error: repeats of the same failure add nothing, the
+// way a transcript read latch works (watcher.go auditRead). A walk that
+// finishes again clears the latch through noteWalkOK, which writes the
+// recovery line naming how long the store was unreadable.
 func auditWalkFailure(root string, err error) {
+	key := root + "\x00" + err.Error()
+	s, _ := walkFailures.LoadOrStore(key, &walkFailure{now: time.Now})
+	f := s.(*walkFailure)
+	f.mu.Lock()
+	first := f.since.IsZero()
+	if first {
+		f.since = f.now()
+	}
+	f.mu.Unlock()
+	if !first {
+		return
+	}
 	auditLogger().Warn("agent transcript walk failed",
 		"root", redactStorePath(root),
 		"error", redactStorePath(core.Snippet([]byte(err.Error()))))
+}
+
+// noteWalkOK closes every latched outage for a root whose walk just
+// finished, naming the span on the recovery line the way the other
+// latches in this tree do. A root with no latched failure stays silent.
+func noteWalkOK(root string) {
+	prefix := root + "\x00"
+	var downFor time.Duration
+	found := false
+	walkFailures.Range(func(k, v any) bool {
+		key, ok := k.(string)
+		if !ok || !strings.HasPrefix(key, prefix) {
+			return true
+		}
+		f := v.(*walkFailure)
+		f.mu.Lock()
+		if age := core.Age(f.now(), f.since); age > downFor {
+			downFor = age
+		}
+		f.mu.Unlock()
+		walkFailures.Delete(key)
+		found = true
+		return true
+	})
+	if !found {
+		return
+	}
+	attrs := []any{"root", redactStorePath(root)}
+	if d := downFor.Round(time.Second); d > 0 {
+		attrs = append(attrs, "down_for", d)
+	}
+	auditLogger().Info("agent transcript walk recovered", attrs...)
 }
 
 // pruneRootListsLocked drops listings older than maxAge. A clanker (or a
@@ -313,6 +376,8 @@ func listTranscripts(root string, suffixes []string, cutoff, now time.Time, forc
 			// tokens.
 			auditWalkFailure(root, err)
 			files, fresh = nil, time.Time{}
+		} else {
+			noteWalkOK(root)
 		}
 		return append([]string(nil), files...), complete
 	}
@@ -466,6 +531,7 @@ func (w *Watcher) walkCandidates(cutoff time.Time, cache bool) []string {
 			auditWalkFailure(root, err)
 			return nil
 		}
+		noteWalkOK(root)
 		out = append(out, files...)
 	}
 	if !cache {
@@ -562,6 +628,9 @@ func (w *Watcher) forgetIdle(live []string) {
 	for path := range w.ownsFailed {
 		consider(path)
 	}
+	for path := range w.baseFailed {
+		consider(path)
+	}
 	for _, path := range drop {
 		w.dropFile(path)
 	}
@@ -601,7 +670,7 @@ const latchCap = stateCap
 // did not reach. A latch on a transcript still in the walk is kept whatever its
 // age: dropping it would re-log the same unreadable file on every poll.
 func (w *Watcher) trimLatches(inWalk map[string]struct{}) {
-	cut := make([]aged, 0, len(w.readFailed)+len(w.ownsFailed))
+	cut := make([]aged, 0, len(w.readFailed)+len(w.ownsFailed)+len(w.baseFailed))
 	listed := make(map[string]struct{}, cap(cut))
 	add := func(m map[string]bool) {
 		for path := range m {
@@ -617,6 +686,7 @@ func (w *Watcher) trimLatches(inWalk map[string]struct{}) {
 	}
 	add(w.readFailed)
 	add(w.ownsFailed)
+	add(w.baseFailed)
 	if len(cut) <= latchCap {
 		return
 	}
@@ -624,6 +694,7 @@ func (w *Watcher) trimLatches(inWalk map[string]struct{}) {
 	for _, a := range cut[:len(cut)-latchCap] {
 		delete(w.readFailed, a.path)
 		delete(w.ownsFailed, a.path)
+		delete(w.baseFailed, a.path)
 	}
 }
 
@@ -813,5 +884,6 @@ func (w *Watcher) dropFile(path string) {
 	delete(w.zstdCarry, path)
 	delete(w.readFailed, path)
 	delete(w.ownsFailed, path)
+	delete(w.baseFailed, path)
 	w.forgetCounts(path)
 }

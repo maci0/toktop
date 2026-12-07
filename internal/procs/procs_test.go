@@ -571,6 +571,45 @@ func TestSnapshotErrorAuditedWhenNoCache(t *testing.T) {
 	}
 }
 
+// A listing that comes back closes its outage in the log, the way every
+// other latch in this tree does: without the recovery line the failure
+// reads as still open, and the down_for span the operator would want for
+// sizing the stale window is nowhere.
+func TestSnapshotErrorRecoveryAudited(t *testing.T) {
+	orig := platformList
+	t.Cleanup(func() { platformList = orig })
+
+	buf := &syncBuffer{}
+	oldAudit := audit
+	audit = func() *slog.Logger {
+		return slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	}
+	t.Cleanup(func() { audit = oldAudit })
+
+	start := time.Now()
+	platformList = func() ([]raw, error) { return nil, errors.New("no PowerShell") }
+	s := NewSampler()
+	s.refreshMin = 0
+	_ = s.SnapshotAt(start)
+	buf.Reset()
+	platformList = func() ([]raw, error) {
+		return []raw{annotateRaw(raw{pid: 42, name: "ollama", args: []string{"ollama", "serve"}})}, nil
+	}
+	_ = s.SnapshotAt(start.Add(90 * time.Second))
+	line := buf.String()
+	if !strings.Contains(line, "process listing recovered") {
+		t.Fatalf("a recovered listing wrote no audit line: %s", line)
+	}
+	if !strings.Contains(line, "down_for=1m30s") {
+		t.Fatalf("recovery line did not carry the outage span: %s", line)
+	}
+	buf.Reset()
+	_ = s.SnapshotAt(start.Add(3 * time.Minute))
+	if line := buf.String(); line != "" {
+		t.Fatalf("a listing that never failed was audited on success: %s", line)
+	}
+}
+
 // syncBuffer is the bytes.Buffer the audit logger writes through, with the
 // lock a plain one lacks. A sweep runs on the calling goroutine, so nothing
 // writes concurrently here, but the handler is shared with whatever the

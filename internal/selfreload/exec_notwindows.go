@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"github.com/maci0/toktop/internal/core"
+	"github.com/maci0/toktop/internal/logcfg"
 )
 
 // Restart replaces the current process with a fresh copy of itself, keeping
@@ -23,6 +24,13 @@ import (
 func Restart(selfPath string, argv, env []string) {
 	if err := syscall.Exec(selfPath, argv, env); err != nil {
 		fmt.Fprintln(os.Stderr, "toktop:", core.RedactHome(err.Error()))
+		// The exec failed, so this process is about to exit with the
+		// terminal restored and the audit log as the record that
+		// outlives the frame: without this line the log holds a
+		// "binary changed, restarting" with no end to it.
+		audit().Error("toktop: hot reload restart failed",
+			"path", logcfg.Field(core.RedactHome(selfPath), logcfg.FieldCap),
+			"error", logcfg.RedactedField(err.Error(), logcfg.FieldCap))
 		os.Exit(1)
 	}
 }

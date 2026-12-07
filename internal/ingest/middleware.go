@@ -192,6 +192,38 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 	})
 }
 
+// traceParentID returns the trace id a sender's W3C traceparent names, or
+// "" when it sent none (or one that does not parse). Only the trace id is
+// carried onto the access line: it is the join key into the sender's trace
+// backend, and the flags and parent span id add nothing to an operator
+// pivoting from this log line. The value is hex by construction (validated
+// below before it is logged), so no fold or cap is needed for characters
+// outside [0-9a-f]; an all-zero trace id is the W3C "invalid" sentinel and
+// is treated as absent.
+func traceParentID(r *http.Request) string {
+	v := strings.TrimSpace(r.Header.Get("Traceparent"))
+	if v == "" {
+		return ""
+	}
+	parts := strings.Split(v, "-")
+	if len(parts) < 3 {
+		return ""
+	}
+	id := parts[1]
+	if len(id) != 32 {
+		return ""
+	}
+	for _, c := range id {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return ""
+		}
+	}
+	if strings.Trim(id, "0") == "" {
+		return ""
+	}
+	return id
+}
+
 // maxRequestID bounds the request id this endpoint echoes and logs. The
 // sender's value is single-lined and capped here, so a long or control-laden
 // header cannot ride into the audit line or the answer's headers. A sender
@@ -255,6 +287,15 @@ func (s *Server) logRequest(r *http.Request, reqID string, status, accepted, sto
 		"accepted", accepted,
 		"stored", stored,
 		"duration", d.Round(time.Microsecond),
+	}
+	// A sender carrying a W3C traceparent (an otel-instrumented agent
+	// gateway, a tracing proxy) gets its trace id on the access line,
+	// so this request pivots to that trace and back without a second
+	// system to join on. Absent when the sender sent none: a blank
+	// field on every line is noise, and the req id above already
+	// correlates the request itself.
+	if tp := traceParentID(r); tp != "" {
+		attrs = append(attrs, "traceparent", tp)
 	}
 	if errMsg != "" {
 		attrs = append(attrs, "error", logcfg.Field(errMsg, logcfg.FieldCap))

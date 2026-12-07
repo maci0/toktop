@@ -117,6 +117,10 @@ type Sampler struct {
 	// nothing distinguishes a stale-but-working table from one that stopped
 	// answering entirely.
 	listFailed bool
+	// listFailedAt stamps the sweep that opened the outage, so the recovery
+	// line names how long listings were failing. Same clock as the sweep
+	// itself (the caller's now), for the reason lastSample is.
+	listFailedAt time.Time
 }
 
 // audit builds the process logger for the lines this package writes. A var so
@@ -222,10 +226,14 @@ func (s *Sampler) SnapshotAt(now time.Time) []Info {
 		// no engines running, so that case is recorded. The listing is
 		// already throttled to one sweep per refreshMin, which bounds this
 		// line the same way the sweep itself is bounded.
-		if len(s.cached) == 0 {
+		wasFailed := s.listFailed
+		if !wasFailed {
+			s.listFailedAt = now
+		}
+		if len(s.cached) == 0 && !wasFailed {
 			audit().Warn("toktop: process listing failed, no snapshot to fall back on",
 				"error", logcfg.RedactedField(err.Error(), logcfg.FieldCap))
-		} else if !s.listFailed {
+		} else if !wasFailed {
 			// A snapshot on hand is why the panel still shows something, and
 			// that is exactly why the outage is invisible: every provider
 			// discovery port and every process match keeps being answered
@@ -238,7 +246,15 @@ func (s *Sampler) SnapshotAt(now time.Time) []Info {
 		s.listFailed = true
 		return slices.Clone(s.cached)
 	}
+	if s.listFailed {
+		// The recovery line the other latches in this tree write: without it
+		// a listing that came back leaves the outage open in the log, and
+		// every later failure reads as part of the run that already ended.
+		audit().Info("toktop: process listing recovered",
+			"down_for", core.Age(now, s.listFailedAt).Round(time.Second))
+	}
 	s.listFailed = false
+	s.listFailedAt = time.Time{}
 
 	// core.Age, like every other interval here: a backward step makes a raw
 	// subtraction negative, and the jiffies read in that frame are dropped

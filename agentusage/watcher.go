@@ -91,6 +91,14 @@ type Watcher struct {
 	// reaches is retried on every poll for the life of the watcher, so without
 	// this the one case that never resolves reports nothing at all.
 	ownsFailed map[string]bool
+	// baseFailed latches the transcripts whose baseline seed already
+	// failed at attach: a seed is tried once per attach, but attach runs
+	// per watcher per directory an agent works in, so the same unreadable
+	// transcript otherwise takes one audit line per watcher that passes
+	// over it. Same bound as the other latches (latchCap, trimmed with
+	// them); a seed that commits clears the entry, so a later attach
+	// that fails again is reported as the new thing it is.
+	baseFailed map[string]bool
 
 	// sourceBase is per-session counters at attach for a sessionSource
 	// (crush or untimed OpenCode events). Those counters are cumulative for the
@@ -192,7 +200,7 @@ func openWatch(tool, dir string, since time.Time, allDirs bool) *Watcher {
 		base: map[string]int{}, baseThink: map[string]int{},
 		baseInput: map[string]int{},
 		seen:      map[string]values{}, total: map[string]int{},
-		readFailed: map[string]bool{}, ownsFailed: map[string]bool{},
+		readFailed: map[string]bool{}, ownsFailed: map[string]bool{}, baseFailed: map[string]bool{},
 	}
 	// Record where existing files end before anything is counted. Every
 	// transcript already in the store is seeded, not only the ones written in
@@ -214,7 +222,7 @@ func openWatch(tool, dir string, since time.Time, allDirs bool) *Watcher {
 			// the listing and this stat. Any other failure leaves the file
 			// unseeded, so its next append is read from byte zero and the
 			// whole prior session lands on this attach; say which file.
-			auditBaseline(path, err)
+			w.auditBaseline(path, err)
 			continue
 		}
 		w.offsets[path] = fi.Size()
@@ -508,10 +516,14 @@ func (w *Watcher) auditOwns(path string, err error) {
 // so the operator can find the session whose totals are overstated. A file
 // that vanished between the listing and this open is a normal race and is
 // not audited.
-func auditBaseline(path string, err error) {
+func (w *Watcher) auditBaseline(path string, err error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return
 	}
+	if w.baseFailed[path] {
+		return
+	}
+	w.baseFailed[path] = true
 	auditLogger().Warn("agent usage baseline could not be read; totals for this session will include its whole history",
 		"path", redactStorePath(path),
 		"error", redactStorePath(core.Snippet([]byte(err.Error()))))
@@ -536,7 +548,7 @@ const baselineTailBytes = 256 << 10
 func (w *Watcher) seedBaseline(path string) {
 	f, err := w.openTranscript(path)
 	if err != nil {
-		auditBaseline(path, err)
+		w.auditBaseline(path, err)
 		return
 	}
 	defer f.Close()
@@ -546,9 +558,10 @@ func (w *Watcher) seedBaseline(path string) {
 			if verr == nil {
 				verr = errTranscriptUnread
 			}
-			auditBaseline(path, verr)
+			w.auditBaseline(path, verr)
 			return
 		}
+		delete(w.baseFailed, path)
 		w.base[path] = v.output
 		w.baseThink[path] = v.thinking
 		w.baseInput[path] = v.input
@@ -556,14 +569,14 @@ func (w *Watcher) seedBaseline(path string) {
 	}
 	fi, err := f.Stat()
 	if err != nil {
-		auditBaseline(path, err)
+		w.auditBaseline(path, err)
 		return
 	}
 	off := int64(0)
 	if fi.Size() > baselineTailBytes {
 		off = fi.Size() - baselineTailBytes
 		if _, err := f.Seek(off, 0); err != nil {
-			auditBaseline(path, err)
+			w.auditBaseline(path, err)
 			return
 		}
 	}
@@ -579,12 +592,13 @@ func (w *Watcher) seedBaseline(path string) {
 	}
 	if !ok {
 		if rerr != nil {
-			auditBaseline(path, rerr)
+			w.auditBaseline(path, rerr)
 		} else {
-			auditBaseline(path, errTranscriptUnread)
+			w.auditBaseline(path, errTranscriptUnread)
 		}
 		return
 	}
+	delete(w.baseFailed, path)
 	for _, v := range recs {
 		w.base[path] = max(w.base[path], v.output)
 		w.baseThink[path] = max(w.baseThink[path], v.thinking)

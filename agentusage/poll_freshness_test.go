@@ -5,8 +5,10 @@ package agentusage
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -644,5 +646,67 @@ func TestOneWalkServesTheWholeSuffixSet(t *testing.T) {
 	rootListMu.Unlock()
 	if entries != 1 {
 		t.Fatalf("one walk left %d listings for the root, want 1", entries)
+	}
+}
+
+// A store that stays unreadable fails its walk on every rescan, and the
+// listing cache deliberately leaves it unstamped so the next poll walks
+// again. Without a latch that is one identical audit line per rescan for
+// the whole outage; with it, one line at the start and one naming the span
+// when a walk finishes again.
+func TestAuditWalkFailureLatchedAndRecovers(t *testing.T) {
+	var lines bytes.Buffer
+	restore := swapAudit(slog.New(slog.NewTextHandler(&lines, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(restore)
+	root := t.TempDir()
+	err := errors.New("permission denied")
+	auditWalkFailure(root, err)
+	auditWalkFailure(root, err)
+	if n := strings.Count(lines.String(), "agent transcript walk failed"); n != 1 {
+		t.Fatalf("a repeated walk failure was audited %d times, want 1: %s", n, lines.String())
+	}
+	lines.Reset()
+	noteWalkOK(root)
+	if !strings.Contains(lines.String(), "agent transcript walk recovered") {
+		t.Fatalf("a recovered walk wrote no audit line: %s", lines.String())
+	}
+	lines.Reset()
+	noteWalkOK(root)
+	if lines.Len() != 0 {
+		t.Fatalf("a walk with no latched outage was audited on success: %s", lines.String())
+	}
+	// A different failure on the same root is a new outage and is reported.
+	auditWalkFailure(root, errors.New("i/o error"))
+	if !strings.Contains(lines.String(), "agent transcript walk failed") {
+		t.Fatalf("a new walk failure after recovery was not audited: %s", lines.String())
+	}
+}
+
+// The same unreadable transcript is seeded once per watcher (one per
+// directory an agent works in), so without a latch each attach over it
+// takes its own audit line for one outage. The latch is per watcher, like
+// the read and attribution latches beside it.
+func TestAuditBaselineLatchedPerWatcher(t *testing.T) {
+	var lines bytes.Buffer
+	restore := swapAudit(slog.New(slog.NewTextHandler(&lines, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(restore)
+	w := &Watcher{baseFailed: map[string]bool{}}
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	w.auditBaseline(path, errors.New("permission denied"))
+	w.auditBaseline(path, errors.New("permission denied"))
+	if n := strings.Count(lines.String(), "baseline could not be read"); n != 1 {
+		t.Fatalf("a repeated baseline failure was audited %d times, want 1: %s", n, lines.String())
+	}
+	// A different file is a different outage.
+	other := filepath.Join(t.TempDir(), "t.jsonl")
+	w.auditBaseline(other, errors.New("permission denied"))
+	if n := strings.Count(lines.String(), "baseline could not be read"); n != 2 {
+		t.Fatalf("a second file's baseline failure was not audited: %s", lines.String())
+	}
+	// A vanished file is the ordinary race and stays silent, latched or not.
+	lines.Reset()
+	w.auditBaseline(path, fs.ErrNotExist)
+	if lines.Len() != 0 {
+		t.Fatalf("a vanished transcript was audited: %s", lines.String())
 	}
 }

@@ -3616,3 +3616,41 @@ func TestDecodeFailureKeepsTheCauseDistinguishable(t *testing.T) {
 		t.Error("an over-cap body was reported as a read failure")
 	}
 }
+
+// A sender carrying a W3C traceparent gets its trace id on the access
+// line, so an operator pivots from this log to the sender's trace without
+// a second system to join on. A request with no traceparent (or one that
+// does not parse) carries no field: a blank on every line is noise.
+func TestLogRequestTraceparent(t *testing.T) {
+	var buf bytes.Buffer
+	lg := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	srv := &Server{log: lg}
+	traceID := "4bf92f3577b34da6a3ce929d0e0e4736"
+	req := httptest.NewRequest(http.MethodPost, "/v1/events", strings.NewReader(`{}`))
+	req.Header.Set("Traceparent", "00-"+traceID+"-00f067aa0ba902b7-01")
+	srv.logRequest(req, "toktop-000000000001", http.StatusAccepted, 1, 1, time.Millisecond, "")
+	if !strings.Contains(buf.String(), "traceparent="+traceID) {
+		t.Fatalf("access line did not carry the sender trace id: %s", buf.String())
+	}
+	buf.Reset()
+	req2 := httptest.NewRequest(http.MethodPost, "/v1/events", strings.NewReader(`{}`))
+	srv.logRequest(req2, "toktop-000000000002", http.StatusAccepted, 1, 1, time.Millisecond, "")
+	if strings.Contains(buf.String(), "traceparent") {
+		t.Fatalf("access line carried a traceparent for a sender that sent none: %s", buf.String())
+	}
+	buf.Reset()
+	req3 := httptest.NewRequest(http.MethodPost, "/v1/events", strings.NewReader(`{}`))
+	req3.Header.Set("Traceparent", "00-zzzz-00f067aa0ba902b7-01")
+	srv.logRequest(req3, "toktop-000000000003", http.StatusAccepted, 1, 1, time.Millisecond, "")
+	if strings.Contains(buf.String(), "traceparent") {
+		t.Fatalf("access line carried a malformed traceparent: %s", buf.String())
+	}
+	if got := traceParentID(req); got != traceID {
+		t.Fatalf("traceParentID = %q, want %q", got, traceID)
+	}
+	req4 := httptest.NewRequest(http.MethodPost, "/v1/events", strings.NewReader(`{}`))
+	req4.Header.Set("Traceparent", "00-00000000000000000000000000000000-00f067aa0ba902b7-01")
+	if got := traceParentID(req4); got != "" {
+		t.Fatalf("all-zero trace id parsed as %q, want absent", got)
+	}
+}
