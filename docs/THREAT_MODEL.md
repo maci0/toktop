@@ -5,7 +5,24 @@ with file references so each claim can be re-verified against code. Individual
 vulnerabilities and their fixes belong to sec-review; this file records where
 they live and what already stands in their way.
 
-- **Last reviewed:** 2026-10-02, against this commit. Every constant, cap,
+- **Last reviewed:** 2026-12-07, against this commit. This pass records the
+  CLI Spec surface the 2026-10-02 model predates: the `schema`, `snapshot`
+  and `dashboard` subcommands and the `-o`/`--output`/`--json` selection
+  before and after the command word (entry point 2, M56), the TTY refusal's
+  exit 4 (`exitTTYRequired`) and the JSON error envelope with codes 1/2/4/130
+  (`reportError`, `usageFail`, `usageError`, M56), and corrected the stale
+  claim that `help`/`version` accept arbitrary trailing arguments (they
+  refuse extras; `rejectExtraMode` in cmd/toktop/help.go). It also records
+  four controls the code gained after 2026-10-02 with no model entry: the
+  ASCII fold and ill-formed-UTF-8 clamp beyond the host guard (M57), the
+  serialized shared decoder, shape memo, collector-clocked provider version
+  windows and per-run map pruning (M58), the durable staging/lock unlinks and
+  rollback flushes (M59, extending M12/M52), and the `wrap` write-deadline
+  arm-and-clear on every ingest answer (M4). No risk changed rank: none of
+  these adds a listener, a credential path, or a privilege transition, and
+  the schema document is this binary's own description, read from no config.
+  Earlier passes stand as written below.
+- **Last reviewed (superseded):** 2026-10-02, against this commit. Every constant, cap,
   route, flag and environment variable this file names was re-read in the
   code, and every symbol was checked for existence: the bounds (`maxInFlightEvents`
   64, `maxHeaderBytes` 16 KiB, `maxReportedName` 64, `ModelNameMax` 256,
@@ -327,12 +344,27 @@ Every externally reachable input, with its code location:
    `--interval`, `--frames`, `--seed`, `--origin` (cmd/toktop/flags.go);
    positional `ssh://[user@]host[:port]` targets (interpretArgs / ParseTarget);
    the `update` subcommand with `--check` and `--repo owner/name`
-   (cmd/toktop/update.go); and the `help`, `version` and `completion`
-   subcommands (the subcommand switch at the head of `runMain`,
-   cmd/toktop/main.go). `help` and `version` accept arbitrary trailing
-   arguments (`runHelp(os.Stdout, os.Args[2:])`) and are reachable in
-   forwarded form as `toktop --help update` (the `f.showHelp` /
-   `f.showVer` branches of the same function). `completion <bash|zsh|fish>`
+   (cmd/toktop/update.go); and the `help`, `version`, `completion` and
+   `schema` subcommands (the subcommand switch at the head of `runMain`,
+   cmd/toktop/main.go). `snapshot` on that switch sets `forceOnce` and
+   `dashboard` is the no-subcommand live run under its own name, so both
+   then parse the top-level flags like `--once` does. The global output
+   selection (`-o`/`--output`/`--json`, cmd/toktop/output.go) is peeled
+   before the command word (`peelLeadingOutput`), dropped wherever it sits
+   after it for the subcommands that parse their own FlagSet
+   (`dropOutputFlagsMode`), and merged with the top-level flags
+   (`mergeOutput`); a conflicting value there is a usage error in the
+   selected format. `help` and `version` do not accept arbitrary trailing
+   arguments: `runHelpMode` and `runVersionMode` (cmd/toktop/help.go) refuse
+   an extra argument with `rejectExtraMode`, exit 2 in the selected format,
+   and are reachable in forwarded form as `toktop --help update` (the
+   `f.showHelp` / `f.showVer` branches of the same function). `schema`
+   prints the CLI Spec 0.3 document (`runSchema` and `newSchema`,
+   cmd/toktop/schema.go): the binary's own command, argument, output-field
+   and error table as one JSON object, optionally filtered to one command
+   path (`toktop schema snapshot`), reading no config, credentials or
+   network, and JSON in every output mode on success. Its declared field
+   set is pinned against what the report emits (`cmd/toktop/clispec_test.go`). `completion <bash|zsh|fish>`
    writes a shell script to stdout and nothing to the filesystem
    (`runCompletion` and `completionScript`, cmd/toktop/completion.go): the
    flag list it completes is read out of the live `FlagSet` (`topFlags`),
@@ -369,9 +401,20 @@ Every externally reachable input, with its code location:
    prompt and the host label would name a host other than the one ssh dials.
    The live dashboard refuses to start when stdout is not a terminal
    (the `!f.once && !term.IsTerminal(...)` guard in `runMain`,
-   cmd/toktop/main.go); `--once` and `--once --json` are the two non-TTY
-   paths, and `--plain` without `--once` is not a third, since the guard
-   reads `--once` alone.
+   cmd/toktop/main.go), exiting 4 (`exitTTYRequired`, cmd/toktop/output.go)
+   with a `tty_required` error in the selected format; the `dashboard`
+   subcommand is the same run and refuses the same way. `snapshot` (the
+   `forceOnce` switch case) and `--once` are the non-TTY paths, with the
+   JSON report whenever the resolved format is JSON — explicit `--json`/
+   `-o json`, or `auto` off a terminal (`resolvedFormat`, output.go) — and
+   `--plain` without `--once` is not a third, since the guard reads `--once`
+   alone. Failure in JSON mode is the envelope `reportError` writes as the
+   last stderr line, `{"error":{"kind":…,"message":…}}`, with exit 2 for
+   usage (`exitUsage`), 1 for a runtime failure (`exitFailure`), 4 for
+   `tty_required`, and 130 for an interrupted run; the subcommands
+   (`help`, `version`, `completion`, `schema`, `update`) report through
+   `usageError`/`updateErrMode` in the caller's format rather than printing
+   a prose usage screen into a JSON stream (M56).
    `--plain` is the live text report: the same words as `--once --plain`,
    redrawn in place every poll with the alt screen off
    (`cfg.Plain` reaches `runTUI`, which drops `tea.WithAltScreen` for it,
@@ -382,7 +425,8 @@ Every externally reachable input, with its code location:
    changes is that the operator's terminal now receives the text on every
    poll for as long as the run lives, where the one-shot report is read once
    and often redirected to a file instead.
-   `--once --json` (added in dfa93c3) is a third rendering of the same
+   The JSON snapshot (an explicit `--json`/`-o json`, or `auto` off a
+   terminal, on either the `--once` or the `snapshot` path) is a third rendering of the same
    snapshot: one JSON object on stdout
    (internal/ui/json.go, `JSONFrame` and `jsonReportOf`), read by a
    script rather than by a person. The object publishes its own shape
@@ -396,10 +440,14 @@ Every externally reachable input, with its code location:
    (`jsonReportOf`, internal/ui/json.go, M2), so the report is no less sanitized than the
    display. What differs is the consumer: this is the shape most likely to be
    written to a file, a journal, or a webhook body and then re-rendered by
-   something with no sanitizer of its own (gap 9). `--json` without
-   `--once`, and `--json` with `--plain`, are named as having no effect
-   rather than refused (the two `set["json"]` branches of `warnIgnoredFlags`,
-   cmd/toktop/validate.go), and `TOKTOP_COLUMNS` /
+   something with no sanitizer of its own (gap 9). Its nested lists
+   (`engines[].models`, `system.npus`, `system.temps`, `system.gpus`) publish
+   as arrays, never `null`, on a quiet run (`internal/ui/json.go`), the same
+   promise the top-level lists make. `--json` without `--once`/`snapshot`,
+   `--json` with `--plain`, and `-o` on the live UI are named as having no
+   effect rather than refused (the `set["json"]` branches of
+   `warnIgnoredFlags` and `warnIgnoredOutput`, cmd/toktop/validate.go;
+   `snapshot` sets `once` before them, so `--json` is in force there), and `TOKTOP_COLUMNS` /
    `TOKTOP_LINES` are named as unread there instead of validated, since the
    report is unsized (the `f.once && !f.plain && !f.jsonOut` guard around
    `validateOnceEnv` in `runMain`, cmd/toktop/main.go; `warnIgnoredFrameEnv`,
@@ -1285,7 +1333,7 @@ Controls verified in code, with the threats they cover:
 | M1: Origin-scoped bearer application. Token attached only to `Allow`-admitted origins, populated exclusively from operator `--add` URLs; `CheckRedirect` refuses the hop outright on any origin change, off an allowed origin, or to a non-http destination, so the header is never carried to the new target, capped at 10 hops; `Set` refuses a token containing CR or LF and leaves the stored one unchanged, so an argv or env value cannot inject a header | Credential harvesting by scanned ports, forwarded remotes, and probes (B2/B4 disclosure; previous summary risk 1, fixed in commit 21e3feb); credential loss to a redirect target; header injection through a hostile token | internal/bearer/bearer.go, `Set` 51, `CheckRedirect` 108, `admits` 128; cmd/toktop/attach.go, 37; call sites the `bearer.Apply` in provider/discover.go, provider.go and probe.go; tests internal/bearer/bearer_test.go |
 | M2: Terminal escape/control-char sanitizer applied both at ingest and at render time (C0/C1 including UTF-8-encoded C1; bidi overrides/isolates; zero-width format; variation selectors), plus `core.SingleLine` for a field that occupies one cell, one report line or one log line: it folds the newlines and tabs `SanitizeText` keeps for block text into single spaces, because every renderer here measures a cell by its widest line and splits a rendered row on newlines into frame rows. Without it, a sender reaching the unauthenticated ingest endpoint or a process squatting a discovered port could print a line the dashboard reads as its own output ("up 9/9 engines", "agent stopped") and spend row budget that pushes the real rows off the pane. Mixed Latin+Cyrillic/Greek agent names collapse to `anonymous`. Every one of the three renderings applies the sanitizer, including the machine-readable one, so the JSON report is no less sanitized than the frame | OSC/CSI clipboard-cursor-title injection from engines, remotes, and events; a forged own-output line and row-budget displacement in the frame; mixed-script impersonation of agent names (asset: terminal integrity, dashboard integrity) | internal/core/sanitize.go, `SingleLine` 106; ingest side internal/ingest/event.go, the field-clamp block in the event sanitizer (`AgentNameField`, `SingleLine`, `RedactHome`); render side internal/ui/ui.go, internal/ui/plain.go, internal/ui/format.go, internal/ui/agents.go, internal/ui/json.go; model ids go through `core.ModelName` (M34); and the reason phrase an engine or the GitHub API returns is folded to one cell where it becomes an error text (`core.HTTPStatus`, internal/core/truncate.go, called from internal/provider/provider.go, internal/probe/probe.go and internal/selfupdate/release.go), since Go reads that line off the wire and trims only the leading space, so a listener squatting a discovered port could otherwise put a tab or a second line into a message the operator reads |
 | M3: Ingest body cap 1 MiB + MaxBytesReader | unbounded upload into decode loop (B1 DoS) | post.go |
-| M4: Ingest read deadlines: 10 min absolute lifetime, 1 min idle extension, 5 s header timeout, 2 min idle reap, 30 s response write deadline armed before every error/response write (server.go: `newServer` and the `http.Server` field block; post.go: `progressBody` and the per-response `armWrite` closure, which arms the write deadline before every answer and clears it on keep-alive). The two body bounds (absolute lifetime and the per-read idle extension) are dated on the server's own clock, read once per request through `s.instant` rather than per read through the lock, so a driver that steps the clock (demo mode, `srv.SetNow(demoSrc.Now)`) holds the bound as long as the run does and the replay is deterministic; the response write bound deliberately stays on wall time, because `SetWriteDeadline` takes a real deadline against a socket the OS owns, so a clock a replay never advances cannot be what reaps a stalled answer (post.go, the `armWrite` comment and `progressBody`'s `now` field; server.go, the `SetNow` comment that states the split) | slowloris/drip DoS and stalled-response resource pinning (B1); the same bounds becoming a per-run timeline position under a driver that steps the clock, where a fixed gap would measure in microseconds of simulated time and hold nothing | server.go; post.go; tests internal/ingest/server_test.go, internal/collector/replay_test.go |
+| M4: Ingest read deadlines: 10 min absolute lifetime, 1 min idle extension, 5 s header timeout, 2 min idle reap, 30 s response write deadline armed before every error/response write (server.go: `newServer` and the `http.Server` field block; post.go: `progressBody` and the per-response `armWrite` closure, which arms the write deadline before every answer and clears it on keep-alive; middleware.go: `wrap` arms the same bound before every answer it writes itself — the 403/404/405 refusals and the recovered panic — and clears it on the way out with a deferred `SetWriteDeadline(time.Time{})`, so a rejection armed through the controller cannot hand the next request on a keep-alive connection an already-expired deadline, the defect `internal/ingest/writebound_test.go` pins). The two body bounds (absolute lifetime and the per-read idle extension) are dated on the server's own clock, read once per request through `s.instant` rather than per read through the lock, so a driver that steps the clock (demo mode, `srv.SetNow(demoSrc.Now)`) holds the bound as long as the run does and the replay is deterministic; the response write bound deliberately stays on wall time, because `SetWriteDeadline` takes a real deadline against a socket the OS owns, so a clock a replay never advances cannot be what reaps a stalled answer (post.go, the `armWrite` comment and `progressBody`'s `now` field; server.go, the `SetNow` comment that states the split) | slowloris/drip DoS and stalled-response resource pinning (B1); the same bounds becoming a per-run timeline position under a driver that steps the clock, where a fixed gap would measure in microseconds of simulated time and hold nothing | server.go; post.go; tests internal/ingest/server_test.go, internal/collector/replay_test.go |
 | M5: Event field caps (an `id` past 128 characters, or one that is nothing but whitespace or control characters, is refused with a `400` naming the field rather than clamped, since the id is the dedup key and a clamped one folds distinct keys onto one stored id; the display fields clamp: agent 64, model 128, via_engine 128, note 512; a kind outside the four known ones is lowercased, sanitized and clamped to 24 runes rather than replaced, so `kind: "banana"` reaches the feed as `banana` (folded to one line by `core.SingleLine`, so a kind cannot add a row); only a kind that is empty or sanitizes to empty becomes `turn`) + a note that is nothing but a working directory reduced to its last two components and folded through `core.RedactHome`, so a pushed path cannot name the account in a dashboard the operator redirects into a file (`shortNote`/`pathNote`, event.go) + token clamp (negative or >1<<40 to zero) + retention caps (512 events, 128 probes per snapshot) + event-id dedup ledger bounded by a 15 min horizon and a 7200-entry cap (`core.AgentIDHorizon` and `core.AgentIDLedgerMax`, the cap sized from `agentIDPeakRate` 8 events/s, internal/core/agentids.go), so a replay stays recognizable past the display ring and the ledger cannot grow without bound | memory pinning via oversized or numerous events; wrap of agent totals (B1 DoS/tampering); a dropped event from two ids clamped onto one dedup key; a pushed `$HOME` path in a retained note reaching a shared report | event.go, the field clamp in `eventFromWire`, the kind fold in its `switch ev.Kind`, the id check in `wireEventID` (over `core.AgentIDMax` 128, internal/core/agents.go), and the note shortener in `shortNote`/`pathNote` (over `foldSenderHome`); core.AgentHistoryLen / ProbeHistoryLen internal/core/core.go; core.AgentIDHorizon / core.AgentIDLedgerMax internal/core/agentids.go; internal/collector/agents.go; collector.go |
 | M6: Event timestamp skew clamp: stamps >2 min from arrival in either direction reset to arrival time | forged-future stamps pinning the live marker and feed ordering (B1 spoofing); a lagging sender's events refused as outside the retention window | stream.go |
 | M7: Negative or absurd token counts clamped to zero by `core.ClampEventTokens` on all three counters; an unrecognized `kind` is kept as sent (ASCII-folded, single-line, clamped to 24 runes) rather than replaced, only an empty or sanitized-to-empty kind becoming `turn`, because a sender that spells a known kind with U+0130 or U+212A must not have it silently rewritten into a different kind (`core.AgentKindError` drives a red row) | junk values entering retained state (B1 tampering); a known kind rewritten by case folding into another | internal/ingest/event.go, the `core.ClampEventTokens` calls and the `switch ev.Kind` block; core.ClampEventTokens internal/core/core.go |
@@ -1337,13 +1385,31 @@ Controls verified in code, with the threats they cover:
 | M53: An audit line stderr refused is reported rather than lost in silence. The slog API discards whatever a handler's `Handle` returns, so every line written through `logcfg.Logger()` was dropped with nothing anywhere saying so: a full disk, a closed redirect, or a pipe whose reader had gone left the operator with a log that reads as a run where nothing happened, on the exact lines that exist to say a store backup failed, a store was read back from its copy, or a rename could not be made durable. The logger now writes through a `lossWriter` that counts a refused or short write and `LossHandler` reports the pending count as one line of its own on the next line the channel accepts, naming the first reason. The count is said once rather than per refusal, because a sink that is already failing is the channel the warning would have to travel on, and it is written through the inner handler so M35's home fold still applies to it. The count is reset when reported, so a run that recovers reports the next loss rather than re-reporting an old one. The count is per process rather than per logger (`stderrLoss`): every auditing package holds `logcfg.Logger` as a func value and calls it per line, so a counter built inside the call was read by nothing after the line it counted, and the loss existed only on paper. Documented limits: a run whose channel never takes another line reports nothing, since stderr is the only sink this logger has and reporting into a channel that refuses is how the first line was lost; and a partial write is reported as a loss rather than replayed, since a half-written record is a line no parser can read | an operator reading a log with a hole in it as a run where nothing was reported, and the hole landing exactly on the recovery lines that are the only record a loss happened (B5 repudiation, response readiness) | internal/logcfg/logcfg.go, `Logger`, `lossWriter`, `LossHandler` and `lostNotice`; tests internal/logcfg/loss_test.go |
 | M54: The site's one inline script is admitted by a hash, and the hash is the script's own served text rather than a comment beside it. `SCRIPT_HASH` is a `sha256-` base64 digest of the `<script>` body in the page, interpolated into the `script-src` of `SECURITY_HEADERS` (site/worker.js), so `default-src 'none'` stops applying to scripts and exactly one text is allowed. Two tests hold that pair together from the bytes the Worker actually serves: `site/worker.test.js` recomputes the digest from the served page and compares it against the header, and asserts the policy is not opened further (`SCRIPT_SRC_RE`, `SCRIPT_WILDCARD_RE`, and the refusal of `script-src 'unsafe-inline'`); the second asserts the page carries one script, that it is not async, and that it only observes `.bar` and writes an offset, refusing a network call. A reader with scripting off gets the `:root { --bar-h: 20rem }` fallback, so the page stays readable when the admitted script does not run | script injection into the only origin in this repository a stranger can reach, from any future path that interpolates a request value into the page, and the quieter failure of the page silently reverting to the over-clearing offset when the script and the header drift apart (B9 tampering; asset: dashboard integrity, extended to the site) | site/worker.js, `SCRIPT_HASH` and the `script-src` entry of `SECURITY_HEADERS`; site/worker.test.js, `SCRIPT_SRC_RE`, `SCRIPT_WILDCARD_RE` and the two tests named above |
 | M55: A generation that answered nothing is not recorded as one. A model that declines and a host-side content filter that cuts a stream both arrive over HTTP 200 carrying the shape of an ordinary completion, so decoded as one they yield a time to first token and a decode rate for text no model produced, rendered beside real measurements with nothing to tell them apart. `refusalMessage` (internal/probe/refusal.go) reads a choice's own refusal field first and then its finish reason against a deliberately closed set of provider vocabularies (`refusedFinishReasons`: `content_filter`, `refusal`, `SAFETY`, `RECITATION`, `BLOCKLIST`, `PROHIBITED_CONTENT`, `SPII`), on the streaming and the non-streaming OpenAI paths alike (internal/probe/openai.go, the SSE loop and the `postOpenAI` gate) and on Ollama's `done_reason` (internal/probe/ollama.go). The set is closed rather than open, so a spelling a provider adds later is not read as a refusal and a healthy engine is not called broken; the reason is engine-chosen text and takes the same bound and terminal-escape stripping an engine error does (`engineErrorText`). This is the refusal for the answers that carry the failure inside the choices, where the existing engine-error paths could not see it | a filtered or declining engine publishing a throughput and a time to first token for text no model produced, as a real row of the probe pane (B2 tampering; asset: dashboard integrity) | internal/probe/refusal.go, `refusedFinishReasons` and `refusalMessage`; internal/probe/openai.go, the streaming and `postOpenAI` gates; internal/probe/ollama.go, the `done_reason` check; tests internal/probe/refusal_test.go |
+| M56: One output selection and one failure contract for every invocation shape. `-o`/`--output`/`--json` are peeled before the command word (`peelLeadingOutput`), dropped and recovered after it for the subcommands that parse their own FlagSet (`dropOutputFlagsMode`), and merged with the top-level flags (`mergeOutput`, with `mergeCallerMode` for a forwarded `--json`); a conflict is a usage error. `resolvedFormat` maps `auto` to JSON off a terminal and to text on one, so a piped run and a JSON run are the same format. In JSON mode every failure is the `reportError` envelope as the last stderr line and nothing else — the subcommands suppress their prose usage screens (`isJSONFormat` gates `usageError` and `updateErrMode` in place of the printed screen), so a consumer parsing stderr never has to skip a human screen to find the error. Exit codes are the named constants in cmd/toktop/output.go: `exitFailure` 1, `exitUsage` 2, `exitTTYRequired` 4 (the live-dashboard TTY refusal, entry point 2), and 130 for an interrupted `update`. `schema` is always JSON on success and reads nothing external; its field set is pinned to the report's (`cmd/toktop/clispec_test.go`), so a published name that stops being emitted fails a test rather than drifting silently. `dashboard` and `snapshot` are words on the same switch, not new parsers: `snapshot` sets `once` and then runs the ordinary flag path, `dashboard` leaves it unset. | a scripted consumer reading the wrong format's errors, or a maintenance change that makes one subcommand refuse in prose while the others refuse in JSON, leaving the piped output unparsable in exactly the automation the JSON mode exists for; a TTY refusal that looked like a collect failure (exit 1) and was retried forever instead of being named `tty_required` | cmd/toktop/output.go, `peelLeadingOutput`, `dropOutputFlagsMode`, `mergeOutput`, `mergeCallerMode`, `resolvedFormat`, `reportError`, `usageFail`, `usageError`, `isJSONFormat`, `exitFailure`/`exitUsage`/`exitTTYRequired`; cmd/toktop/schema.go, `runSchema`, `newSchema`; cmd/toktop/help.go, `runHelpMode`, `runVersionMode`, `rejectExtraMode`; cmd/toktop/update.go, `runUpdateMode`, `updateErrMode`; tests cmd/toktop/clispec_test.go, cmd/toktop/main_test.go |
+| M57: The ASCII fold that decides whether a name is local is ASCII-only, and ill-formed UTF-8 is dropped before it is compared or stored. `core.FoldASCII` (internal/core/fold.go) folds A-Z only, where `strings.EqualFold` also folds U+212A onto `k` and U+017F onto `s`: a host named with the Kelvin sign would read as `localhost` under `EqualFold` and is refused as a name this machine is not under the ASCII fold (`loopbackHostGuard` in internal/ingest/middleware.go, which folds the name over its NFC form with `FoldASCII`). The same fold decides the engine-protocol tokens in internal/provider/openai.go (`stream`/`data:` framing), where a long-s spelling must not open a stream. `dropIllFormed` (internal/core/truncate.go) then removes every ill-formed byte — a stray continuation, a truncated sequence, a lone surrogate half — inside `core.ClampField` and `core.CanonicalAgent`, so engine answers, CLI fields, agent rows and transcript tails are stored as valid UTF-8 (dropping, the way the sanitizer's slow path drops, rather than replacing with U+FFFD, which would invent a visible character the source never held); the homedir fold in internal/core/redact.go compares on the same ASCII half (`asciiLower`). Bytes that never decode therefore cannot be smuggled past a rune-wise comparison as different text than the check saw. | a Unicode-fold twin of a trusted name (`localhost`, a protocol token, `$HOME`) admitted as the name itself, or an ill-formed byte sequence that survives a rune-wise check as different text than the check saw (B1 spoofing, B2 tampering) | internal/core/fold.go, `FoldCase`, `FoldASCII`; internal/core/truncate.go, `dropIllFormed`, `ClampField`; internal/core/agents.go, `CanonicalAgent`; internal/core/truncate_test.go, `TestClampFieldDropsIllFormedUTF8`; internal/ingest/middleware.go, `loopbackHostGuard`; internal/core/redact.go, `asciiLower`; internal/provider/openai.go, the `FoldASCII` call beside the framing check |
+| M58: Shared collector state a queued run can touch is either serialized or clocked by the run that queued it, and per-run maps do not outlive their run. The dsh zstd decoder is process-wide (`dshDec` in agentusage/dsh.go) and the report shape memo is a package-level cache (`shapeMemo` in internal/ui/json.go); both are now taken under a mutex (`dshDecMu`, `shapeMemoMu`, with `forgetShapeUpTo` clearing memo entries the catalog no longer holds so a hot catalog cannot pin stale shapes). The provider version caches time their retry and refresh windows from `provider.SetNow` (internal/provider/provider.go, `SetNow`, set from `Collector.SetNow` in internal/collector/collector.go at construction) rather than a wall clock, so a replayed run ages its windows in replay time and a fixed gap under a stepped clock keeps the bound it was meant to keep (the same rule M39 records for the ingest bodies). `pruneStaleKeys` (internal/collector/collector.go) drops per-provider state for keys the current provider set no longer holds on a run claim, so a long run that re-discovers its providers cannot accumulate counters for hosts it stopped polling. | a data race on the shared decoder or memo between the poll goroutine and a one-shot report (correctness/availability, the class M39 records for clocks); a version window compared against a clock the run does not step, refreshing or refusing at replay-scrambled times (B2 integrity); unbounded per-provider bookkeeping across a long run (B2/B7 DoS) | agentusage/dsh.go, `dshDecMu`; internal/ui/json.go, `shapeMemoMu`, `forgetShapeUpTo`; internal/provider/provider.go, `SetNow`; internal/collector/collector.go, `Collector.SetNow` wiring, `pruneStaleKeys` |
+| M59: Unlinks and rollbacks that follow a rename are flushed like the rename itself. `core.SyncDir` (internal/core/fs.go) now reports why a flush failed, and the callers that remove a file after placing its replacement turn that into the operation's own error: the lockfile's stale-break unlink and its `With` removal (internal/lockfile/lockfile.go), the known-hosts repair `restoreStore` and the operator-removal settle `settleOperatorRestore` (internal/remote/knownhosts.go), and the self-update rollback `restoreDisplaced` beside the install paths (internal/selfupdate/install.go). A crash between the rename and an unflushed unlink can no longer leave the displaced copy or the stale lock resurrected as if the removal never happened; where the removal is the security-relevant step (the rejected-key settle, the displaced binary put back), the failure is the operation's result rather than a silent best effort. This extends M12's checked flush from the pins and the install to the removals around them. | a crash resurrecting a removed lock, a displaced binary or an operator-deleted pin store, so the next run acts on state the operator already discarded (B4/B5/B8 tampering) | internal/core/fs.go, `SyncDir`; internal/lockfile/lockfile.go, `With`; internal/remote/knownhosts.go, `restoreStore`, `settleOperatorRestore`; internal/selfupdate/install.go, `install`, `installDisplacing`, `restoreDisplaced` |
 
-Documentation claims checked against code on 2026-10-02. What this pass
+Documentation claims checked against code on 2026-10-02, refreshed
+2026-12-07. What this pass
 found is in the header; the list below is what holds as written, so the next
 pass has something to re-check rather than a record of what used to be wrong.
 Corrections are made in place and the wrong version is deleted, never
 appended: a diary of past drift is a fourth thing to keep current, and it
 reads as a claim about the code when it is not one.
+
+- The 2026-12-07 pass re-checked the claims the post-October code moved:
+  `help`/`version` no longer take arbitrary trailing arguments (`rejectExtraMode`,
+  cmd/toktop/help.go) and the `schema`/`snapshot`/`dashboard` words, the
+  `-o` selection, the `tty_required` exit 4 and the JSON envelope are now
+  entry point 2 and M56; the constants in the header still hold as written
+  (`maxAssetBytes` 256 MiB is a `var` in internal/selfupdate/release.go, the
+  rest unchanged), and `make check-wrangler-doc` still holds because both
+  mentions of `wrangler@4.126.0 deploy` above are unchanged. SECURITY.md
+  needed no correction: it claims no exit code, no subcommand list and no
+  output shape, and its two load-bearing claims (latest-release fetch,
+  checksums-only verification with the unread attestation beside it) are
+  re-verified under M18 and the single-points paragraph below.
 
 - The loopback `Host` guard holds as written (M45). `loopbackHostGuard`
   is nil for a wildcard or routable listener, since a `*net.TCPAddr` with a
@@ -1540,8 +1606,11 @@ Other claims checked against code on this pass, all of which hold as written:
   (the `claude`, `codex`, `qwen`, `copilot`, `gemini`, `grok`, `agy`, `clanker` and `dsh` entries of the built-in map in agentusage/registry.go).
 - The ingest route registers GET and HEAD on `/healthz`
   (internal/ingest/endpoints.go, the `ingestEndpoints` table and the 405 `Allow`
-  header written by the shared method guard); the `help` and `version` subcommands take arbitrary
-  trailing arguments (cmd/toktop/main.go, the subcommand switch in `runMain`).
+  header written by the shared method guard); the `help` and `version` subcommands refuse extra
+  trailing arguments with `rejectExtraMode` (cmd/toktop/help.go, `runHelpMode`
+  and `runVersionMode`), and the `schema`, `snapshot` and `dashboard` words
+  are taken on the same switch in `runMain` (cmd/toktop/main.go, `runSchema`
+  in cmd/toktop/schema.go).
 - `XDG_CONFIG_HOME` is honored only when absolute. A
   relative `XDG_CONFIG_HOME` would write the known_hosts store under the
   working directory, where a later run from another directory would not find
