@@ -335,6 +335,8 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
 		done(http.StatusAccepted, n, stored, "response write failed: "+logcfg.RedactAddrs(err.Error()), writeArm...)
 		return
 	}
-	_ = rc.SetWriteDeadline(time.Time{}) // keep-alive must not inherit the write cap
+	// wrap clears the write deadline on the way out; clearing here too keeps
+	// the success path self-contained for a handler driven outside wrap.
+	_ = rc.SetWriteDeadline(time.Time{})
 	done(http.StatusAccepted, n, stored, "", writeArm...)
 }

@@ -589,7 +589,6 @@ components:
         id:
           type: string
           maxLength: 128
-          minLength: 1
           description: |
             The caller's own key for this event, at most 128 characters. A
             repeat of a key recorded within the last 15 minutes is ignored,
@@ -618,7 +617,12 @@ components:
           type: string
           maxLength: 64
           default: anonymous
-          description: The agent the event came from. Past the cap it is clamped, not refused.
+          description: |
+            The agent the event came from. Past the cap it is clamped, not refused.
+            A name mixing Latin letters with Cyrillic or Greek
+            letters collapses to `anonymous`, so a homoglyph spelling
+            ("сlaude" for "claude") cannot impersonate a real agent;
+            homoglyphs inside one script pass through.
         model:
           type: string
           maxLength: 128

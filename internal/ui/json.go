@@ -69,22 +69,27 @@ type jsonReport struct {
 }
 
 type jsonEngine struct {
-	Label      string      `json:"label"`
-	Kind       string      `json:"kind,omitempty"`
-	Addr       string      `json:"addr"`
-	OK         bool        `json:"ok"`
-	Error      string      `json:"error,omitempty"`
-	Version    string      `json:"version,omitempty"`
-	PID        int         `json:"pid,omitempty"`
-	ProcRSSMiB float64     `json:"proc_rss_mib,omitempty"`
-	ProcCPU    float64     `json:"proc_cpu_pct,omitempty"`
-	Models     []jsonModel `json:"models,omitempty"`
-	OutTokPS   float64     `json:"out_tok_per_s"`
-	InTokPS    float64     `json:"in_tok_per_s"`
-	Running    int         `json:"running"`
-	Waiting    int         `json:"waiting"`
-	KvPct      float64     `json:"kv_cache_pct"`
-	TTFTms     float64     `json:"ttft_ms,omitempty"`
+	Label      string  `json:"label"`
+	Kind       string  `json:"kind,omitempty"`
+	Addr       string  `json:"addr"`
+	OK         bool    `json:"ok"`
+	Error      string  `json:"error,omitempty"`
+	Version    string  `json:"version,omitempty"`
+	PID        int     `json:"pid,omitempty"`
+	ProcRSSMiB float64 `json:"proc_rss_mib,omitempty"`
+	ProcCPU    float64 `json:"proc_cpu_pct,omitempty"`
+	// Models is always an array, never null: an engine that answered with no
+	// models and one whose listing failed both publish [], the same shape
+	// the top-level lists keep on a quiet run. omitempty would drop the key
+	// on an empty-but-allocated slice only if it stayed nil, so the builder
+	// allocates it unconditionally.
+	Models   []jsonModel `json:"models"`
+	OutTokPS float64     `json:"out_tok_per_s"`
+	InTokPS  float64     `json:"in_tok_per_s"`
+	Running  int         `json:"running"`
+	Waiting  int         `json:"waiting"`
+	KvPct    float64     `json:"kv_cache_pct"`
+	TTFTms   float64     `json:"ttft_ms,omitempty"`
 }
 
 type jsonModel struct {
@@ -154,9 +159,15 @@ type jsonSystem struct {
 	Drivers    map[string]string `json:"drivers,omitempty"`
 	RemoteHost string            `json:"remote_host,omitempty"`
 	RemoteErr  string            `json:"remote_error,omitempty"`
-	NPUs       []string          `json:"npus,omitempty"`
-	Temps      []jsonTemp        `json:"temps,omitempty"`
-	GPUs       []jsonGPU         `json:"gpus,omitempty"`
+	// Three sibling lists publish as arrays, never null and never omitted,
+	// when the system sample is present -- the same rule the top-level
+	// four keep on a quiet run. npus drops names that sanitize to nothing,
+	// so a non-empty source can still yield an empty list; that list is
+	// [] here. omitempty would drop a len-0 slice either way, so the keys
+	// carry no omitempty and the builder allocates unconditionally.
+	NPUs  []string   `json:"npus"`
+	Temps []jsonTemp `json:"temps"`
+	GPUs  []jsonGPU  `json:"gpus"`
 }
 
 type jsonTemp struct {
@@ -296,6 +307,7 @@ func jsonEngineOf(p core.ProviderSnapshot) jsonEngine {
 		Waiting:    p.Waiting,
 		KvPct:      reportFloat(p.KVPct),
 		TTFTms:     reportFloat(p.TTFTms),
+		Models:     make([]jsonModel, 0, len(p.Models)),
 	}
 	for _, m := range p.Models {
 		e.Models = append(e.Models, jsonModel{
@@ -396,6 +408,12 @@ func jsonSystemOf(s *core.SysSample) *jsonSystem {
 		RemoteHost:   core.SanitizeText(s.RemoteHost),
 		RemoteErr:    core.SanitizeText(s.RemoteErr),
 	}
+	// Every measured list publishes as an array, never null: allocate from
+	// the source lengths so a present sample emits [] even when sanitizing
+	// emptied it (npus names stripping to nothing).
+	out.NPUs = make([]string, 0, len(s.NPUs))
+	out.Temps = make([]jsonTemp, 0, len(s.Temps))
+	out.GPUs = make([]jsonGPU, 0, len(s.GPUs))
 	for _, n := range s.NPUs {
 		if n = core.SanitizeText(n); n != "" {
 			out.NPUs = append(out.NPUs, n)

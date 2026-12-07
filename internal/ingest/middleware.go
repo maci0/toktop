@@ -107,6 +107,21 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 		state := &requestState{id: id}
 		r = r.WithContext(context.WithValue(r.Context(), ctxRequest{}, state))
 
+		// Every answer this chain writes is bounded, and the bound is cleared
+		// on the way out. handlePost re-arms before its own answers (its
+		// audit line names a refused arm); the rejections decided here --
+		// 403/404/405 and the recovered panic -- are writes too, and a peer
+		// that stops reading one would otherwise pin this goroutine to the
+		// OS TCP timeout. Clearing matters as much as arming: net/http only
+		// clears the deadline after the handler that set one through
+		// ResponseController on the success path, so a rejected POST that
+		// armed and left it armed handed the next request on the keep-alive
+		// connection an already-expired write deadline.
+		_, _, writeBound := s.bodyBounds()
+		rc := http.NewResponseController(w)
+		_ = rc.SetWriteDeadline(time.Now().Add(writeBound))
+		defer func() { _ = rc.SetWriteDeadline(time.Time{}) }()
+
 		start := time.Now()
 		defer func() {
 			recov := recover()

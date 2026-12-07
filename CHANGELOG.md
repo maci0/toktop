@@ -13,6 +13,18 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
+### Fixed
+
+- A rejected `POST /v1/events` no longer leaves its response write deadline
+  armed on the keep-alive connection, where it failed the next request; every
+  ingest answer now runs under the same bounded, cleared write deadline.
+- The `--json` report's nested lists (`engines[].models`, `system.npus`,
+  `system.temps`, `system.gpus`) publish as arrays, never `null`, matching
+  the top-level lists on a quiet run.
+- The ingest OpenAPI schema no longer declares `minLength: 1` on `id`, which
+  the server has always read as omitted, and now documents that a mixed
+  Latin/Cyrillic/Greek `agent` name collapses to `anonymous`.
+
 ## [0.27.0] - 2026-11-04
 
 ### Added
