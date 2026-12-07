@@ -140,7 +140,7 @@ func runMain() int {
 	if forceOnce {
 		f.once = true
 	}
-	merged, ferr := mergeOutput(leading, f, explicit)
+	merged, ferr := mergeOutput(leading, f, explicit, args)
 	if ferr != nil {
 		reportError(leading.mode, "usage", ferr.Error(), "see 'toktop --help'")
 		return exitUsage

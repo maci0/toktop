@@ -177,12 +177,30 @@ func scanOutputFlags(args []string, spec outputSpec, keep func(string)) (outputS
 
 // mergeOutput combines a leading -o/--json with the flags the top-level
 // FlagSet parsed. --json forces json. Two explicit formats that disagree
-// are a usage error.
-func mergeOutput(spec outputSpec, f *cliFlags, explicit map[string]bool) (string, error) {
+// are a usage error. The FlagSet keeps only the last -o, so a caller who
+// wrote conflicting trailing values (`-o json -o text`) would read as one
+// choice here; absorbOutput over the original args restates the conflict
+// the same way peelLeadingOutput does for leading values, so placement
+// after another flag or the subcommand cannot hide it.
+func mergeOutput(spec outputSpec, f *cliFlags, explicit map[string]bool, args ...[]string) (string, error) {
+	// The scan restates every trailing conflict and folds the trailing
+	// values over the leading spec, so the resolved mode below is that
+	// fold rather than the FlagSet's last-value-only f.output. An explicit
+	// trailing auto after an explicit leading json therefore resolves to
+	// json, not back to auto: apply leaves an auto argument not overwriting
+	// a set mode, and the FlagSet value alone would have erased it.
+	merged := spec
+	if len(args) > 0 {
+		var err error
+		merged, err = absorbOutput(spec, args[0])
+		if err != nil {
+			return "", err
+		}
+	}
 	mode := "auto"
 	set := false
-	if spec.explicit {
-		mode = spec.mode
+	if merged.explicit {
+		mode = merged.mode
 		set = true
 	}
 	if explicit["output"] || explicit["o"] {
@@ -197,7 +215,12 @@ func mergeOutput(spec outputSpec, f *cliFlags, explicit map[string]bool) (string
 		if spec.json && f.output == "text" {
 			return "", fmt.Errorf("--json conflicts with --output text")
 		}
-		mode = f.output
+		// Only a non-auto FlagSet value replaces the folded mode. The
+		// scan already folded it when it agreed; an auto here is the
+		// trailing-auto case above, which must not clear a leading json.
+		if f.output != "auto" {
+			mode = f.output
+		}
 		set = true
 	}
 	if spec.json || explicit["json"] {

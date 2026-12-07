@@ -94,12 +94,27 @@ func warnIgnoredFlags(set map[string]bool, f *cliFlags, nAdd, nRemote int) {
 // warnIgnoredOutput names -o / --output when the run is the live UI, which
 // does not read it. --json is already named by warnIgnoredFlags. A piped
 // auto that became JSON is not warned about: the caller did not pass the flag.
+//
+// The --plain arm is the same naming for the other replacement: an explicit
+// auto meant "resolve at the terminal", and off a terminal it resolves to
+// JSON, which replaces --plain exactly as an explicit json does. Naming it
+// only for an explicit json value left `--plain -o auto` warned and a bare
+// piped `--plain` silent while both printed JSON, and the bare form is the
+// one the help examples show. The warning therefore also fires when --plain
+// was passed and the resolved format is JSON without --json having been
+// passed: f.jsonOut is set from that resolution in runMain, and the
+// set["json"] guard keeps the dedicated --json line the only one for that
+// spelling.
 func warnIgnoredOutput(set map[string]bool, f *cliFlags, leading outputSpec) {
 	if !f.once && (set["output"] || set["o"] || (leading.explicit && !leading.json)) {
 		fmt.Fprintln(os.Stderr, "toktop: --output has no effect without --once or snapshot")
 	}
 	if f.jsonOut && f.plain && !set["json"] && (set["output"] || set["o"] || (leading.explicit && leading.mode == "json")) {
 		fmt.Fprintln(os.Stderr, "toktop: --plain has no effect with --output json; the JSON report replaces the text report")
+		return
+	}
+	if f.once && f.jsonOut && f.plain && !set["json"] && !leading.json {
+		fmt.Fprintln(os.Stderr, "toktop: --plain has no effect with --json; the JSON report replaces the text report")
 	}
 }
 
