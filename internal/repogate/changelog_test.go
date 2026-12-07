@@ -244,9 +244,78 @@ func TestChangelogIntegrity(t *testing.T) {
 	}
 }
 
+// TestChangelogPatchSectionsAreNotCopies refuses a patch section whose
+// bullets are carried over verbatim from the release it follows.
+//
+// 0.26.2 and 0.26.3 shipped under the 0.26.1 notes copied word for word, so
+// a reader upgrading to either could not tell what its own patch changed:
+// the 0.26.2 delta was a moved helper and the 0.26.3 delta was a version
+// field, and neither was named anywhere. Every other gate reads the
+// changelog's shape or its move since a tag, and 0.26.3 moved the file, so
+// nothing saw it. A patch whose whole section repeats its predecessor is
+// the copy this refuses; a bullet that legitimately recurs repeats one
+// line, not the section. A section with no bullets of its own is refused
+// too: a cut that changes nothing over its predecessor still has to say
+// so, as 0.26.3 now does.
+func TestChangelogPatchSectionsAreNotCopies(t *testing.T) {
+	path := findChangelogPath()
+	if path == "" {
+		t.Skip("CHANGELOG.md not found relative to test runner")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read CHANGELOG.md: %v", err)
+	}
+	type section struct {
+		version string
+		bullets map[string]bool
+		count   int
+	}
+	var sections []section
+	var cur *section
+	for _, line := range strings.Split(string(raw), "\n") {
+		if m := headerRe.FindStringSubmatch(line); m != nil {
+			cur = nil
+			if m[1] != "Unreleased" {
+				sections = append(sections, section{version: m[1], bullets: map[string]bool{}})
+				cur = &sections[len(sections)-1]
+			}
+			continue
+		}
+		if cur != nil && strings.HasPrefix(line, "- ") {
+			cur.bullets[strings.TrimSpace(line)] = true
+			cur.count++
+		}
+	}
+	for i, sec := range sections {
+		v, ok := parseSemver(sec.version)
+		if !ok || v.patch == 0 {
+			continue
+		}
+		if sec.count == 0 {
+			t.Errorf("[%s] has no entries; a cut that changes nothing over its predecessor still has to say so", sec.version)
+			continue
+		}
+		if i+1 >= len(sections) {
+			continue
+		}
+		prev := sections[i+1]
+		shared := 0
+		for b := range sec.bullets {
+			if prev.bullets[b] {
+				shared++
+			}
+		}
+		if shared == len(sec.bullets) {
+			t.Errorf("[%s] repeats every bullet of [%s] verbatim (%d bullets); a patch cut carries its predecessor's notes and names none of its own change",
+				sec.version, prev.version, sec.count)
+			t.Errorf("  say what this patch changed over %s, or why it re-issues it", prev.version)
+		}
+	}
+}
+
 // gitRuns runs one read-only git command in the module root and reports
 // whether it answered. A source export, a tagless checkout or a host without
-// git is not a failure here: what this guards is a tree with a release to
 // compare against, and a tree without one has nothing to compare to.
 func gitRuns(args ...string) ([]string, bool) {
 	cmd := exec.Command("git", args...)

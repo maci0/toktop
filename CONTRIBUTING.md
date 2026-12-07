@@ -493,6 +493,10 @@ version is compared with any prerelease or build suffix stripped, so
 `0.18.3-rc.1` is the patch bump it is and a `Breaking` entry under it fails
 the same way. Adding a field to an exported `agentusage` struct lands there,
 since a Go caller building it unkeyed no longer compiles.
+`TestChangelogPatchSectionsAreNotCopies` in `internal/repogate` refuses the
+other copy: a patch section whose bullets repeat its predecessor's, as
+0.26.2 and 0.26.3 shipped under the 0.26.1 notes. A cut that changes
+nothing over its predecessor says so in its own bullet instead.
 
 The source stamp is empty. `make build` writes `dev` via `-ldflags
 -X main.version=...`; a release tag writes the version with the `v` prefix

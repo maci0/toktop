@@ -56,7 +56,27 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   generated client branches on.
 - Subcommands (`help`, `version`, `completion`, `update`) now honor an explicit
   JSON output mode and report usage errors in it with matching exit codes,
-  instead of always writing plain text to stderr.
+  instead of always writing plain text to stderr. Repeated `-o`/`--output`
+  values that disagree are a usage error the same way a leading and a trailing
+  disagreement already was, and a bare piped `--plain` now names that JSON
+  replaces it instead of silently printing JSON.
+- Numbers and agent names now render in the display locale (`LC_ALL`, then
+  `LANG`): decimals take the locale separator and percents its placement, and
+  agent names tied on rate order the way a reader of that locale orders them,
+  so `Éclair` sits beside `eclair` instead of after `zebra`. A root or English
+  locale renders exactly as before.
+- A streaming probe that reports its refusal only in a delta is now read as a
+  refusal instead of an empty answer.
+- The system strip and the plain report now show the 15-minute load average
+  beside the 1- and 5-minute figures (`ld 0.1/0.2/0.3`).
+- An ingest sender naming `localhost.` or `dashboard.localhost` (the
+  fully-qualified and reserved-suffix spellings of the same loopback name)
+  reaches the endpoint the same way `localhost` does, and an engine at such a
+  name keeps its process attribution instead of losing it.
+- The agents-only view now prints the feed failure and its remedy above
+  retained events instead of only into an empty feed, so a stream that died
+  behind rows still says why; pressing `a` on the empty setup card no longer
+  claims the agents view is already showing.
 - Ill-formed UTF-8 in agent feed text and engine names is clamped rather than
   breaking rendering, and custom feed kinds fold ASCII case only, so a
   non-ASCII letter keeps the case the sender wrote.
@@ -95,115 +115,20 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Fixed
 
-- Oversized OpenCode 2 counters no longer hide valid usage from other records.
-- OpenCode 2 rows with missing event or message IDs no longer prevent a watcher
-  from reading other usage in the database.
-- OpenCode 2's peak context includes timestamped title, compaction, and retry
-  events as well as assistant messages, including events written in the
-  attachment millisecond and untimed events recorded after attachment. Messages
-  completed in the attachment millisecond also contribute their context.
-- OpenCode 2 retry attempts retain their token counts when a later attempt
-  replaces the assistant message's projected usage, without treating stale
-  counters from a retry in progress or a final failure without both usage and
-  cost as new usage. Event reads, including attachment baselines, use OpenCode's
-  type index to avoid scanning unrelated events in each session.
-- OpenCode 2 usage written in the millisecond a watcher attaches is counted
-  without including older records from that same millisecond, including retries
-  that report the same token counts as the previous attempt.
-- A missing home directory warning no longer claims explicitly configured
-  agent stores cannot be read.
-- A relative `XDG_DATA_HOME` resolves OpenCode's database from the watched
-  agent's working directory, matching OpenCode 2.
-- OpenCode's timestamped and untimed usage are read from the same database
-  snapshot, avoiding inconsistent samples while the store changes.
-
-- OpenCode usage from untimed events remains counted when its database is
-  upgraded while a watcher is running.
-- OpenCode databases with a renamed session table and untimed events remain
-  readable.
-- OpenCode session tables without fork metadata remain readable after rename.
-- OpenCode 2's separate reasoning tokens now count toward output tokens, so
-  output rates and budgets include all generated tokens.
-- OpenCode 2 message and auxiliary usage counters saturate when their combined
-  value exceeds the supported limit instead of reporting zero.
-- Agents that change working directory are moved to the new project's store,
-  including OpenCode 2 when it starts in an explicitly requested directory.
-- Readings at the same instant from a process before and after changing its
-  project or agent are no longer mistaken for duplicate events.
-- OpenCode 2 session databases report token usage using their updated schema.
-- OpenCode 2 stores created before its session-table rename use their V2
-  messages instead of the older V1 message table. Untimed auxiliary events in
-  older stores are counted from an attach-time per-session baseline.
-- OpenCode auxiliary-read failures retain the last complete token sample, so a
-  later recovery does not count the same usage twice.
-- OpenCode 2 title and compaction usage is included in token counts.
-- OpenCode usage reads use one database snapshot while sessions are changing.
-- OpenCode 2 steps that finish after a watcher attaches are counted even when
-  they started before it attached.
-- The OpenCode database reader honors `OPENCODE_DB`, including relative paths
-  under OpenCode's data directory and the in-memory setting.
-
-### Changed
-
-- Documented the process-directory attribution limit for external OpenCode
-  ACP clients that open a session in another directory.
+- No code changed since 0.26.2. This cut re-issues that release: the
+  0.26.2 notes were copied here from 0.26.1 without naming the change
+  0.26.2 carried, and `docs/openapi.yaml` `info.version` moved to
+  0.26.3 so a generated client can tell the two documents apart.
+  The binaries differ from 0.26.2 only in the version stamp.
 
 ## [0.26.2] - 2026-11-02
 
 ### Fixed
 
-- Oversized OpenCode 2 counters no longer hide valid usage from other records.
-- OpenCode 2 rows with missing event or message IDs no longer prevent a watcher
-  from reading other usage in the database.
-- OpenCode 2's peak context includes timestamped title, compaction, and retry
-  events as well as assistant messages, including events written in the
-  attachment millisecond and untimed events recorded after attachment. Messages
-  completed in the attachment millisecond also contribute their context.
-- OpenCode 2 retry attempts retain their token counts when a later attempt
-  replaces the assistant message's projected usage, without treating stale
-  counters from a retry in progress or a final failure without both usage and
-  cost as new usage. Event reads, including attachment baselines, use OpenCode's
-  type index to avoid scanning unrelated events in each session.
-- OpenCode 2 usage written in the millisecond a watcher attaches is counted
-  without including older records from that same millisecond, including retries
-  that report the same token counts as the previous attempt.
-- A missing home directory warning no longer claims explicitly configured
-  agent stores cannot be read.
-- A relative `XDG_DATA_HOME` resolves OpenCode's database from the watched
-  agent's working directory, matching OpenCode 2.
-- OpenCode's timestamped and untimed usage are read from the same database
-  snapshot, avoiding inconsistent samples while the store changes.
-
-- OpenCode usage from untimed events remains counted when its database is
-  upgraded while a watcher is running.
-- OpenCode databases with a renamed session table and untimed events remain
-  readable.
-- OpenCode session tables without fork metadata remain readable after rename.
-- OpenCode 2's separate reasoning tokens now count toward output tokens, so
-  output rates and budgets include all generated tokens.
-- OpenCode 2 message and auxiliary usage counters saturate when their combined
-  value exceeds the supported limit instead of reporting zero.
-- Agents that change working directory are moved to the new project's store,
-  including OpenCode 2 when it starts in an explicitly requested directory.
-- Readings at the same instant from a process before and after changing its
-  project or agent are no longer mistaken for duplicate events.
-- OpenCode 2 session databases report token usage using their updated schema.
-- OpenCode 2 stores created before its session-table rename use their V2
-  messages instead of the older V1 message table. Untimed auxiliary events in
-  older stores are counted from an attach-time per-session baseline.
-- OpenCode auxiliary-read failures retain the last complete token sample, so a
-  later recovery does not count the same usage twice.
-- OpenCode 2 title and compaction usage is included in token counts.
-- OpenCode usage reads use one database snapshot while sessions are changing.
-- OpenCode 2 steps that finish after a watcher attaches are counted even when
-  they started before it attached.
-- The OpenCode database reader honors `OPENCODE_DB`, including relative paths
-  under OpenCode's data directory and the in-memory setting.
-
-### Changed
-
-- Documented the process-directory attribution limit for external OpenCode
-  ACP clients that open a session in another directory.
+- Linux release builds failed the cross-platform release checks: a
+  helper used only on Linux was compiled into every platform. It
+  moved to the Linux file, so the release builds again. Behavior is
+  unchanged on every platform.
 
 ## [0.26.1] - 2026-11-02
 
@@ -230,7 +155,6 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   agent's working directory, matching OpenCode 2.
 - OpenCode's timestamped and untimed usage are read from the same database
   snapshot, avoiding inconsistent samples while the store changes.
-
 - OpenCode usage from untimed events remains counted when its database is
   upgraded while a watcher is running.
 - OpenCode databases with a renamed session table and untimed events remain
