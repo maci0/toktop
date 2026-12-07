@@ -33,6 +33,15 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 - docs/openapi.yaml declares the 404 unknown-path answer on every
   operation; it was described in prose but missing from the operations a
   generated client branches on.
+- Subcommands (`help`, `version`, `completion`, `update`) now honor an explicit
+  JSON output mode and report usage errors in it with matching exit codes,
+  instead of always writing plain text to stderr.
+- Ill-formed UTF-8 in agent feed text and engine names is clamped rather than
+  breaking rendering, and custom feed kinds fold ASCII case only, so a
+  non-ASCII letter keeps the case the sender wrote.
+- `make test` screenshot tests no longer silently skip on a fresh clone: the
+  test target builds the pinned Python env under `dist/` (`make scripts-env`)
+  before running, matching CI, and says so when it cannot.
 
 ### Added
 

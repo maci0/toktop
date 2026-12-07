@@ -129,7 +129,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           # Tag names reach ldflags and dist filenames; refuse anything that
           # is not a safe identifier so a v* glob cannot inject the recipe.
-          if ! printf '%s' "$VERSION" | grep -Eq '^[A-Za-z0-9._+-]+$'; then
+          if ! grep -Eq '^[A-Za-z0-9._+-]+$' <<< "$VERSION"; then
             echo "refusing to release from tag '$GITHUB_REF_NAME'" >&2
             exit 1
           fi
@@ -156,7 +156,7 @@ jobs:
           smoke="$("$bin" --agents --opencode-db --once --demo --frames 1 --no-hot-reload 2>&1)"
           status=$?
           set -e
-          if printf '%s\n' "$smoke" | grep -F -q 'needs a build with -tags sqlite'; then
+          if grep -F -q 'needs a build with -tags sqlite' <<< "$smoke"; then
             echo "release binary is missing the sqlite tag" >&2
             exit 1
           fi

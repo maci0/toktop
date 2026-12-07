@@ -25,9 +25,14 @@
   `make site-lint`. The targets refuse a different version on PATH, matching
   CI's `bun-version-file`.
 - `uv` at or above the version in the `uv` line of `.tool-versions` for
-  `make scripts-check` (CI installs that file's version via `version-file`;
-  black/ruff/mypy pins in `scripts/requirements-dev.txt`). The target names a
-  too-old uv rather than failing on an unknown flag.
+  `make scripts-check`, `make check-yaml` and the `make test` loop (CI installs
+  that file's version via `version-file`; black/ruff/mypy pins in
+  `scripts/requirements-dev.txt`). The target names a too-old uv rather than
+  failing on an unknown flag. `make test`, `make test-pkg` and
+  `make test-asan` build the pinned env under `dist/` first (`make
+  scripts-env`, the same step CI runs) so the screenshot gate in
+  `internal/repogate` actually renders instead of silently skipping on a
+  fresh clone; without uv they stop there naming the prerequisite.
 - `shellcheck` at or above the `SHELLCHECK_MIN` in the Makefile for
   `make check-shell`, which analyzes the bash completion script
   `toktop completion bash` prints, and for `make check-workflow-shell`, which
@@ -143,11 +148,14 @@ Makefile drops the zone tag or `-shuffle=on`, or glues one flag onto the
 other, which is a different argument rather than a missing one and so
 stays invisible to a `go test` that exits 0.
 
-To see the dashboard render without an interactive terminal:
+To see the dashboard render without an interactive terminal, keep the sized
+frame with `-o text`: a piped `--once` is JSON by default, so `--frames` and
+the size variables are ignored there (the startup line warns about both).
 
 ```
-./toktop --demo --once --frames 2
-TOKTOP_COLUMNS=120 TOKTOP_LINES=38 ./toktop --demo --once   # fixed size, for screenshots
+./toktop --demo --once -o text --frames 2
+TOKTOP_COLUMNS=120 TOKTOP_LINES=38 ./toktop --demo --once -o text   # fixed size, for screenshots
+./toktop --demo --once --json       # instead, one JSON snapshot for scripts
 ```
 
 While a TUI instance runs on Unix, rebuilding the binary re-execs into the

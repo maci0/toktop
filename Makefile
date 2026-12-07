@@ -655,6 +655,7 @@ RACE_CC_HINT := Pass RACE=0 to skip race detection: make test RACE=0
 
 .PHONY: test
 test: ## run all tests shuffled (both sqlite tag halves); RACE=0 skips -race
+	@$(MAKE) --no-print-directory scripts-env
 	@if [ "$(RACE)" != "0" ]; then $(call NEED_CC,go test -race,$(RACE_CC_HINT)); fi
 	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(GOTAGS_BARE) $(race_flag)-shuffle=on ./...
 	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(GOTAGS) $(race_flag)-shuffle=on ./agentusage/...
@@ -695,6 +696,7 @@ ASAN_SKIP := TestStaticFrameAllocBudget|TestRedactAnyUserHomeCopiesOnceForAMatch
 test-asan: ## run all tests under the address sanitizer (needs cgo; not combinable with -race)
 	@$(call NEED_CC,go test -asan,)
 	@echo "make test-asan: skipping $(ASAN_SKIP): exact allocation counts read the sanitizer's allocator, not the code path's; make test still asserts them"
+	@$(MAKE) --no-print-directory scripts-env
 	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS_BARE) -asan -shuffle=on -skip '$(ASAN_SKIP)' ./...
 	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS) -asan -shuffle=on -skip '$(ASAN_SKIP)' ./agentusage/...
 
@@ -710,6 +712,7 @@ RUN_PATTERN  := $(or $(RUN),$(TEST))
 RUN_TO_CHECK := $(if $(findstring /,$(RUN_PATTERN)),,$(RUN_PATTERN))
 .PHONY: test-pkg
 test-pkg: ## one package/test: PKG=./internal/ui [RUN=TestName] [TESTTAGS=sqlite] [RACE=0]
+	@$(MAKE) --no-print-directory scripts-env
 	@if [ -z "$(PKG)" ]; then \
 		echo "make test-pkg: set PKG (e.g. PKG=./internal/ui)" >&2; \
 		echo "  optional: RUN=TestName (or TEST=TestName)  TESTTAGS=sqlite  RACE=0" >&2; \
@@ -1777,7 +1780,11 @@ require-uv: ## fail unless uv is on PATH at or above UV_MIN
 # picked up without `make clean`. Missing .python-version from the
 # prerequisites would leave a venv built on the old interpreter in place under
 # a new pin, and every later `make scripts-check` or `make check-yaml` would
-# answer from it.
+# answer from it. `make test`, `test-pkg` and `test-asan` invoke this first so
+# the screenshot gate in repogate runs instead of silently skipping on a fresh
+# clone, matching CI's explicit build step; a machine without uv fails there
+# with the prerequisite named rather than reporting a green run that never
+# rendered a screenshot.
 .PHONY: scripts-env
 scripts-env: $(SCRIPTS_BIN)/.stamp ## Python tool env under dist/, hashes verified
 
