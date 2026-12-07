@@ -416,6 +416,7 @@ type openaiChunk struct {
 		Refusal      string `json:"refusal"`
 		Delta        struct {
 			Content          string `json:"content"`
+			Refusal          string `json:"refusal"`
 			Reasoning        string `json:"reasoning"`
 			ReasoningContent string `json:"reasoning_content"`
 		} `json:"delta"`

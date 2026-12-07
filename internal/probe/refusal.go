@@ -45,7 +45,12 @@ var refusedFinishReasons = map[string]bool{
 // the same failure.
 func refusalMessage(c openaiChunk) string {
 	for _, ch := range c.Choices {
-		if r := ch.Message.Refusal; r != "" {
+		// Every spelling a gateway uses for the same decline: the
+		// non-streaming message object, the streaming delta (where the
+		// refusal arrives split across frames), and the choice-level field
+		// some proxies hoist it to. Reading only message.refusal let a
+		// streaming refusal count as an ordinary completion.
+		if r := longest(ch.Message.Refusal, ch.Delta.Refusal, ch.Refusal); r != "" {
 			return engineErrorText(r)
 		}
 		if ch.FinishReason != "" && refusedFinishReasons[ch.FinishReason] {

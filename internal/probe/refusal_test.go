@@ -49,6 +49,27 @@ func TestRunRefusesATurnNoModelDecoded(t *testing.T) {
 			wantReason: "declined",
 		},
 		{
+			// Streaming spellings: delta.refusal is where a refusal lands in
+			// an SSE stream, and choice-level refusal is where some proxies
+			// hoist it. Neither is message.refusal.
+			name:        "stream delta refusal after content",
+			kind:        core.KindVLLM,
+			contentType: "text/event-stream",
+			body: "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\n" +
+				"data: {\"choices\":[{\"finish_reason\":\"stop\",\"delta\":{\"refusal\":\"cannot comply\"}}]}\n\n" +
+				"data: [DONE]\n\n",
+			wantReason: "cannot comply",
+		},
+		{
+			name:        "stream choice refusal",
+			kind:        core.KindVLLM,
+			contentType: "text/event-stream",
+			body: "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\n" +
+				"data: {\"choices\":[{\"finish_reason\":\"stop\",\"refusal\":\"hoisted decline\"}]}\n\n" +
+				"data: [DONE]\n\n",
+			wantReason: "hoisted decline",
+		},
+		{
 			name:        "json filtered with usage",
 			kind:        core.KindVLLM,
 			contentType: "application/json",
