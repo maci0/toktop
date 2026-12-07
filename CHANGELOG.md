@@ -15,6 +15,11 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Fixed
 
+- Process listings (macOS ps, Windows CIM) and macOS lsof probes now cap the
+  tool's stdout instead of buffering whatever it prints until its deadline,
+  so a wedged or hostile PATH tool cannot exhaust memory on the dashboard
+  timer; the screenshot renderer likewise bounds scale, dimensions, and
+  capture size instead of allocating from unbounded arguments.
 - A rejected `POST /v1/events` no longer leaves its response write deadline
   armed on the keep-alive connection, where it failed the next request; every
   ingest answer now runs under the same bounded, cleared write deadline.

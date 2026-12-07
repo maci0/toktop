@@ -578,7 +578,7 @@ func TestParseXpuDiscoveryFoldsANewlineOutOfTheName(t *testing.T) {
 }
 
 func TestCappedOutputStopsAtMax(t *testing.T) {
-	var c cappedOutput
+	c := core.NewCappedWriter(maxToolOutput)
 	chunk := bytes.Repeat([]byte("x"), 64<<10)
 	stopped := false
 	for range maxToolOutput/len(chunk) + 1 {
@@ -590,18 +590,18 @@ func TestCappedOutputStopsAtMax(t *testing.T) {
 	if !stopped {
 		t.Fatal("write past the cap was accepted")
 	}
-	if c.buf.Len() > maxToolOutput {
-		t.Fatalf("buffered %d bytes, cap is %d", c.buf.Len(), maxToolOutput)
+	if c.Len() > maxToolOutput {
+		t.Fatalf("buffered %d bytes, cap is %d", c.Len(), maxToolOutput)
 	}
 }
 
 func TestCappedOutputHoldsUnderCap(t *testing.T) {
-	var c cappedOutput
+	c := core.NewCappedWriter(maxToolOutput)
 	want := []byte(`{"SPDisplaysDataType":[]}`)
 	if _, err := c.Write(want); err != nil {
 		t.Fatalf("write under cap: %v", err)
 	}
-	if !bytes.Equal(c.buf.Bytes(), want) {
-		t.Fatalf("buffer = %q, want %q", c.buf.Bytes(), want)
+	if !bytes.Equal(c.Bytes(), want) {
+		t.Fatalf("buffer = %q, want %q", c.Bytes(), want)
 	}
 }

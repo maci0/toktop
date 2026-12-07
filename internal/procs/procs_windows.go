@@ -94,14 +94,16 @@ func listWindows() ([]raw, error) {
 	// the two listers cannot drift apart the way this one had, and so adding
 	// the Job Object is one edit in core rather than one per caller.
 	defer core.KillGroup(cmd)
-	out, err := cmd.Output()
-	if err != nil {
+	out := core.NewCappedWriter(maxListOutput)
+	cmd.Stdout = out
+	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("%s -NoProfile -Command Get-CimInstance Win32_Process: %w", shell, err)
 	}
+	outBytes := out.Bytes()
 	var procs []cimProc
-	if json.Unmarshal(out, &procs) != nil {
+	if json.Unmarshal(outBytes, &procs) != nil {
 		var single cimProc
-		if json.Unmarshal(out, &single) != nil {
+		if json.Unmarshal(outBytes, &single) != nil {
 			return nil, errBadJSON
 		}
 		procs = []cimProc{single}

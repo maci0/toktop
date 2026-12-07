@@ -87,6 +87,17 @@ OPTIONAL_ARGS: tuple[tuple[str, int], ...] = (
 )
 MAX_ARGS = MIN_ARGS + len(OPTIONAL_ARGS)
 
+# Bounds on the render geometry. Image size is cols*cell_w by rows*cell_h
+# pixels at scale, so an unbounded scale/cols/rows multiplies straight into
+# the Pillow allocation: scale 100000 on a real capture asks for terabytes
+# and dies in the allocator instead of with a usage error. A dashboard
+# capture is a few hundred columns by a few dozen rows at scale 2; the caps
+# sit orders of magnitude past that and only refuse the overflow shape.
+MAX_SCALE = 16
+MAX_COLS = 4096
+MAX_ROWS = 4096
+MAX_CAPTURE_BYTES = 64 << 20
+
 # The two help spellings Go's flag package also accepts, so the two CLIs in
 # this repo answer 'script --help' the same way.
 HELP_FLAGS: frozenset[str] = frozenset({"-h", "--help"})
@@ -388,6 +399,15 @@ def main() -> None:
     if rows < 0:
         print(f"screenshot.py: rows must be >= 0, got {rows}", file=sys.stderr)
         raise SystemExit(2)
+    if scale > MAX_SCALE:
+        print(f"screenshot.py: scale must be <= {MAX_SCALE}, got {scale}", file=sys.stderr)
+        raise SystemExit(2)
+    if cols > MAX_COLS:
+        print(f"screenshot.py: cols must be <= {MAX_COLS}, got {cols}", file=sys.stderr)
+        raise SystemExit(2)
+    if rows > MAX_ROWS:
+        print(f"screenshot.py: rows must be <= {MAX_ROWS}, got {rows}", file=sys.stderr)
+        raise SystemExit(2)
     render(src, out, scale, cols, rows)
 
 
@@ -412,10 +432,18 @@ def render(src: str, out: str, scale: int, cols: int, rows: int) -> None:
         raise SystemExit(1) from e
 
     try:
-        data = Path(src).read_bytes().rstrip(b"\r\n")
+        # Bounded read: a capture is one terminal screen (kilobytes), so a
+        # file past the cap is not a capture and reading it whole only
+        # spends memory the render would then fail on anyway.
+        with Path(src).open("rb") as fh:
+            data = fh.read(MAX_CAPTURE_BYTES + 1)
     except OSError as e:
         print(f"screenshot.py: {src}: {e}", file=sys.stderr)
         raise SystemExit(1) from e
+    if len(data) > MAX_CAPTURE_BYTES:
+        print(f"screenshot.py: {src}: capture exceeds {MAX_CAPTURE_BYTES} bytes", file=sys.stderr)
+        raise SystemExit(1)
+    data = data.rstrip(b"\r\n")
 
     lines = [ln.rstrip(b"\r") for ln in data.split(b"\n")]
     if cols <= 0:
@@ -432,6 +460,16 @@ def render(src: str, out: str, scale: int, cols: int, rows: int) -> None:
         )
     if rows <= 0:
         rows = len(lines)
+    # Measured geometry lands in the same caps: a capture wider or taller
+    # than any terminal multiplies into the image just as an explicit
+    # cols/rows past the cap would.
+    if cols > MAX_COLS or rows > MAX_ROWS:
+        print(
+            f"screenshot.py: {src}: capture is {cols}x{rows} cells, "
+            f"past the {MAX_COLS}x{MAX_ROWS} bound",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
     # Rejoin with CRLF: capture-pane trims trailing spaces, so bare \n would
     # start each row at the previous row's final column instead of col 0.
     text = b"\r\n".join(lines).decode("utf-8", errors="replace")

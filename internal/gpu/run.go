@@ -1,11 +1,9 @@
 package gpu
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os/exec"
 	"sync"
 	"time"
@@ -135,13 +133,13 @@ func run(ctx context.Context, name, path string, decode func([]byte) error, args
 	// exhaustion the dashboard cannot defend against. Over the cap the write
 	// fails, the read end closes under the tool, and the call is audited and
 	// reported as a miss like any other.
-	var out cappedOutput
-	cmd.Stdout = &out
+	out := core.NewCappedWriter(maxToolOutput)
+	cmd.Stdout = out
 	if err := cmd.Run(); err != nil {
 		noteRunFailure(name, path, err)
 		return nil, false
 	}
-	b := out.buf.Bytes()
+	b := out.Bytes()
 	if decode != nil {
 		if err := decode(b); err != nil {
 			noteRunFailure(name, path, err)
@@ -233,13 +231,3 @@ func noteRunOK(name, path string) {
 // nvidia-smi answers a fixed handful of CSV lines well under this; the room
 // above that is for a fleet of cards, not for output that grows without end.
 const maxToolOutput = 1 << 20
-
-// cappedOutput is a bytes.Buffer that refuses to grow past maxToolOutput.
-type cappedOutput struct{ buf bytes.Buffer }
-
-func (c *cappedOutput) Write(p []byte) (int, error) {
-	if c.buf.Len()+len(p) > maxToolOutput {
-		return 0, fmt.Errorf("vendor CLI wrote more than %d bytes", maxToolOutput)
-	}
-	return c.buf.Write(p)
-}
