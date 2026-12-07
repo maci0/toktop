@@ -249,10 +249,14 @@ func fmtDur(d time.Duration) string {
 // rendering rather than after.
 func humanBytes(b uint64) string {
 	const g = 1 << 30
-	if b >= 1024*g {
+	// The unit is chosen on the value as rendered, the rule fmtCount and
+	// fmtRate follow: "%.1f" of 1023.95GiB prints 1024.0GiB beside a 1.0TiB
+	// one byte-flip later, and "%.0f" of 1023.5MiB prints 1024MiB. Promote
+	// at the rounding threshold, not at the unit boundary.
+	if b >= 1024*g || float64(b)/g >= 1023.95 {
 		return fmtDec(float64(b)/(g*1024), 1) + "TiB"
 	}
-	if b >= g {
+	if b >= g || float64(b)/(1<<20) >= 1023.5 {
 		return fmtDec(float64(b)/g, 1) + "GiB"
 	}
 	if b >= 1<<20 {
@@ -268,13 +272,15 @@ func humanBytes(b uint64) string {
 // only up to the point "%.0f" still has three digits to print.
 func humanBytesShort(b uint64) string {
 	const m = 1 << 20
-	if b >= 1024<<30 {
+	// Same rendered-value rule as humanBytes: "%.0f" of 1023.5G prints
+	// 1024G beside 1.0T, and "%.0f" of 1023.5M prints 1024M.
+	if b >= 1024<<30 || float64(b)/(1<<30) >= 1023.5 {
 		return fmtDec(float64(b)/(1<<40), 1) + "T"
 	}
 	if b >= 10<<30 {
 		return fmtDec(float64(b)/(1<<30), 0) + "G"
 	}
-	if b >= 1<<30 {
+	if b >= 1<<30 || float64(b)/m >= 1023.5 {
 		return fmtDec(float64(b)/(1<<30), 1) + "G"
 	}
 	if b >= m {

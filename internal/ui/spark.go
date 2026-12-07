@@ -186,9 +186,13 @@ func fadeClamped(c lipgloss.Color, f, min float64) lipgloss.Color {
 	// pins the bisection below to a range lumOf can answer for.
 	lumOf := func(factor float64) (float64, uint64, uint64, uint64) {
 		factor = clamp01(factor)
-		r := uint64(rf * factor)
-		g := uint64(gf * factor)
-		b := uint64(bf * factor)
+		// Round each channel to nearest: a truncating cast darkens every
+		// blended colour by up to a step per channel (255 becomes 254 at
+		// full strength), so the returned colour is not the blend asked
+		// for and bisection can land a step below its own floor.
+		r := uint64(math.Round(rf * factor))
+		g := uint64(math.Round(gf * factor))
+		b := uint64(math.Round(bf * factor))
 		lum := 0.2126*linearChannel[r] + 0.7152*linearChannel[g] + 0.0722*linearChannel[b]
 		return lum, r, g, b
 	}
@@ -306,7 +310,11 @@ func GaugeBar(pct float64, w int, heat func(float64) lipgloss.Color) string {
 		w = 3
 	}
 	pct = clamp01(pct/100) * 100
-	filled := min(int(pct/100*float64(w)), w)
+	// Fill to the nearest cell, not by truncation: 99.9% labels "100%"
+	// beside a bar one cell short when the fraction truncates. Rounding
+	// the cell count keeps a full reading full; a 1%-of-ten-cells reading
+	// still rounds to no cells, which is the bar's own granularity.
+	filled := min(int(math.Round(pct/100*float64(w))), w)
 	sides := fgRun(heat(pct))
 	bar := wrap(sides, strings.Repeat("━", filled)) + styleDim.Render(strings.Repeat("─", w-filled))
 	return bar + " " + fmtPct(pct)

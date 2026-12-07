@@ -503,7 +503,7 @@ func classify(fam map[string]float64, m *Metrics) {
 			}
 		case strings.Contains(n, "token_usage"):
 			if v >= 0 && v <= 1 { // SGLang: fraction of token pool in use
-				m.KVPct = v * 100
+				m.KVPct = core.SatPct(v * 100)
 				m.HasKV = true
 			}
 		case strings.Contains(n, "req") && core.ContainsAny(n, "run", "process", "active", "inflight") &&
@@ -522,7 +522,7 @@ func classify(fam map[string]float64, m *Metrics) {
 				pct *= 100
 			}
 			if pct >= 0 && pct <= 100 {
-				m.KVPct = pct
+				m.KVPct = core.SatPct(pct)
 				m.HasKV = true
 			}
 		case strings.Contains(n, "time_to_first_token") && strings.HasSuffix(n, "_sum"):
@@ -533,7 +533,7 @@ func classify(fam map[string]float64, m *Metrics) {
 				}
 			}
 		case strings.Contains(n, "throughput") && core.ContainsAny(n, "gen", "generation", "decode"):
-			if v >= 0 {
+			if v >= 0 && finite(v) {
 				m.DirectOutPS = v
 				m.HasDirectOutPS = true
 			}

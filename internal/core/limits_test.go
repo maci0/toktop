@@ -29,6 +29,41 @@ func TestSatCoercions(t *testing.T) {
 	}
 }
 
+func TestSatMilliRoundsVendorTemperatures(t *testing.T) {
+	// 59.9 in binary is 59899.999... milli-degrees: truncating lands at
+	// 59899, below the 60000 warn band the displayed "60°" implies.
+	for _, tc := range []struct {
+		deg  float64
+		want int
+	}{
+		{59.9, 59900},
+		{79.9999, 80000},
+		{60.0, 60000},
+		{65.0004, 65000},
+		{0, 0},
+		{-5, 0},
+		{math.NaN(), 0},
+	} {
+		if got := SatMilli(tc.deg); got != tc.want {
+			t.Errorf("SatMilli(%v) = %d, want %d", tc.deg, got, tc.want)
+		}
+	}
+	if got := SatMilli(1e300); got != math.MaxInt {
+		t.Errorf("SatMilli(1e300) = %d, want saturation at MaxInt", got)
+	}
+}
+
+func TestSatPctClampsToHundred(t *testing.T) {
+	for _, tc := range []struct{ in, want float64 }{
+		{0, 0}, {42.5, 42.5}, {100, 100}, {250, 100}, {1e300, 100},
+		{-5, 0}, {math.NaN(), 0}, {math.Inf(1), 100},
+	} {
+		if got := SatPct(tc.in); got != tc.want {
+			t.Errorf("SatPct(%v) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestSatAddU64(t *testing.T) {
 	tests := []struct {
 		a, b, want uint64

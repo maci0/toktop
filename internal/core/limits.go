@@ -31,6 +31,37 @@ func SatInt(v float64) int {
 	return int(v)
 }
 
+// SatMilli rounds a vendor temperature in degrees to milli-degrees, the
+// unit GPUDevice.MilliC and TempReading.MilliC store. Plain SatInt would
+// truncate: 59.9C arrives as 59899.999... in binary and lands at 59899,
+// and 79.9999C at 79999, so a reading the display rounds to 60° (or 80°)
+// still classifies below the warn (or crit) band drawn beside it. Rounding
+// to the nearest milli-degree makes the stored value match what both the
+// band and fmtTempC read. Non-positive and NaN collapse to zero, SatInt's
+// rule; magnitudes past int saturate there.
+func SatMilli(deg float64) int {
+	if !(deg > 0) {
+		return 0
+	}
+	return SatInt(math.Round(deg * 1000))
+}
+
+// SatPct clamps a percentage a vendor publishes into 0..100. The fields it
+// feeds are documented 0..100 (UtilPct, KVPct), and flexF/posFinite only
+// drop non-positive and non-finite values: a rocm-smi or nvidia-smi util
+// spike of 250, or a cache gauge of 1e300, would otherwise render as
+// "250%" beside a bar clamped to full. NaN collapses to zero the way
+// clamp01 does elsewhere.
+func SatPct(v float64) float64 {
+	if !(v > 0) {
+		return 0
+	}
+	if v > 100 {
+		return 100
+	}
+	return v
+}
+
 // SatUint is SatInt for the unsigned counts engines and vendor tools publish
 // as floats (ctx_size, VRAM sizes); same rationale.
 func SatUint(v float64) uint64 {

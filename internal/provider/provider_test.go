@@ -187,6 +187,22 @@ func TestClassifySaturatesAbsurdGauges(t *testing.T) {
 	if junk.Waiting != 0 {
 		t.Errorf("waiting = %d from a negative gauge, want 0", junk.Waiting)
 	}
+
+	// A direct throughput gauge is a tok/s figure, not a percentage: it
+	// must stay finite even when a lying endpoint publishes +Inf through a
+	// path that bypasses parseProm's filter (classify is also fed maps
+	// built by tests and other parsers). rateOrZero drops it downstream,
+	// but the stored reading should not carry it either.
+	var inf Metrics
+	classify(map[string]float64{"gen_throughput": math.Inf(1)}, &inf)
+	if inf.HasDirectOutPS {
+		t.Errorf("DirectOutPS = %v from an infinite gauge, want no reading", inf.DirectOutPS)
+	}
+	var nan Metrics
+	classify(map[string]float64{"gen_throughput": math.NaN()}, &nan)
+	if nan.HasDirectOutPS {
+		t.Errorf("DirectOutPS = %v from a NaN gauge, want no reading", nan.DirectOutPS)
+	}
 }
 
 func TestSplitMetric(t *testing.T) {

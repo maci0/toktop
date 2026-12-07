@@ -114,9 +114,10 @@ func TestWordmarkUsesSiteAccent(t *testing.T) {
 // already clear the floor and non-hex encodings; a color darker than the
 // background stays at full strength rather than half-hidden.
 func TestFadeClampPassthrough(t *testing.T) {
-	// cYellow blended toward black by 0.9: 0xe3*0.9=0xcc, 0xb3*0.9=0xa1,
-	// 0x41*0.9=0x3a, and that is well above the floor.
-	const shallow = "#cca13a"
+	// cYellow blended toward black by 0.9, each channel rounded to
+	// nearest: 0xe3*0.9=0xcc, 0xb3*0.9=0xa1, 0x41*0.9=0x3b (58.5 rounds
+	// up), and that is well above the floor.
+	const shallow = "#cca13b"
 	if got := string(fadeClamped(cYellow, 0.9, minGraphicContrast)); got != shallow {
 		t.Errorf("fade already above the floor was altered: %q, want %q", got, shallow)
 	}

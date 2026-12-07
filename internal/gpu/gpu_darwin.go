@@ -249,8 +249,8 @@ func parseIOAccelerator(text string) (memUsed uint64, utilPct float64) {
 		case `"In use GPU memory"`, `"gpumem_inuse"`:
 			memUsed = core.SatAddU64(memUsed, parseIoregNum(v))
 		case `"Device Utilization %"`, `"GPU Device Utilization %"`:
-			if u := parseIoregNum(v); float64(u) > utilPct {
-				utilPct = float64(u)
+			if u := core.SatPct(float64(parseIoregNum(v))); u > utilPct {
+				utilPct = u
 			}
 		}
 	}

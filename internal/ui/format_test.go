@@ -149,7 +149,12 @@ func TestHumanBytesSubMebiTier(t *testing.T) {
 		{1 << 30, "1.0GiB"},
 		// The GiB tier ran out of digits at 1023.95: "%.1f" of 1023.95
 		// prints 1024.0, so a host with 2TiB of RAM rendered "2048.0GiB".
-		{1024<<30 - 1, "1024.0GiB"},
+		// The unit is picked on the rounded value now: just under a TiB
+		// already reads 1.0TiB rather than 1024.0GiB, and just under a
+		// GiB reads 1.0GiB (1023.5MiB rounds to 1024MiB in the MiB tier).
+		{1024<<30 - 1, "1.0TiB"},
+		{1024<<20 - 1, "1.0GiB"},
+		{(1023 << 20) + (512 << 10) - 1, "1023MiB"},
 		{1024 << 30, "1.0TiB"},
 		{2 << 40, "2.0TiB"},
 		// A sub-KiB value floors to "0KiB" rather than wrapping, and one
@@ -177,7 +182,8 @@ func TestHumanBytesShortTibiTier(t *testing.T) {
 		{1 << 20, "1M"},
 		{1 << 30, "1.0G"},
 		{12 << 30, "12G"},
-		{1024<<30 - 1, "1024G"},
+		{1024<<30 - 1, "1.0T"},
+		{1024<<20 - 1, "1.0G"},
 		{1024 << 30, "1.0T"},
 		{3 << 40, "3.0T"},
 	}

@@ -114,7 +114,7 @@ func readAmdCards(cards []amdCard) []core.GPUDevice {
 			d.MemTotal = t
 		}
 		if b, err := os.ReadFile(filepath.Join(dev, "gpu_busy_percent")); err == nil {
-			d.UtilPct = flexF(string(b))
+			d.UtilPct = core.SatPct(flexF(string(b)))
 		}
 		scanAmdHwmon(filepath.Join(dev, "hwmon"), &d)
 		devs = append(devs, d)

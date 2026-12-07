@@ -427,6 +427,14 @@ func TestGaugeBar(t *testing.T) {
 	if got := GaugeBar(math.NaN(), 10, kvHeat); !strings.Contains(got, fmtPct(0)) {
 		t.Errorf("NaN pct = %q, want it clamped to 0%%", strip(got))
 	}
+	// The fill rounds to the nearest cell: 99.9% prints "100%" and must
+	// draw a full bar, not nine of ten cells beside it.
+	if got := strip(GaugeBar(99.9, 10, kvHeat)); !strings.HasPrefix(got, strings.Repeat("━", 10)) {
+		t.Errorf("99.9%% bar = %q, want all 10 cells filled beside its 100%% label", got)
+	}
+	if got := strip(GaugeBar(94.9, 10, kvHeat)); strings.HasPrefix(got, strings.Repeat("━", 10)) {
+		t.Errorf("94.9%% bar = %q, want 9 of 10 cells filled", got)
+	}
 }
 
 func TestProcLineVRAMSumSaturates(t *testing.T) {

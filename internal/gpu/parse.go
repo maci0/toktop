@@ -62,10 +62,10 @@ func ParseNvidiaSMI(b []byte) []core.GPUDevice {
 			Vendor:   core.VendorNvidia,
 			Index:    index,
 			Name:     core.ModelName(name),
-			MilliC:   core.SatInt(flexF(tail[0]) * 1000),
+			MilliC:   core.SatMilli(flexF(tail[0])),
 			MemUsed:  mibBytes(flexF(tail[1])),
 			MemTotal: mibBytes(flexF(tail[2])),
-			UtilPct:  flexF(tail[3]),
+			UtilPct:  core.SatPct(flexF(tail[3])),
 			PowerW:   flexF(tail[4]),
 			Driver:   core.ModelName(driver),
 		})
@@ -124,14 +124,14 @@ func ParseRocmSMI(b []byte) []core.GPUDevice {
 			switch {
 			case strings.Contains(lk, "temperature"):
 				if strings.Contains(lk, "edge") || d.MilliC == 0 {
-					d.MilliC = core.SatInt(flexAny(val) * 1000)
+					d.MilliC = core.SatMilli(flexAny(val))
 				}
 			case strings.Contains(lk, "used memory"):
 				d.MemUsed = core.SatUint(flexAny(val))
 			case strings.Contains(lk, "total memory"):
 				d.MemTotal = core.SatUint(flexAny(val))
 			case strings.Contains(lk, "gpu use"):
-				d.UtilPct = flexAny(val)
+				d.UtilPct = core.SatPct(flexAny(val))
 			}
 		}
 		devs = append(devs, d)
@@ -217,9 +217,9 @@ func parseXpuMetrics(b []byte, index int) (core.GPUDevice, bool) {
 		val := flatten(raw.Metrics[k])
 		switch {
 		case strings.Contains(lk, "temperature"):
-			d.MilliC = core.SatInt(flexAny(val) * 1000)
+			d.MilliC = core.SatMilli(flexAny(val))
 		case lk == "gpu_utilization":
-			d.UtilPct = flexAny(val)
+			d.UtilPct = core.SatPct(flexAny(val))
 		case strings.Contains(lk, "memory_used"):
 			d.MemUsed = core.SatUint(flexAny(val))
 		case strings.Contains(lk, "memory_size"), strings.Contains(lk, "memory_total"):

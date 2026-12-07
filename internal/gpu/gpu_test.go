@@ -222,6 +222,29 @@ func TestSaturatesAbsurdVendorNumbers(t *testing.T) {
 	}
 }
 
+// A vendor temp of 59.9 arrives as 59899.999... milli-degrees in binary;
+// truncating stored 59899, below the warn band the "60°" display implied.
+// Utilisation past 100 is not a percentage the readout can name.
+func TestVendorTempRoundsAndUtilClamps(t *testing.T) {
+	devs := ParseNvidiaSMI([]byte("0, GPU, 59.9, 1024, 81920, 250, 300, 550.54.14\n"))
+	if len(devs) != 1 {
+		t.Fatalf("devices = %d", len(devs))
+	}
+	if devs[0].MilliC != 59900 {
+		t.Errorf("MilliC = %d, want 59900 (rounded, not truncated)", devs[0].MilliC)
+	}
+	if devs[0].UtilPct != 100 {
+		t.Errorf("UtilPct = %v, want clamped to 100", devs[0].UtilPct)
+	}
+	rocm := ParseRocmSMI([]byte(`{"card0":{"Temperature (Edge)":"59.9","GPU use (%)":"250"}}`))
+	if len(rocm) != 1 {
+		t.Fatalf("rocm devices = %d", len(rocm))
+	}
+	if rocm[0].MilliC != 59900 || rocm[0].UtilPct != 100 {
+		t.Errorf("rocm = %+v, want MilliC 59900 and UtilPct clamped to 100", rocm[0])
+	}
+}
+
 // vendorOrder is a package literal, so sorting its own keys and comparing the
 // result to a copy of those keys proves nothing. TestSampleOrdersVendorsAndIndices
 // drives Sample and pins the order the dashboard actually draws. What is left
