@@ -2127,7 +2127,7 @@ release: check-changelog check-changelog-covers check-api check-release-source s
 .PHONY: dist-clean
 dist-clean: ## drop files in dist/ that this $(VERSION) does not publish
 	@mkdir -p $(DIST)
-	@find $(DIST) -maxdepth 1 -type f ! -name '$(BINARY)_$(VERSION)_*' ! -name '$(BINARY)-sbom-$(VERSION)*' -delete
+	@find $(DIST) -maxdepth 1 -type f ! -name '$(BINARY)_$(VERSION)_*' ! -name '$(BINARY)-sbom-$(VERSION)*' -exec rm -f {} +
 	@rm -f $(DIST)/$(CHECKSUMS_ASSET)
 
 # The SBOM is named with a `-` where the binaries use `_`, so it needs its own

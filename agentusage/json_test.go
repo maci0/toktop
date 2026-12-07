@@ -179,7 +179,7 @@ func TestSatAddSaturates(t *testing.T) {
 // in the totals and then dropped on the way into the feed.
 func TestTokenCeilingIsTheEventBoundaryCeiling(t *testing.T) {
 	if maxSaneTokens != core.MaxEventTokens {
-		t.Fatalf("transcript ceiling = %d, event boundary ceiling = %d", maxSaneTokens, core.MaxEventTokens)
+		t.Fatalf("transcript ceiling = %d, event boundary ceiling = %d", maxSaneTokens, int64(core.MaxEventTokens))
 	}
 	if got := core.ClampEventTokens(maxSaneTokens); got != maxSaneTokens {
 		t.Fatalf("ClampEventTokens at the ceiling = %d, want %d", got, maxSaneTokens)
@@ -253,10 +253,13 @@ func TestCounter64RejectsOverflow(t *testing.T) {
 	if got := counter64(-1); got != 0 {
 		t.Fatalf("counter64(-1) = %d, want 0", got)
 	}
-	if got := counter(3_000_000_000); got != 3_000_000_000 {
+	// 3e9 overflows a 32-bit int, so the large-magnitude checks go through
+	// the int64 instantiation counter also serves (database columns);
+	// counter64 above already pins the same rejections at int width.
+	if got := counter(int64(3_000_000_000)); got != 3_000_000_000 {
 		t.Fatalf("counter(3e9) = %d, want 3e9", got)
 	}
-	if got := counter(math.MaxInt64); got != 0 {
+	if got := counter(int64(math.MaxInt64)); got != 0 {
 		t.Fatalf("counter(MaxInt64) = %d, want 0", got)
 	}
 }

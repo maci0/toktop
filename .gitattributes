@@ -3,6 +3,15 @@
 
 # Shipped images. `text=auto` only keeps them intact through content sniffing,
 # so name every format the tree carries rather than the one that has a PNG.
+# The screenshot encoder (scripts/screenshot.py) can also emit JPEG, GIF and
+# TIFF captures, and the favicon route serves .ico; name those too so a
+# regenerated capture on a CRLF checkout is never line-ending converted.
 *.png binary
 *.webp binary
 *.avif binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.tiff binary
+*.tif binary
+*.ico binary

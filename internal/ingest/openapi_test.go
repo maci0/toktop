@@ -303,7 +303,7 @@ func TestOpenAPIEventCapsMatchTheBounds(t *testing.T) {
 	// the constant beside it is what makes that spelling checkable.
 	props := propertySection(t, "Event", "prompt_tokens")
 	if core.MaxEventTokens != 1<<40 || !strings.Contains(props, "2^40") {
-		t.Errorf("the Event schema does not name the token ceiling core.MaxEventTokens (%d) spells as 2^40", core.MaxEventTokens)
+		t.Errorf("the Event schema does not name the token ceiling core.MaxEventTokens (%d) spells as 2^40", int64(core.MaxEventTokens))
 	}
 	if !strings.Contains(propertySection(t, "Event", "span_ms"), strconv.FormatInt(maxSpanMs, 10)) {
 		t.Errorf("the Event schema does not name the span bound (%d ms) the handler clamps with", maxSpanMs)

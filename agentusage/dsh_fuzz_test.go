@@ -6,6 +6,7 @@ package agentusage
 import (
 	"io"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -27,6 +28,10 @@ import (
 // inside the file and to land on a frame boundary, so the next poll cannot
 // resume inside a frame and re-read its bytes under a fresh offset.
 func FuzzConsumeZstdRecordWalk(f *testing.F) {
+	edge := int64(1) << 40
+	if edge > int64(math.MaxInt) {
+		edge = int64(math.MaxInt)
+	}
 	header := dshHeader("/tmp/work") + "\n"
 	msg := dshMessage(10, 2, 5) + "\n"
 	// One record split across two frames, which is what the carry exists for.
@@ -42,7 +47,9 @@ func FuzzConsumeZstdRecordWalk(f *testing.F) {
 		// dropped: the walk must still commit the frames it decoded.
 		[]byte(header),
 		// Counts at the edge of int, which is what the saturating add is for.
-		[]byte(dshMessageUsage(1<<40, 1<<40, 1<<40, 1<<40, 1<<40) + "\n"),
+		// 1<<40 overflows a 32-bit int, so the seed takes the largest int
+		// the build can hold there; the fuzzer still varies the bytes.
+		[]byte(dshMessageUsage(int(edge), int(edge), int(edge), int(edge), int(edge)) + "\n"),
 		// Not JSON at all, and a line longer than the record cap.
 		[]byte("not json\n\x00\xff\n" + string(make([]byte, 0))),
 		// A usage chunk repeats the message it follows and must not count.
