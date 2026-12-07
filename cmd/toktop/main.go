@@ -99,12 +99,9 @@ func runMain() int {
 	// Format for a parse failure comes from the flags that did parse as
 	// output flags. A bad value still reports itself, in the mode those
 	// flags selected, or in auto when they did not.
-	format := leading.mode
+	format := leading.modeName()
 	if absorbed, aerr := absorbOutput(leading, args); aerr == nil {
-		format = absorbed.mode
-		if absorbed.json {
-			format = "json"
-		}
+		format = absorbed.modeName()
 	}
 	// An unknown flag does not swallow a --help or --version written beside
 	// it: `toktop --help --bogus` printed the screen and exited 0 where it

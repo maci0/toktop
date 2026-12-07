@@ -144,6 +144,13 @@ func openCodeMessagePredicate() string {
 		AND ` + laterID + ` = m.id))`
 }
 
+// auditRead latches a failed auxiliary read under this store's label, so
+// the failure exits sessions and its per-query helpers share one
+// spelling of the label rather than sixteen copies that can drift.
+func (o openCodeUntimedSource) auditRead(err error) {
+	auditStoreRead("opencode auxiliary", o.path, err)
+}
+
 func (o openCodeUntimedSource) sessions(dirs []string, since time.Time) (_ map[string]map[string]sessionCounts, ok bool) {
 	o.path = openCodeSourcePath(o.path, dirs)
 	if o.path == "" || len(dirs) == 0 {
@@ -152,7 +159,7 @@ func (o openCodeUntimedSource) sessions(dirs []string, since time.Time) (_ map[s
 	h, err := openStore(o.path)
 	if err != nil {
 		if !storeAbsent(o.path) {
-			auditStoreRead("opencode auxiliary", o.path, err)
+			o.auditRead(err)
 		}
 		return nil, false
 	}
@@ -166,7 +173,7 @@ func (o openCodeUntimedSource) sessions(dirs []string, since time.Time) (_ map[s
 	defer cancel()
 	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		auditStoreRead("opencode auxiliary", o.path, err)
+		o.auditRead(err)
 		return nil, false
 	}
 	defer tx.Rollback()
@@ -182,7 +189,7 @@ func (o openCodeUntimedSource) sessionsTx(ctx context.Context, tx *sql.Tx, dirs 
 		EXISTS(SELECT 1 FROM pragma_table_info('event') WHERE name = 'created'),
 		EXISTS(SELECT 1 FROM pragma_table_info('event') WHERE name = 'seq'),
 		EXISTS(SELECT 1 FROM pragma_table_info('event') WHERE name = 'id')`).Scan(&applicable, &split, &timed, &sequenced, &eventID); err != nil {
-		auditStoreRead("opencode auxiliary", o.path, err)
+		o.auditRead(err)
 		return nil, false
 	}
 	counts := map[string]sessionCounts{}
@@ -202,75 +209,10 @@ func (o openCodeUntimedSource) sessionsTx(ctx context.Context, tx *sql.Tx, dirs 
 		if eventID {
 			eventKind = "(" + eventKind + ") AND m.id IS NOT NULL"
 		}
-		query := fmt.Sprintf(`SELECT session.id,
-			COALESCE(CAST(SUM(MAX(CAST(%s AS REAL), 0)) AS INTEGER), 0),
-			COALESCE(CAST(SUM(MAX(CAST(%s AS REAL), 0)) AS INTEGER), 0),
-			COALESCE(CAST(SUM(MAX(CAST(%s AS REAL), 0)) AS INTEGER), 0)
-			FROM %s AS session LEFT JOIN event m ON m.aggregate_id = session.id
-			AND %s AND %s
-			WHERE %s
-			GROUP BY session.id`, jsonToken("$.tokens.output"), jsonToken("$.tokens.input"), jsonToken("$.tokens.reasoning"),
-			sessionTable, eventKind, untimed, directoryPred(len(dirs), fold))
-		query = openCodeV2BoundCounters(query)
-		rows, err := tx.QueryContext(ctx, query, dirArgs(dirs, fold)...)
-		if err != nil {
-			auditStoreRead("opencode auxiliary", o.path, err)
+		if !o.sessionsTxTotals(ctx, tx, dirs, fold, sessionTable, eventKind, untimed, counts) {
 			return nil, false
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var id sql.NullString
-			var output, input, thinking sql.NullInt64
-			if err := rows.Scan(&id, &output, &input, &thinking); err != nil {
-				auditStoreRead("opencode auxiliary", o.path, err)
-				return nil, false
-			}
-			if id.Valid {
-				counts[id.String] = sessionCounts{output: int64(satAdd(counter64(output.Int64), counter64(thinking.Int64))), input: int64(counter64(input.Int64)), thinking: int64(counter64(thinking.Int64))}
-			}
-		}
-		if err := rows.Err(); err != nil {
-			auditStoreRead("opencode auxiliary", o.path, err)
-			return nil, false
-		}
-		contextTotal := openCodeContextTotal()
-		kind := eventKind
-		if sequenced {
-			kind = openCodeEventPredicate(true)
-			if baseline {
-				kind = "m.type IN ('session.usage.recorded.1', 'session.step.failed.1') AND (" + eventKind + " OR m.type = 'session.step.failed.1')"
-			}
-			if eventID {
-				kind = "(" + kind + ") AND m.id IS NOT NULL"
-			}
-		}
-		identity := "CAST(m.rowid AS TEXT)"
-		if eventID {
-			identity = "m.id"
-		}
-		query = fmt.Sprintf(`SELECT %s, CAST((%s) AS INTEGER)
-			FROM %s AS session CROSS JOIN event m
-			WHERE m.aggregate_id = session.id AND %s AND %s AND %s`,
-			identity, contextTotal, sessionTable, directoryPred(len(dirs), fold), untimed, kind)
-		rows, err = tx.QueryContext(ctx, query, dirArgs(dirs, fold)...)
-		if err != nil {
-			auditStoreRead("opencode auxiliary", o.path, err)
-			return nil, false
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id sql.NullString
-			var context int64
-			if err := rows.Scan(&id, &context); err != nil {
-				auditStoreRead("opencode auxiliary", o.path, err)
-				return nil, false
-			}
-			if id.Valid {
-				contexts["event\x00"+id.String] = sessionCounts{context: int64(counter64(context))}
-			}
-		}
-		if err := rows.Err(); err != nil {
-			auditStoreRead("opencode auxiliary", o.path, err)
+		if !o.sessionsTxContexts(ctx, tx, dirs, fold, sessionTable, untimed, contextKind(eventKind, sequenced, baseline, eventID), eventID, contexts) {
 			return nil, false
 		}
 		// A failure present at attach can become superseded only after attach.
@@ -282,100 +224,209 @@ func (o openCodeUntimedSource) sessionsTx(ctx context.Context, tx *sql.Tx, dirs 
 			if eventID {
 				kind = "(" + kind + ") AND m.id IS NOT NULL"
 			}
-			query := fmt.Sprintf(`SELECT session.id, m.seq,
-				COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0),
-				COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0),
-				COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0)
-				FROM %s AS session CROSS JOIN event m
-				WHERE m.aggregate_id = session.id AND %s AND %s AND %s`,
-				jsonToken("$.tokens.output"), jsonToken("$.tokens.input"), jsonToken("$.tokens.reasoning"),
-				sessionTable, directoryPred(len(dirs), fold), untimed, kind)
-			query = openCodeV2BoundCounters(query)
-			rows, err := tx.QueryContext(ctx, query, dirArgs(dirs, fold)...)
-			if err != nil {
-				auditStoreRead("opencode auxiliary", o.path, err)
-				return nil, false
-			}
-			defer rows.Close()
-			for rows.Next() {
-				var id sql.NullString
-				var seq, output, input, thinking int64
-				if err := rows.Scan(&id, &seq, &output, &input, &thinking); err != nil {
-					auditStoreRead("opencode auxiliary", o.path, err)
-					return nil, false
-				}
-				if id.Valid {
-					retries[fmt.Sprintf("%s\x00%d", id.String, seq)] = sessionCounts{output: int64(satAdd(counter64(output), counter64(thinking))), input: int64(counter64(input)), thinking: int64(counter64(thinking))}
-				}
-			}
-			if err := rows.Err(); err != nil {
-				auditStoreRead("opencode auxiliary", o.path, err)
+			if !o.sessionsTxRetries(ctx, tx, dirs, fold, sessionTable, untimed, kind, retries) {
 				return nil, false
 			}
 		}
 		if !o.since.IsZero() {
-			var hasFork bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name = 'fork_session_id')`, sessionTable).Scan(&hasFork); err != nil {
-				auditStoreRead("opencode auxiliary", o.path, err)
-				return nil, false
-			}
-			fork := ""
-			if hasFork {
-				fork = "AND (session.fork_session_id IS NULL OR m.time_created >= session.time_created)"
-			}
-			contextFork := fork
-			if sequenced {
-				fork += " AND " + openCodeMessagePredicate()
-				if !baseline {
-					contextFork = fork
-				}
-			}
-			ended := "0"
-			if sequenced {
-				// Retries can complete with exactly the same tokens as the previous attempt.
-				ended = `COALESCE((SELECT MAX(e.seq) FROM event e WHERE e.aggregate_id = session.id AND e.type IN ('session.step.ended.1', 'session.step.failed.1') AND ` + strings.ReplaceAll(jsonToken("$.assistantMessageID"), "m.data", "e.data") + ` = m.id), 0)`
-			}
-			query = fmt.Sprintf(`SELECT m.id, CAST((%s) AS INTEGER), COALESCE(%s, ''), %s,
-				COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0),
-				COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0),
-				COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0), %s
-				FROM %s AS session CROSS JOIN session_message m
-				WHERE m.session_id = session.id AND m.id IS NOT NULL AND m.type = 'assistant' AND %s
-				AND COALESCE(CAST(%s AS INTEGER), m.time_created) = %d %s`,
-				contextTotal, jsonToken("$.tokens"), ended, jsonToken("$.tokens.output"), jsonToken("$.tokens.input"), jsonToken("$.tokens.reasoning"),
-				"CASE WHEN 1=1 "+fork+" THEN 1 ELSE 0 END", sessionTable, directoryPred(len(dirs), fold), jsonToken("$.time.completed"), o.since.UnixMilli(), contextFork)
-			query = openCodeV2BoundCounters(query)
-			messages, err := tx.QueryContext(ctx, query, dirArgs(dirs, fold)...)
-			if err != nil {
-				auditStoreRead("opencode auxiliary", o.path, err)
-				return nil, false
-			}
-			defer messages.Close()
-			for messages.Next() {
-				var id sql.NullString
-				var context, sequence, output, input, thinking int64
-				var included bool
-				var data []byte
-				if err := messages.Scan(&id, &context, &data, &sequence, &output, &input, &thinking, &included); err != nil {
-					auditStoreRead("opencode auxiliary", o.path, err)
-					return nil, false
-				}
-				if !id.Valid {
-					continue
-				}
-				contexts["message\x00"+id.String] = sessionCounts{context: int64(counter64(context)), content: sha256.Sum256(fmt.Appendf(data, "\x00%d", sequence))}
-				if included {
-					boundaryMessages[id.String] = sessionCounts{output: int64(satAdd(counter64(output), counter64(thinking))), input: int64(counter64(input)), thinking: int64(counter64(thinking)), sequence: sequence}
-				}
-			}
-			if err := messages.Err(); err != nil {
-				auditStoreRead("opencode auxiliary", o.path, err)
+			if !o.sessionsTxMessages(ctx, tx, dirs, fold, sessionTable, sequenced, baseline, contexts, boundaryMessages) {
 				return nil, false
 			}
 		}
 	}
 	noteStoreReadOK("opencode auxiliary", o.path)
 	return map[string]map[string]sessionCounts{o.path: counts, o.path + "\x00retry": retries, o.path + "\x00context": contexts, o.path + "\x00message": boundaryMessages}, true
+}
+
+// contextKind is the event predicate the per-event context read filters on:
+// the plain usage predicate, or — on a sequenced store — the sequenced one,
+// narrowed at a baseline attach to the recorded and failed kinds so a
+// context a failure reported still counts.
+func contextKind(eventKind string, sequenced, baseline, eventID bool) string {
+	kind := eventKind
+	if sequenced {
+		kind = openCodeEventPredicate(true)
+		if baseline {
+			kind = "m.type IN ('session.usage.recorded.1', 'session.step.failed.1') AND (" + eventKind + " OR m.type = 'session.step.failed.1')"
+		}
+		if eventID {
+			kind = "(" + kind + ") AND m.id IS NOT NULL"
+		}
+	}
+	return kind
+}
+
+// sessionsTxTotals fills counts with each session's summed counters. False
+// (already audited) means the read failed and no snapshot is usable.
+func (o openCodeUntimedSource) sessionsTxTotals(ctx context.Context, tx *sql.Tx, dirs []string, fold bool, sessionTable, eventKind, untimed string, counts map[string]sessionCounts) bool {
+	query := fmt.Sprintf(`SELECT session.id,
+		COALESCE(CAST(SUM(MAX(CAST(%s AS REAL), 0)) AS INTEGER), 0),
+		COALESCE(CAST(SUM(MAX(CAST(%s AS REAL), 0)) AS INTEGER), 0),
+		COALESCE(CAST(SUM(MAX(CAST(%s AS REAL), 0)) AS INTEGER), 0)
+		FROM %s AS session LEFT JOIN event m ON m.aggregate_id = session.id
+		AND %s AND %s
+		WHERE %s
+		GROUP BY session.id`, jsonToken("$.tokens.output"), jsonToken("$.tokens.input"), jsonToken("$.tokens.reasoning"),
+		sessionTable, eventKind, untimed, directoryPred(len(dirs), fold))
+	query = openCodeV2BoundCounters(query)
+	rows, err := tx.QueryContext(ctx, query, dirArgs(dirs, fold)...)
+	if err != nil {
+		o.auditRead(err)
+		return false
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id sql.NullString
+		var output, input, thinking sql.NullInt64
+		if err := rows.Scan(&id, &output, &input, &thinking); err != nil {
+			o.auditRead(err)
+			return false
+		}
+		if id.Valid {
+			counts[id.String] = sessionCounts{output: int64(satAdd(counter64(output.Int64), counter64(thinking.Int64))), input: int64(counter64(input.Int64)), thinking: int64(counter64(thinking.Int64))}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		o.auditRead(err)
+		return false
+	}
+	return true
+}
+
+// sessionsTxContexts fills contexts with each event's context size, keyed
+// "event\x00"+id. False (already audited) means the read failed.
+func (o openCodeUntimedSource) sessionsTxContexts(ctx context.Context, tx *sql.Tx, dirs []string, fold bool, sessionTable, untimed, kind string, eventID bool, contexts map[string]sessionCounts) bool {
+	identity := "CAST(m.rowid AS TEXT)"
+	if eventID {
+		identity = "m.id"
+	}
+	query := fmt.Sprintf(`SELECT %s, CAST((%s) AS INTEGER)
+		FROM %s AS session CROSS JOIN event m
+		WHERE m.aggregate_id = session.id AND %s AND %s AND %s`,
+		identity, openCodeContextTotal(), sessionTable, directoryPred(len(dirs), fold), untimed, kind)
+	rows, err := tx.QueryContext(ctx, query, dirArgs(dirs, fold)...)
+	if err != nil {
+		o.auditRead(err)
+		return false
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id sql.NullString
+		var context int64
+		if err := rows.Scan(&id, &context); err != nil {
+			o.auditRead(err)
+			return false
+		}
+		if id.Valid {
+			contexts["event\x00"+id.String] = sessionCounts{context: int64(counter64(context))}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		o.auditRead(err)
+		return false
+	}
+	return true
+}
+
+// sessionsTxRetries fills retries with each failed step's counters, keyed
+// session id and sequence. False (already audited) means the read failed.
+func (o openCodeUntimedSource) sessionsTxRetries(ctx context.Context, tx *sql.Tx, dirs []string, fold bool, sessionTable, untimed, kind string, retries map[string]sessionCounts) bool {
+	query := fmt.Sprintf(`SELECT session.id, m.seq,
+		COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0),
+		COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0),
+		COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0)
+		FROM %s AS session CROSS JOIN event m
+		WHERE m.aggregate_id = session.id AND %s AND %s AND %s`,
+		jsonToken("$.tokens.output"), jsonToken("$.tokens.input"), jsonToken("$.tokens.reasoning"),
+		sessionTable, directoryPred(len(dirs), fold), untimed, kind)
+	query = openCodeV2BoundCounters(query)
+	rows, err := tx.QueryContext(ctx, query, dirArgs(dirs, fold)...)
+	if err != nil {
+		o.auditRead(err)
+		return false
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id sql.NullString
+		var seq, output, input, thinking int64
+		if err := rows.Scan(&id, &seq, &output, &input, &thinking); err != nil {
+			o.auditRead(err)
+			return false
+		}
+		if id.Valid {
+			retries[fmt.Sprintf("%s\x00%d", id.String, seq)] = sessionCounts{output: int64(satAdd(counter64(output), counter64(thinking))), input: int64(counter64(input)), thinking: int64(counter64(thinking))}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		o.auditRead(err)
+		return false
+	}
+	return true
+}
+
+// sessionsTxMessages fills contexts (keyed "message\x00"+id) and
+// boundaryMessages with the messages completed at the attach instant.
+// False (already audited) means the read failed.
+func (o openCodeUntimedSource) sessionsTxMessages(ctx context.Context, tx *sql.Tx, dirs []string, fold bool, sessionTable string, sequenced, baseline bool, contexts, boundaryMessages map[string]sessionCounts) bool {
+	var hasFork bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name = 'fork_session_id')`, sessionTable).Scan(&hasFork); err != nil {
+		o.auditRead(err)
+		return false
+	}
+	fork := ""
+	if hasFork {
+		fork = "AND (session.fork_session_id IS NULL OR m.time_created >= session.time_created)"
+	}
+	contextFork := fork
+	if sequenced {
+		fork += " AND " + openCodeMessagePredicate()
+		if !baseline {
+			contextFork = fork
+		}
+	}
+	ended := "0"
+	if sequenced {
+		// Retries can complete with exactly the same tokens as the previous attempt.
+		ended = `COALESCE((SELECT MAX(e.seq) FROM event e WHERE e.aggregate_id = session.id AND e.type IN ('session.step.ended.1', 'session.step.failed.1') AND ` + strings.ReplaceAll(jsonToken("$.assistantMessageID"), "m.data", "e.data") + ` = m.id), 0)`
+	}
+	query := fmt.Sprintf(`SELECT m.id, CAST((%s) AS INTEGER), COALESCE(%s, ''), %s,
+		COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0),
+		COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0),
+		COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0), %s
+		FROM %s AS session CROSS JOIN session_message m
+		WHERE m.session_id = session.id AND m.id IS NOT NULL AND m.type = 'assistant' AND %s
+		AND COALESCE(CAST(%s AS INTEGER), m.time_created) = %d %s`,
+		openCodeContextTotal(), jsonToken("$.tokens"), ended, jsonToken("$.tokens.output"), jsonToken("$.tokens.input"), jsonToken("$.tokens.reasoning"),
+		"CASE WHEN 1=1 "+fork+" THEN 1 ELSE 0 END", sessionTable, directoryPred(len(dirs), fold), jsonToken("$.time.completed"), o.since.UnixMilli(), contextFork)
+	query = openCodeV2BoundCounters(query)
+	messages, err := tx.QueryContext(ctx, query, dirArgs(dirs, fold)...)
+	if err != nil {
+		o.auditRead(err)
+		return false
+	}
+	defer messages.Close()
+	for messages.Next() {
+		var id sql.NullString
+		var context, sequence, output, input, thinking int64
+		var included bool
+		var data []byte
+		if err := messages.Scan(&id, &context, &data, &sequence, &output, &input, &thinking, &included); err != nil {
+			o.auditRead(err)
+			return false
+		}
+		if !id.Valid {
+			continue
+		}
+		contexts["message\x00"+id.String] = sessionCounts{context: int64(counter64(context)), content: sha256.Sum256(fmt.Appendf(data, "\x00%d", sequence))}
+		if included {
+			boundaryMessages[id.String] = sessionCounts{output: int64(satAdd(counter64(output), counter64(thinking))), input: int64(counter64(input)), thinking: int64(counter64(thinking)), sequence: sequence}
+		}
+	}
+	if err := messages.Err(); err != nil {
+		o.auditRead(err)
+		return false
+	}
+	return true
 }
 
 // openCodeDBPath locates the session database. A relative data root stays

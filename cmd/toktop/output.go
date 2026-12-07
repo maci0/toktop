@@ -45,6 +45,16 @@ func (s *outputSpec) apply(mode string) error {
 	return nil
 }
 
+// modeName is the format spec selects: --json overrides whatever --output
+// said, so every caller that reports in the chosen format reads it here
+// rather than re-deriving the precedence.
+func (s outputSpec) modeName() string {
+	if s.json {
+		return "json"
+	}
+	return s.mode
+}
+
 // peelLeadingOutput takes -o, --output, and --json off the front of args.
 // Global flags are accepted before the command word. Flags after that stay
 // for the command's own parser, which drops the same spellings.
@@ -99,58 +109,41 @@ func longOutput(flagName string) string {
 // that parses its own FlagSet does not reject a global -o written after it,
 // and reports failures in the format its caller chose.
 func dropOutputFlagsMode(args []string) ([]string, string, error) {
-	spec := outputSpec{mode: "auto"}
 	var rest []string
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch {
-		case a == "--":
-			rest = append(rest, args[i:]...)
-			mode := spec.mode
-			if spec.json {
-				mode = "json"
-			}
-			return rest, mode, nil
-		case a == "--json":
-			if err := spec.apply("json"); err != nil {
-				return nil, "auto", err
-			}
-			spec.json = true
-		case a == "--output" || a == "-o":
-			if i+1 >= len(args) || outputValueMissing(args[i+1]) {
-				return nil, "auto", fmt.Errorf("%s needs a value (auto, text, or json)", longOutput(a))
-			}
-			if err := spec.apply(args[i+1]); err != nil {
-				return nil, "auto", err
-			}
-			i++
-		case strings.HasPrefix(a, "--output="):
-			if err := spec.apply(strings.TrimPrefix(a, "--output=")); err != nil {
-				return nil, "auto", err
-			}
-		case strings.HasPrefix(a, "-o="):
-			if err := spec.apply(strings.TrimPrefix(a, "-o=")); err != nil {
-				return nil, "auto", err
-			}
-		default:
-			rest = append(rest, a)
-		}
+	spec, err := scanOutputFlags(args, outputSpec{mode: "auto"}, func(a string) { rest = append(rest, a) })
+	if err != nil {
+		return nil, "auto", err
 	}
-	mode := spec.mode
-	if spec.json {
-		mode = "json"
-	}
-	return rest, mode, nil
+	return rest, spec.modeName(), nil
 }
 
 // absorbOutput reads -o, --output, and --json wherever they sit and folds
 // them into spec. A parse failure still has to know whether the failure
 // itself is reported as text or as the JSON envelope.
 func absorbOutput(spec outputSpec, args []string) (outputSpec, error) {
+	return scanOutputFlags(args, spec, nil)
+}
+
+// scanOutputFlags is the one anywhere-in-args output-flag scan both
+// dropOutputFlagsMode and absorbOutput ran as separate copies: a spelling
+// added to one (or a missing-value guard dropped from one) left the two
+// disagreeing about what a caller wrote. keep, when non-nil, collects the
+// arguments that are not output flags, which is dropOutputFlagsMode's rest;
+// absorbOutput passes nil because it only folds the flags into spec. The
+// scan stops at "--": everything past it is positional for every caller.
+// On error the spec as folded so far comes back with it, which absorbOutput
+// needs to report the failure in the chosen format; dropOutputFlagsMode
+// discards it and answers "auto".
+func scanOutputFlags(args []string, spec outputSpec, keep func(string)) (outputSpec, error) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
 		case a == "--":
+			if keep != nil {
+				for _, rest := range args[i:] {
+					keep(rest)
+				}
+			}
 			return spec, nil
 		case a == "--json":
 			if err := spec.apply("json"); err != nil {
@@ -172,6 +165,10 @@ func absorbOutput(spec outputSpec, args []string) (outputSpec, error) {
 		case strings.HasPrefix(a, "-o="):
 			if err := spec.apply(strings.TrimPrefix(a, "-o=")); err != nil {
 				return spec, err
+			}
+		default:
+			if keep != nil {
+				keep(a)
 			}
 		}
 	}
