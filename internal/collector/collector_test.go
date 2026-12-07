@@ -96,6 +96,10 @@ func TestLoopbackPortLoopback(t *testing.T) {
 		{"http://localhost:11434", true},
 		{"http://LOCALHOST:11434", true},
 		{"https://LocalHost", true},
+		// U+017F (long s) simple-folds onto "s" under EqualFold, so
+		// "localhoſt" passed as loopback and took a remote engine's process
+		// stats. FoldASCII keeps it out, the way the host guards fold.
+		{"http://localho\u017ft:11434", false},
 		{"http://127.0.0.1:8000", true},
 		{"http://127.0.0.5:8000", true},
 		{"http://[::1]:8000", true},

@@ -583,6 +583,7 @@ func TestPollLMStudioEnrichment(t *testing.T) {
 			w.Write([]byte(`{"data":[` +
 				`{"id":"cold","type":"llm","state":"not-loaded","max_context_length":4096},` +
 				`{"id":"embedder","type":"embeddings"},` +
+				`{"id":"longs","type":"llm","state":"load\u017fed"},` +
 				`{"id":"qwen","type":"llm","state":"loaded","max_context_length":8192}]}`))
 		default:
 			http.NotFound(w, r)

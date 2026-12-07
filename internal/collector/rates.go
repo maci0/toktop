@@ -5,12 +5,12 @@ import (
 	"net"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/procs"
 	"github.com/maci0/toktop/internal/provider"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Rates and the history they are drawn from: the per-endpoint counter
@@ -206,5 +206,10 @@ func loopbackPort(addr string) (port int, loopback bool) {
 		return 0, false
 	}
 	host := u.Hostname()
-	return httpPort(u), strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
+	// FoldASCII over NFC, the way every other host comparison in the tree
+	// folds one (endpoints.localHost, ingest.loopbackHostGuard): "localhost"
+	// is an ASCII literal, and EqualFold also folds U+017F (long s) onto "s",
+	// so "localhoſt" would pass as loopback and take a remote engine's process
+	// stats. The NFC composition keeps a decomposed spelling from splitting.
+	return httpPort(u), core.FoldASCII(norm.NFC.String(host)) == "localhost" || net.ParseIP(host).IsLoopback()
 }

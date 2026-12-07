@@ -122,12 +122,17 @@ func enrichLMStudio(ctx context.Context, base string, m *Metrics) bool {
 	}
 	m.Models = m.Models[:0]
 	for _, d := range v0.Data {
-		if d.Type != "" && !strings.EqualFold(d.Type, "llm") {
+		// FoldASCII, not EqualFold: "llm" and "loaded" are ASCII protocol
+		// tokens, and EqualFold's simple fold also maps U+212A onto "k" and
+		// U+017F onto "s". No letter of either token folds from a non-ASCII
+		// rune today, but folding a protocol token by Unicode orbit is the
+		// wrong rule to leave in place for the next token that gains an "s".
+		if d.Type != "" && core.FoldASCII(d.Type) != "llm" {
 			continue // embeddings and friends are noise here
 		}
 		// JIT-loading an unloaded catalog entry on 'p' burns VRAM and
 		// folds load time into TTFT. Missing state (older servers) stays.
-		if d.State != "" && !strings.EqualFold(d.State, "loaded") {
+		if d.State != "" && core.FoldASCII(d.State) != "loaded" {
 			continue
 		}
 		name := core.ModelName(d.ID)

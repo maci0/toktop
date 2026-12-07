@@ -78,8 +78,17 @@ func TailClusters(s string, n int) string {
 // ClampField composes s to NFC and caps it at n grapheme clusters, cutting
 // only between clusters. Identity fields (agent names, event ids) use this
 // so "café" spelled NFD (e + combining acute) and NFC (precomposed) stay one
-// name, and a retained emoji is never sliced in half. n <= 0 yields "".
+// name, and a retained emoji is never sliced in half. Ill-formed UTF-8 is
+// dropped, the way SanitizeText drops it, so the result is always valid
+// UTF-8: norm.NFC passes ill-formed bytes through unchanged, and a field
+// handed raw bytes (a /proc comm, a JSON string Go decoded anyway) would
+// otherwise store bytes no JSON encoder or terminal can carry. Dropping
+// rather than replacing with U+FFFD matches the sanitizer every caller
+// that runs one first already applies. n <= 0 yields "".
 func ClampField(s string, n int) string {
+	if !utf8.ValidString(s) {
+		s = dropIllFormed(s)
+	}
 	s = norm.NFC.String(s)
 	if n <= 0 {
 		return ""
@@ -91,6 +100,24 @@ func ClampField(s string, n int) string {
 		return s
 	}
 	return TruncateClusters(s, n)
+}
+
+// dropIllFormed returns s with every ill-formed UTF-8 byte removed, the
+// dropping SanitizeText does on its slow path. A genuine U+FFFD (three
+// bytes) is well-formed and stays.
+func dropIllFormed(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 {
+			i++
+			continue
+		}
+		b.WriteString(s[i : i+size])
+		i += size
+	}
+	return b.String()
 }
 
 // SnippetCap bounds how much of an error response body is quoted into

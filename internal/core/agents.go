@@ -15,6 +15,7 @@ import (
 	"cmp"
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -39,8 +40,15 @@ type AgentRate struct {
 // spellings of one name (a macOS-typed decomposed "café" beside a precomposed
 // one from a JSON sender) are one agent. Every consumer that groups, counts or
 // names agents keys on this; keying on the raw name instead lets one agent
-// show up as two rows, or be counted twice.
-func CanonicalAgent(name string) string { return norm.NFC.String(name) }
+// show up as two rows, or be counted twice. Ill-formed UTF-8 is dropped
+// first, the way ClampField drops it: a raw /proc comm or argv byte becomes
+// a map key here, and norm.NFC alone would pass the bytes through.
+func CanonicalAgent(name string) string {
+	if name == "" || utf8.ValidString(name) {
+		return norm.NFC.String(name)
+	}
+	return norm.NFC.String(dropIllFormed(name))
+}
 
 // Caps on the free-form text fields of an AgentEvent. One set of constants
 // because the two producers of an event (the ingest endpoint and the local

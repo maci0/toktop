@@ -15,6 +15,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/maci0/toktop/internal/core"
 )
 
 // maxChecksumsDecoded bounds decompressed checksums-archive bytes. The
@@ -93,7 +95,7 @@ func ChecksumFor(listing, name string) (string, bool) {
 		if _, err := hex.DecodeString(sum); err != nil {
 			continue
 		}
-		return strings.ToLower(sum), true
+		return core.FoldASCII(sum), true
 	}
 	return "", false
 }

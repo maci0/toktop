@@ -118,6 +118,24 @@ func TestClampFieldComposesToNFCAndCapsClusters(t *testing.T) {
 	}
 }
 
+// Ill-formed bytes pass norm.NFC unchanged. A field handed raw bytes
+// (a /proc comm, a JSON sender's invalid sequence) must come back valid
+// UTF-8, with a genuine U+FFFD kept whole.
+func TestClampFieldDropsIllFormedUTF8(t *testing.T) {
+	if got := ClampField("a\xffb", 10); got != "ab" || !utf8.ValidString(got) {
+		t.Errorf("ClampField(invalid) = %q, want %q valid UTF-8", got, "ab")
+	}
+	if got := ClampField("ok\uFFFD", 10); got != "ok\uFFFD" {
+		t.Errorf("ClampField(genuine U+FFFD) = %q, want unchanged", got)
+	}
+	if got := CanonicalAgent("a\xffb"); got != "ab" || !utf8.ValidString(got) {
+		t.Errorf("CanonicalAgent(invalid) = %q, want %q valid UTF-8", got, "ab")
+	}
+	if got := CanonicalAgent("cafe\u0301"); got != "caf\u00e9" {
+		t.Errorf("CanonicalAgent(NFD) = %q, want NFC", got)
+	}
+}
+
 // An engine-supplied model id reaches the dashboard, the probe body and the
 // --json report, so ModelName is the single place its size and character set
 // are settled.
