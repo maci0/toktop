@@ -100,6 +100,13 @@ func longOutput(flagName string) string {
 // The value is checked and then discarded: those commands do not change
 // their success bytes for the flag.
 func dropOutputFlags(args []string) ([]string, error) {
+	rest, _, err := dropOutputFlagsMode(args)
+	return rest, err
+}
+
+// dropOutputFlagsMode is dropOutputFlags plus the selected format, so a
+// subcommand reports failures in the format its caller chose.
+func dropOutputFlagsMode(args []string) ([]string, string, error) {
 	spec := outputSpec{mode: "auto"}
 	var rest []string
 	for i := 0; i < len(args); i++ {
@@ -107,33 +114,41 @@ func dropOutputFlags(args []string) ([]string, error) {
 		switch {
 		case a == "--":
 			rest = append(rest, args[i:]...)
-			return rest, nil
+			mode := spec.mode
+			if spec.json {
+				mode = "json"
+			}
+			return rest, mode, nil
 		case a == "--json":
 			if err := spec.apply("json"); err != nil {
-				return nil, err
+				return nil, "auto", err
 			}
 			spec.json = true
 		case a == "--output" || a == "-o":
 			if i+1 >= len(args) || outputValueMissing(args[i+1]) {
-				return nil, fmt.Errorf("%s needs a value (auto, text, or json)", longOutput(a))
+				return nil, "auto", fmt.Errorf("%s needs a value (auto, text, or json)", longOutput(a))
 			}
 			if err := spec.apply(args[i+1]); err != nil {
-				return nil, err
+				return nil, "auto", err
 			}
 			i++
 		case strings.HasPrefix(a, "--output="):
 			if err := spec.apply(strings.TrimPrefix(a, "--output=")); err != nil {
-				return nil, err
+				return nil, "auto", err
 			}
 		case strings.HasPrefix(a, "-o="):
 			if err := spec.apply(strings.TrimPrefix(a, "-o=")); err != nil {
-				return nil, err
+				return nil, "auto", err
 			}
 		default:
 			rest = append(rest, a)
 		}
 	}
-	return rest, nil
+	mode := spec.mode
+	if spec.json {
+		mode = "json"
+	}
+	return rest, mode, nil
 }
 
 // absorbOutput reads -o, --output, and --json wherever they sit and folds
@@ -238,6 +253,25 @@ type errorDoc struct {
 func usageFail(mode, msg string) int {
 	reportError(mode, "usage", strings.TrimPrefix(msg, "toktop: "), "")
 	return exitUsage
+}
+
+// usageError reports a subcommand usage failure in the selected format.
+// msg keeps the wording the text path already prints; that exact text
+// becomes the envelope message, so no text is lost between formats.
+func usageError(mode, msg, hint string) int {
+	// Text mode already carries any "toktop:" prefix in msg; the envelope
+	// message drops it, matching usageFail. Callers that print text
+	// themselves pass msg unchanged.
+	clean := strings.TrimPrefix(msg, "toktop: ")
+	reportError(mode, "usage", clean, hint)
+	return exitUsage
+}
+
+// isJSONFormat reports whether mode resolves to JSON (explicit json, or
+// auto off a terminal). Subcommands use it to suppress prose usage screens
+// in JSON mode, where the envelope is the whole of stderr's last line.
+func isJSONFormat(mode string) bool {
+	return resolvedFormat(mode) == "json"
 }
 
 // compactJSONIfPiped rewrites an indented document as one line when stdout

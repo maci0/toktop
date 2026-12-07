@@ -12,18 +12,19 @@ import (
 func runSchema(out io.Writer, args []string, mode string) int {
 	if len(args) > 0 && (isHelpArg(args[0]) || args[0] == "help") {
 		if len(args) > 1 {
-			return rejectExtra("toktop schema", args[1])
+			return rejectExtraMode(mode, "toktop schema", args[1])
 		}
 		return outputStatus(usage(out))
 	}
 	if len(args) > 0 && isVersionArg(args[0]) {
 		if len(args) > 1 {
-			return rejectExtra("toktop schema", args[1])
+			return rejectExtraMode(mode, "toktop schema", args[1])
 		}
 		_, err := fmt.Fprintln(out, "toktop", version)
 		return outputStatus(err)
 	}
-	rest, err := dropOutputFlags(args)
+	rest, ownMode, err := dropOutputFlagsMode(args)
+	mode = mergeCallerMode(mode, ownMode)
 	if err != nil {
 		reportError(mode, "usage", err.Error(), "see 'toktop --help'")
 		return exitUsage
@@ -123,6 +124,12 @@ func newSchema(ver string) schemaDoc {
 			{Name: "ok", Type: "boolean"},
 			{Name: "out_tok_per_s", Type: "number"},
 			{Name: "in_tok_per_s", Type: "number"},
+			{Name: "kind", Type: "string"},
+			{Name: "models", Type: "array", Items: &schemaTypeNode{Type: "string"}},
+			{Name: "running", Type: "integer"},
+			{Name: "waiting", Type: "integer"},
+			{Name: "kv_cache_pct", Type: "number"},
+			{Name: "ttft_ms", Type: "number", Nullable: true},
 		},
 	}
 	return schemaDoc{
@@ -170,7 +177,7 @@ func newSchema(ver string) schemaDoc {
 					{Name: "version", Type: "string"},
 					{Name: "demo", Type: "boolean"},
 					{Name: "demo_seed", Type: "integer", Nullable: true},
-					{Name: "demo_origin", Type: "string"},
+					{Name: "demo_origin", Type: "string", Nullable: true, Description: "Present only when --origin was given."},
 					{Name: "at", Type: "string"},
 					{Name: "uptime_secs", Type: "number"},
 					{Name: "engines_up", Type: "integer"},
@@ -254,6 +261,9 @@ func schemaSelfFields() []schemaField {
 
 func snapshotArgs() []schemaArg {
 	return []schemaArg{
+		{Name: "--ingest", Type: "string", Description: "Agent-event endpoint address."},
+		{Name: "--no-hot-reload", Type: "boolean", Description: "Do not restart when the binary changes. Dashboard only."},
+		{Name: "--opencode-db", Type: "path", Description: "OpenCode SQLite database path for agent spend."},
 		{Name: "--demo", Type: "boolean", Description: "Simulated fleet, no engines and no network."},
 		{Name: "--once", Type: "boolean", Description: "Same run as the snapshot command."},
 		{Name: "--plain", Type: "boolean", Description: "Linear text report. Ignored when the snapshot is JSON."},

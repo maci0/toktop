@@ -88,12 +88,21 @@ func updateFlagSet() (*flag.FlagSet, *updateOpts) {
 // in another terminal lands in the session already open. Windows cannot exec
 // over a running image, so the dashboard exits and asks you to start it again.
 func runUpdate(ctx context.Context, out io.Writer, args []string) int {
-	rest, dropErr := dropOutputFlags(args)
+	return runUpdateMode(ctx, out, args, "text")
+}
+
+func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode string) int {
+	rest, mode, dropErr := dropOutputFlagsMode(args)
+	mode = mergeCallerMode(callerMode, mode)
 	if dropErr != nil {
-		fmt.Fprintf(os.Stderr, "toktop update: %s\n", dropErr)
+		msg := "toktop update: " + dropErr.Error()
+		if isJSONFormat(mode) {
+			return usageError(mode, msg, "see 'toktop update --help'")
+		}
+		fmt.Fprintln(os.Stderr, msg)
 		fs, _ := updateFlagSet()
 		updateUsage(os.Stderr, fs)
-		return 2
+		return exitUsage
 	}
 	args = rest
 	fs, opts := updateFlagSet()
@@ -113,14 +122,17 @@ func runUpdate(ctx context.Context, out io.Writer, args []string) int {
 	}
 	if parseErr != nil {
 		// Reported here rather than by the package, so the message and the
-		// usage screen under it both use the long flag spelling the help
-		// screen documents.
-		fmt.Fprintf(os.Stderr, "toktop update: %s\n", flagParseError(parseErr))
+		// usage screen under it both use the long flag spelling.
+		msg := "toktop update: " + flagParseError(parseErr)
+		if isJSONFormat(mode) {
+			return usageError(mode, msg, "see 'toktop update --help'")
+		}
+		fmt.Fprintln(os.Stderr, msg)
 		updateUsage(os.Stderr, fs)
-		return 2
+		return exitUsage
 	}
 	if fs.NArg() > 0 {
-		return rejectExtra("toktop update", fs.Arg(0))
+		return rejectExtraMode(mode, "toktop update", fs.Arg(0))
 	}
 	if opts.showHelp {
 		return outputStatus(updateUsage(out, fs))
@@ -131,20 +143,21 @@ func runUpdate(ctx context.Context, out io.Writer, args []string) int {
 	}
 
 	if err := selfupdate.ValidateRepo(opts.repo); err != nil {
-		// A bad --repo is a usage error, and every other one in this
-		// subcommand names its flag in long form and prints the usage screen
-		// under it. ValidateRepo writes the bare word "repo" because the
-		// library has no flag to name, so the flag is put back here.
-		fmt.Fprintf(os.Stderr, "toktop update: --%s\n", err)
+		// A bad --repo is a usage error naming its flag in long form.
+		msg := "toktop update: --" + err.Error()
+		if isJSONFormat(mode) {
+			return usageError(mode, msg, "see 'toktop update --help'")
+		}
+		fmt.Fprintln(os.Stderr, msg)
 		updateUsage(os.Stderr, fs)
-		return 2
+		return exitUsage
 	}
 
 	warnBlankGitHubToken()
 
 	rel, err := selfupdate.Check(ctx, opts.repo)
 	if err != nil {
-		return updateErr("cannot check for updates", err)
+		return updateErrMode(mode, "cannot check for updates", err)
 	}
 	code, newer := reportRelease(out, os.Stderr, rel, opts.check)
 	if code != 0 || !newer {
@@ -153,7 +166,7 @@ func runUpdate(ctx context.Context, out io.Writer, args []string) int {
 	fmt.Fprintf(os.Stderr, "toktop: installing %s...\n", rel.TagName)
 	path, err := selfupdate.Apply(ctx, rel)
 	if err != nil {
-		return updateErr("update failed", err)
+		return updateErrMode(mode, "update failed", err)
 	}
 	// Folded like every failure on this path: the install path is the
 	// running binary, usually under the operator's home, and this line
@@ -221,14 +234,24 @@ func releaseLine(found bool, rel *selfupdate.Release) string {
 	return fmt.Sprintf("New release: %s (running %s)\n", rel.TagName, version)
 }
 
-// updateErr maps a canceled context to the same 130 the --once path uses
-// for Ctrl+C, and prints a short cause instead of leaking context.Canceled.
-func updateErr(op string, err error) int {
+func updateErr(op string, err error) int { return updateErrMode("text", op, err) }
+
+// updateErrMode maps a canceled context to 130 and other failures to 1,
+// in the selected format.
+func updateErrMode(mode, op string, err error) int {
 	if errors.Is(err, context.Canceled) {
+		if isJSONFormat(mode) {
+			reportError(mode, "interrupted", "interrupted", "")
+			return 130
+		}
 		fmt.Fprintln(os.Stderr, "toktop: interrupted")
 		return 130
 	}
 	msg := core.RedactHome(err.Error())
+	if isJSONFormat(mode) {
+		reportError(mode, "failure", op+": "+msg, "")
+		return exitFailure
+	}
 	fmt.Fprintf(os.Stderr, "toktop: %s: %v\n", op, msg)
-	return 1
+	return exitFailure
 }

@@ -70,36 +70,16 @@ func runMain() int {
 		// for -o, and an unknown value is still a usage error.
 		switch args[0] {
 		case "update":
-			rest, err := dropOutputFlags(args[1:])
-			if err != nil {
-				reportError(leading.mode, "usage", err.Error(), "see 'toktop update --help'")
-				return exitUsage
-			}
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-			code := runUpdate(ctx, os.Stdout, rest)
+			code := runUpdateMode(ctx, os.Stdout, args[1:], leading.mode)
 			stop()
 			return code
 		case "help":
-			rest, err := dropOutputFlags(args[1:])
-			if err != nil {
-				reportError(leading.mode, "usage", err.Error(), "see 'toktop --help'")
-				return exitUsage
-			}
-			return runHelp(os.Stdout, rest)
+			return runHelpMode(os.Stdout, args[1:], leading.mode)
 		case "version":
-			rest, err := dropOutputFlags(args[1:])
-			if err != nil {
-				reportError(leading.mode, "usage", err.Error(), "see 'toktop version --help'")
-				return exitUsage
-			}
-			return runVersion(os.Stdout, rest)
+			return runVersionMode(os.Stdout, args[1:], leading.mode)
 		case "completion":
-			rest, err := dropOutputFlags(args[1:])
-			if err != nil {
-				reportError(leading.mode, "usage", err.Error(), "see 'toktop completion --help'")
-				return exitUsage
-			}
-			return runCompletion(os.Stdout, rest)
+			return runCompletionMode(os.Stdout, args[1:], leading.mode)
 		case "schema":
 			// No config, no credentials, no network: the document is this binary.
 			return runSchema(os.Stdout, args[1:], leading.mode)
@@ -151,10 +131,10 @@ func runMain() int {
 	// `toktop help update`, and `toktop --version extra` is a usage error
 	// like `toktop version extra`.
 	if f.showHelp {
-		return runHelp(os.Stdout, topFS.Args())
+		return runHelpMode(os.Stdout, topFS.Args(), format)
 	}
 	if f.showVer {
-		return runVersion(os.Stdout, topFS.Args())
+		return runVersionMode(os.Stdout, topFS.Args(), format)
 	}
 	log.SetFlags(0)
 
@@ -216,11 +196,11 @@ func runMain() int {
 	}
 	switch cmd {
 	case "help":
-		return runHelp(os.Stdout, remoteTargets)
+		return runHelpMode(os.Stdout, remoteTargets, format)
 	case "version":
-		return runVersion(os.Stdout, nil)
+		return runVersionMode(os.Stdout, nil, format)
 	case "completion":
-		return runCompletion(os.Stdout, remoteTargets)
+		return runCompletionMode(os.Stdout, remoteTargets, format)
 	}
 	// Targets are parsed here, before the TTY check below, so a malformed
 	// ssh:// URL is named as the mistake it is rather than reported as
@@ -394,8 +374,12 @@ func runMain() int {
 	default:
 		providers, sysFn, err := attachEngines(ctx, f, targets)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "toktop:", err)
-			return 2
+			if resolvedFormat(format) == "json" {
+				reportError(format, "failure", core.RedactHome(err.Error()), "")
+			} else {
+				fmt.Fprintln(os.Stderr, "toktop:", err)
+			}
+			return exitFailure
 		}
 
 		engineAddrs = func() []string {
@@ -480,9 +464,9 @@ func runMain() int {
 	if !f.noIngest && recorder != nil {
 		var srv *ingest.Server
 		var abort bool
-		srv, feedAddr, abort = startIngest(f, ingestSet, recorder, demoSrc, feedErr)
+		srv, feedAddr, abort = startIngestMode(f, ingestSet, recorder, demoSrc, feedErr, format)
 		if abort {
-			return 2
+			return exitFailure
 		}
 		if srv != nil {
 			defer srv.Close()
@@ -533,10 +517,19 @@ func runMain() int {
 // log because a run that silently ingests nothing looks exactly like a run
 // whose agents post nothing.
 func startIngest(f *cliFlags, ingestSet bool, recorder core.AgentRecorder, demoSrc *demo.Source, feedErr chan<- string) (srv *ingest.Server, addr string, abort bool) {
+	return startIngestMode(f, ingestSet, recorder, demoSrc, feedErr, "text")
+}
+
+func startIngestMode(f *cliFlags, ingestSet bool, recorder core.AgentRecorder, demoSrc *demo.Source, feedErr chan<- string, mode string) (srv *ingest.Server, addr string, abort bool) {
 	srv, err := ingest.New(f.ingest, recorder)
 	if err != nil {
 		if ingestSet {
-			fmt.Fprintf(os.Stderr, "toktop: --ingest %s unusable: %v\n", operatorText(f.ingest), err)
+			msg := fmt.Sprintf("--ingest %s unusable: %v", operatorText(f.ingest), err)
+			if resolvedFormat(mode) == "json" {
+				reportError(mode, "failure", msg, "")
+			} else {
+				fmt.Fprintf(os.Stderr, "toktop: %s\n", msg)
+			}
 			return nil, "", true
 		}
 		fmt.Fprintf(os.Stderr, "toktop: ingest disabled (%v)\n", err)

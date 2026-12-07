@@ -116,21 +116,21 @@ func unknownFlagIn(args []string) error {
 }
 
 // runCompletion implements `toktop completion <shell>`.
-func runCompletion(out io.Writer, args []string) int {
-	rest, dropErr := dropOutputFlags(args)
+func runCompletion(out io.Writer, args []string) int { return runCompletionMode(out, args, "text") }
+
+func runCompletionMode(out io.Writer, args []string, callerMode string) int {
+	rest, mode, dropErr := dropOutputFlagsMode(args)
+	mode = mergeCallerMode(callerMode, mode)
 	if dropErr != nil {
-		fmt.Fprintf(os.Stderr, "toktop completion: %s\n", dropErr)
+		msg := "toktop completion: " + dropErr.Error()
+		if isJSONFormat(mode) {
+			return usageError(mode, msg, "see 'toktop completion --help'")
+		}
+		fmt.Fprintln(os.Stderr, msg)
 		completionUsage(os.Stderr)
-		return 2
+		return exitUsage
 	}
 	args = rest
-	// An unknown flag does not swallow a --help or --version written beside
-	// it, the same rule the top-level command and update both apply and for
-	// the same reason: `toktop completion --help --bogus` printed the
-	// complaint where it now prints the screen that lists the flags.
-	// Only that one parse failure is answered; a leftover that is not a
-	// flag is still an unexpected argument, which is why the shell below is
-	// reached for anything else.
 	switch explicitHelpArg(args, unknownFlagIn(args)) {
 	case "help":
 		return outputStatus(completionUsage(out))
@@ -141,33 +141,40 @@ func runCompletion(out io.Writer, args []string) int {
 	if len(args) > 0 {
 		if isHelpArg(args[0]) {
 			if len(args) > 1 {
-				return rejectExtra("toktop completion", args[1])
+				return rejectExtraMode(mode, "toktop completion", args[1])
 			}
 			return outputStatus(completionUsage(out))
 		}
 		if isVersionArg(args[0]) {
 			if len(args) > 1 {
-				return rejectExtra("toktop completion", args[1])
+				return rejectExtraMode(mode, "toktop completion", args[1])
 			}
 			_, err := fmt.Fprintln(out, "toktop", version)
 			return outputStatus(err)
 		}
 	}
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "toktop completion: no shell given (see 'toktop completion --help')")
+		msg := "toktop completion: no shell given (see 'toktop completion --help')"
+		if isJSONFormat(mode) {
+			return usageError(mode, msg, "see 'toktop completion --help'")
+		}
+		fmt.Fprintln(os.Stderr, msg)
 		completionUsage(os.Stderr)
-		return 2
+		return exitUsage
 	}
 	shell := args[0]
 	if len(args) > 1 {
-		return rejectExtra("toktop completion", args[1])
+		return rejectExtraMode(mode, "toktop completion", args[1])
 	}
 	script, ok := completionScript(shell, topFlags(), topFS)
 	if !ok {
-		fmt.Fprintf(os.Stderr, "toktop completion: unknown shell %q, want one of %s (see 'toktop completion --help')\n",
-			shell, strings.Join(completionShells, ", "))
+		msg := fmt.Sprintf("toktop completion: unknown shell %q, want one of %s (see 'toktop completion --help')", shell, strings.Join(completionShells, ", "))
+		if isJSONFormat(mode) {
+			return usageError(mode, msg, "see 'toktop completion --help'")
+		}
+		fmt.Fprintln(os.Stderr, msg)
 		completionUsage(os.Stderr)
-		return 2
+		return exitUsage
 	}
 	_, err := io.WriteString(out, script)
 	return outputStatus(err)

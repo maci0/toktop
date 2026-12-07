@@ -206,6 +206,48 @@ func TestUsageJSONEnvelope(t *testing.T) {
 	}
 }
 
+func TestSubcommandJSONEnvelope(t *testing.T) {
+	bin := buildToktop(t)
+	for _, args := range [][]string{
+		{"-o", "json", "update", "--bogus"},
+		{"-o", "json", "update", "extra"},
+		{"-o", "json", "completion", "bogus"},
+		{"-o", "json", "completion"},
+		{"-o", "json", "help", "bogus"},
+		{"-o", "json", "version", "extra"},
+	} {
+		stdout, stderr, code := runToktop(t, bin, args...)
+		if code != exitUsage {
+			t.Fatalf("%v exit = %d, want %d\nstderr: %s", args, code, exitUsage, stderr)
+		}
+		if strings.TrimSpace(stdout) != "" {
+			t.Fatalf("%v stdout = %q, want empty", args, stdout)
+		}
+		var doc struct {
+			Error struct {
+				Kind    string `json:"kind"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(lastLine(stderr)), &doc); err != nil {
+			t.Fatalf("%v last stderr line is not the envelope: %v\n%s", args, err, stderr)
+		}
+		if doc.Error.Kind != "usage" || doc.Error.Message == "" {
+			t.Fatalf("%v error = %+v", args, doc.Error)
+		}
+		if strings.Contains(stderr, "Usage:") {
+			t.Fatalf("%v stderr carries a usage screen under the envelope:\n%s", args, stderr)
+		}
+	}
+	_, stderr, code := runToktop(t, bin, "-o", "text", "update", "--bogus")
+	if code != exitUsage || !strings.Contains(stderr, "Usage:") {
+		t.Fatalf("-o text update --bogus = %d, want 2 and the usage screen; stderr: %s", code, stderr)
+	}
+	if strings.HasPrefix(strings.TrimSpace(lastLine(stderr)), "{") {
+		t.Fatalf("-o text update --bogus ends in JSON:\n%s", stderr)
+	}
+}
+
 func TestSnapshotJSONAndText(t *testing.T) {
 	bin := buildToktop(t)
 	args := []string{"snapshot", "--demo", "--no-ingest", "--frames", "1", "--interval", "50ms"}

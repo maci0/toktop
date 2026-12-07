@@ -439,91 +439,116 @@ const unknownFlagPrefix = "flag provided but not defined: "
 // so a typo does not dump the top-level screen and look like success. A topic
 // names the command whose help applies, so the extra-argument message points
 // at the screen that would have answered it.
-func runHelp(out io.Writer, args []string) int {
-	rest, dropErr := dropOutputFlags(args)
+func runHelp(out io.Writer, args []string) int { return runHelpMode(out, args, "text") }
+
+func runHelpMode(out io.Writer, args []string, callerMode string) int {
+	rest, mode, dropErr := dropOutputFlagsMode(args)
+	mode = mergeCallerMode(callerMode, mode)
 	if dropErr != nil {
-		fmt.Fprintf(os.Stderr, "toktop: %s\n", dropErr)
-		return 2
+		return usageError(mode, "toktop: "+dropErr.Error(), "see 'toktop --help'")
 	}
 	args = rest
 	if len(args) == 0 || isHelpArg(args[0]) || args[0] == "help" {
 		if len(args) > 1 {
-			return rejectExtra("toktop help", args[1])
+			return rejectExtraMode(mode, "toktop help", args[1])
 		}
 		return outputStatus(usage(out))
 	}
-	// --version under help prints the version, as it does under `version` and
-	// under `update`: a flag that means the same thing in all three commands
-	// must not be a usage error in one of them.
 	if isVersionArg(args[0]) {
 		if len(args) > 1 {
-			return rejectExtra("toktop help", args[1])
+			return rejectExtraMode(mode, "toktop help", args[1])
 		}
 		return runVersion(out, nil)
 	}
 	switch args[0] {
 	case "update":
 		if len(args) > 1 {
-			return rejectExtra("toktop update", args[1])
+			return rejectExtraMode(mode, "toktop update", args[1])
 		}
 		return runUpdate(context.Background(), out, []string{"--help"})
 	case "completion":
 		if len(args) > 1 {
-			return rejectExtra("toktop completion", args[1])
+			return rejectExtraMode(mode, "toktop completion", args[1])
 		}
 		return outputStatus(completionUsage(out))
 	case "version":
 		if len(args) > 1 {
-			return rejectExtra("toktop version", args[1])
+			return rejectExtraMode(mode, "toktop version", args[1])
 		}
 		return outputStatus(usage(out))
 	case "schema", "snapshot", "dashboard":
 		if len(args) > 1 {
-			return rejectExtra("toktop "+args[0], args[1])
+			return rejectExtraMode(mode, "toktop "+args[0], args[1])
 		}
 		return outputStatus(usage(out))
 	}
 	if strings.HasPrefix(args[0], "-") {
-		// subcommandFlagHint, the hint `toktop --check` already gives: a flag
-		// that lives on `update` written after `help` is the same placement
-		// mistake as one written before it, and only this side was silent.
-		fmt.Fprintf(os.Stderr, "toktop: unknown option %q%s (see 'toktop --help')\n", args[0], subcommandFlagHint(args[0]))
-		return 2
+		msg := fmt.Sprintf("unknown option %q%s (see 'toktop --help')", args[0], subcommandFlagHint(args[0]))
+		if isJSONFormat(mode) {
+			return usageError(mode, msg, "see 'toktop --help'")
+		}
+		fmt.Fprintf(os.Stderr, "toktop: %s\n", msg)
+		return exitUsage
 	}
-	fmt.Fprintf(os.Stderr, "toktop: no help topic for %q (see 'toktop --help')\n", args[0])
-	return 2
+	msg := fmt.Sprintf("no help topic for %q (see 'toktop --help')", args[0])
+	if isJSONFormat(mode) {
+		return usageError(mode, msg, "see 'toktop --help'")
+	}
+	fmt.Fprintf(os.Stderr, "toktop: %s\n", msg)
+	return exitUsage
 }
 
-func rejectExtra(cmd, arg string) int {
-	fmt.Fprintf(os.Stderr, "%s: unexpected argument %q (see '%s --help')\n", cmd, arg, cmd)
-	return 2
+// mergeCallerMode folds a leading global format into a subcommand's own
+// -o handling. An explicit subcommand format wins when it is not auto;
+// a caller json/auto still applies when the subcommand named nothing.
+func mergeCallerMode(caller, own string) string {
+	if own == "" || own == "auto" {
+		if caller != "" {
+			return caller
+		}
+	}
+	if own != "" {
+		return own
+	}
+	return "auto"
 }
 
-// runVersion implements `toktop version`. --help prints top-level usage and
-// --version prints the version, matching what `toktop update` accepts; any
-// other extra argument is a usage error.
-func runVersion(out io.Writer, args []string) int {
-	rest, dropErr := dropOutputFlags(args)
+func rejectExtra(cmd, arg string) int { return rejectExtraMode("text", cmd, arg) }
+
+func rejectExtraMode(mode, cmd, arg string) int {
+	msg := fmt.Sprintf("%s: unexpected argument %q (see '%s --help')", cmd, arg, cmd)
+	if isJSONFormat(mode) {
+		return usageError(mode, msg, fmt.Sprintf("see '%s --help'", cmd))
+	}
+	fmt.Fprintln(os.Stderr, msg)
+	return exitUsage
+}
+
+// runVersion implements `toktop version`.
+func runVersion(out io.Writer, args []string) int { return runVersionMode(out, args, "text") }
+
+func runVersionMode(out io.Writer, args []string, callerMode string) int {
+	rest, mode, dropErr := dropOutputFlagsMode(args)
+	mode = mergeCallerMode(callerMode, mode)
 	if dropErr != nil {
-		fmt.Fprintf(os.Stderr, "toktop version: %s\n", dropErr)
-		return 2
+		return usageError(mode, "toktop version: "+dropErr.Error(), "see 'toktop version --help'")
 	}
 	args = rest
 	if len(args) > 0 {
 		if isVersionArg(args[0]) {
 			if len(args) > 1 {
-				return rejectExtra("toktop version", args[1])
+				return rejectExtraMode(mode, "toktop version", args[1])
 			}
 			_, err := fmt.Fprintln(out, "toktop", version)
 			return outputStatus(err)
 		}
 		if isHelpArg(args[0]) {
 			if len(args) > 1 {
-				return rejectExtra("toktop version", args[1])
+				return rejectExtraMode(mode, "toktop version", args[1])
 			}
 			return outputStatus(usage(out))
 		}
-		return rejectExtra("toktop version", args[0])
+		return rejectExtraMode(mode, "toktop version", args[0])
 	}
 	_, err := fmt.Fprintln(out, "toktop", version)
 	return outputStatus(err)
