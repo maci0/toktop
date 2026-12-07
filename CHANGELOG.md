@@ -15,6 +15,14 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Fixed
 
+- A damaged fresher copy of the host-key store no longer ends the recovery:
+  recovery now falls back to the next copy beside the store that still
+  parses, so a truncated `known_hosts.bak` does not hide a usable
+  `known_hosts.displaced` and force a re-pin of every host.
+- The site deploy and rollback markers moved from `dist/` to
+  `.toktop-site/`, outside the build-output directory, so no release sweep
+  that empties `dist/` can take the record of a live deploy; a rollback from
+  a checkout whose `dist/` was emptied still finds its marker.
 - Process listings (macOS ps, Windows CIM) and macOS lsof probes now cap the
   tool's stdout instead of buffering whatever it prints until its deadline,
   so a wedged or hostile PATH tool cannot exhaust memory on the dashboard

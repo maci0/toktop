@@ -164,7 +164,9 @@ What is worth stealing, corrupting, or denying:
   only when `interruptedWrite` finds a leftover staging file
   (`knownHostsTempPrefix`) or a displaced copy beside the store, and
   `restoreStore` rewrites the store from whichever copy is freshest under the
-  same condition. Two windows leave those marks: a kill between creating the
+  same condition, and a recovery that finds the fresher copy damaged falls
+  back to the next copy that parses rather than failing with a usable copy
+  beside the store (`readKnownHosts`). Two windows leave those marks: a kill between creating the
   temporary and renaming it over the store, and a kill between the two
   renames `replaceFile` makes on Windows. Their presence is what tells the
   two cases apart: the backup exists on every
@@ -614,7 +616,7 @@ Every externally reachable input, with its code location:
     the only entry point here a stranger can reach without holding anything
     (B9), and the only one that returns script to a browser.
 13. **Site deployment** (operator-run, not CI): `make site-deploy` and
-    `make site-rollback` take `dist/site.lock` and shell to
+    `make site-rollback` take `.toktop-site/site.lock` and shell to
     `bunx wrangler@4.126.0 deploy` / `rollback` inside `site/`, then poll
     `https://toktop.ai/health` 6 times, 10s apart, and exit non-zero when
     the site never answers `ok`; a failed deploy names
@@ -624,8 +626,8 @@ Every externally reachable input, with its code location:
     `SITE_ROLLED_BACK`, `SITE_HEALTH_URL`, `SITE_HEALTH_TRIES` and
     `SITE_HEALTH_WAIT` assignments; the target and function names are the
     anchors here, not their line numbers). A rollback undoes the most recent
-    deployment whoever shipped it, so a deploy records `dist/site.deployed`
-    and a rollback moves it to `dist/site.rolled-back`:
+    deployment whoever shipped it, so a deploy records `.toktop-site/site.deployed`
+    and a rollback moves it to `.toktop-site/site.rolled-back`:
     a second rollback finds that marker, says the undo is already on record,
     and exits 0 without calling wrangler. Neither marker is a third state, and
     it is a failure rather than a no-op: the site is broken, this machine
@@ -807,7 +809,7 @@ Deployment surface:
   Every other event stays capped, because a cap applied to the state it
   exists to expose buries that state.
   Deployment is a local make target, not a CI job: `make site-deploy`
-  takes `dist/site.lock`, records `dist/site.deployed` and the manifest of
+  takes `.toktop-site/site.lock`, records `.toktop-site/site.deployed` and the manifest of
   what it is about to upload, runs `bunx wrangler@4.126.0 deploy` with ambient
   Cloudflare credentials, polls
   `https://toktop.ai/health` 6 times at 10s,
@@ -1768,11 +1770,11 @@ Recorded as threats with locations; fixes do not happen in this document:
    registry compromise or a hijacked developer machine reaches the published
    site. The `/health` poll and `site-rollback` are the only recovery
    controls: the poll proves the site answers with its asset binding, not
-   that this tree is what answers, and `dist/site.lock` serializes the two
+   that this tree is what answers, and `.toktop-site/site.lock` serializes the two
    make targets against each other but not against a deploy run outside
    them. A rollback run
    twice is the one repeat that does damage here, which is why it needs
-   `dist/site.deployed`: it is a no-op rather than a second undo.
+   `.toktop-site/site.deployed`: it is a no-op rather than a second undo.
 8. **A watched transcript's own `cwd` decides session ownership** (Low): `owns` reads a working directory out of the session JSON
     and compares it to the watched directory
     (`owns` and `sameDir` in agentusage/transcript.go, the header read on the

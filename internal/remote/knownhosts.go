@@ -269,7 +269,8 @@ func readKnownHosts(path string) (map[string]string, error) {
 	if interruptedWrite(path) {
 		candidates = append(candidates, copiesByRecency(path)...)
 	}
-	for _, candidate := range candidates {
+	var copyErr error
+	for i, candidate := range candidates {
 		b, err := os.ReadFile(candidate)
 		if os.IsNotExist(err) {
 			continue
@@ -279,9 +280,27 @@ func readKnownHosts(path string) (map[string]string, error) {
 		}
 		store, err := parseKnownHosts(candidate, b)
 		if err != nil {
-			return nil, withRecoveryHint(err, path)
+			// The store itself is refused rather than replaced by a copy
+			// that parses, for the reason above. A copy is different: it is
+			// already the fallback, so a copy that does not parse is passed
+			// over for the next one rather than ending the recovery. A
+			// damaged fresher copy (a tail a filesystem lost) must not hide
+			// an older copy that still parses and holds pins.
+			if i == 0 {
+				return nil, withRecoveryHint(err, path)
+			}
+			if copyErr == nil {
+				copyErr = err
+			}
+			continue
 		}
 		return store, nil
+	}
+	if copyErr != nil {
+		// Every copy that could stand in for a lost store was tried and none
+		// parsed. Refuse rather than read as empty: reading as empty would
+		// re-trust every host silently.
+		return nil, copyErr
 	}
 	return map[string]string{}, nil
 }

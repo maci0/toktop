@@ -194,7 +194,12 @@ The exception is a write whose backup could not be written, which leaves
 `known_hosts.bak` a whole write behind; the warning toktop prints then, naming
 the path and the error, is the signal to read the `.displaced` copy instead.
 `readKnownHosts` makes the same choice on its own, freshest copy first
-(`copiesByRecency`, `internal/remote/knownhosts.go`), but only where a write
+(`copiesByRecency`, `internal/remote/knownhosts.go`), and a copy that does
+not parse is passed over for the next one rather than ending the recovery,
+so a damaged fresher `known_hosts.bak` does not hide a `known_hosts.displaced`
+that still parses (`TestReadKnownHostsFallsBackToAnOlderCopyThatParses` in
+`internal/remote/knownhosts_copy_fallback_test.go`). That applies only where
+a write
 was interrupted: a staging file or the displaced copy has to be sitting beside
 the store for the copies to be read at all (`interruptedWrite`). A store you
 removed yourself is the re-pin gesture, so the run after an `rm` re-pins
@@ -513,11 +518,11 @@ waits for `https://toktop.ai/health` to answer `ok` (the body names no
 version, so that is an availability check and not a confirmation of what is
 serving).
 
-The target acts only when `dist/site.deployed` exists, the marker
+The target acts only when `.toktop-site/site.deployed` exists, the marker
 `site-deploy` leaves behind, and the state with no marker is answered two
 ways rather than one:
 
-- `dist/site.rolled-back` exists, meaning a rollback from this tree already
+- `.toktop-site/site.rolled-back` exists, meaning a rollback from this tree already
   happened: the target prints why and exits 0 rather than rolling a second
   time. That is what stops a second rollback from undoing the first and putting
   the broken deployment back.
@@ -535,13 +540,13 @@ cd site && bunx wrangler@4.126.0 deployments list   # read what to go back to
 cd site && bunx wrangler@4.126.0 rollback [<version-id>]   # once, on a version read there
 ```
 
-Both markers live under `dist/`, which `make clean` sweeps around: the clean
-deletes everything else in `dist/` and leaves the two (`site.deployed`,
-`site.rolled-back`) where they are, because a build sweep is not entitled to
-take the record of a deployment that is live. Deleting `dist/` by hand does take
-them, and that is the state above: a rollback from that machine exits 2 and
-names the deployment list, instead of reporting "nothing to roll back" while the
-bad deployment is still live.
+Both markers live under `.toktop-site/`, outside `dist/`: the record of a
+deployment that is live is not build output, so no sweep that empties `dist/`
+may take it, and keeping it outside makes that structural rather than a
+keep-list every sweep has to remember. Deleting `.toktop-site/` by hand does
+take them, and that is the state above: a rollback from that machine exits 2
+and names the deployment list, instead of reporting "nothing to roll back"
+while the bad deployment is still live.
 
 A rollback reaches one version back. Further back than the platform's
 deployment history is a redeploy, not a rollback, and its source is git:

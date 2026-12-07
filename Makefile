@@ -305,20 +305,24 @@ WRANGLER    := 4.126.0
 SITE_HEALTH_URL   := https://toktop.ai/health
 SITE_HEALTH_TRIES := 6
 SITE_HEALTH_WAIT  := 10
-# Serializes site-deploy against site-deploy and site-rollback. Under dist/,
-# which .gitignore already covers, so a released lock is never committed.
-SITE_LOCK         := $(DIST)/site.lock
+# Serializes site-deploy against site-deploy and site-rollback. Under
+# .toktop-site/, which .gitignore covers, so a released lock is never
+# committed. The whole directory lives outside dist/: dist/ is a build-output
+# directory every release sweep empties, so a rollback record kept there
+# survives only while every sweep remembers to spare it. Outside it, no
+# sweep that touches dist/ can take the record of a live deploy.
+SITE_STATE        := .toktop-site
+SITE_LOCK         := $(SITE_STATE)/site.lock
 # `wrangler rollback` with no argument undoes whichever deployment is most
 # recent, whoever shipped it. That is the one operation here whose second run
 # does damage: a rollback of a rollback puts the version that broke back on
 # the site, at the exact moment somebody is trying to get away from it. These
 # two record whether a deploy from this tree is still waiting to be undone, so
 # the second rollback finds nothing of this tree's to undo and says so.
-# Directories, like the lock: dist-clean deletes the top-level files a release
-# must not ship and leaves these alone, and `make clean` moves them out of the
-# way and puts them back, because a marker that says a deploy of this tree is
-# live is the record a rollback needs and a build sweep is not entitled to
-# take. The one a deploy leaves behind holds a manifest of what it uploaded
+# Directories, like the lock, under $(SITE_STATE): no build sweep deletes
+# them, because a marker that says a deploy of this tree is live is the
+# record a rollback needs and a build sweep is not entitled to take it. The
+# one a deploy leaves behind holds a manifest of what it uploaded
 # (SITE_DEPLOYINFO), and a rollback moves it with the directory, so the
 # version that was undone stays on record.
 #
@@ -333,8 +337,8 @@ SITE_LOCK         := $(DIST)/site.lock
 # which is the version that was serving a moment ago, and a deploy that never
 # reached the platform leaves nothing to undo at all. The marker is a claim, not
 # a receipt, and the claim is cheap to make and cheap to keep.
-SITE_DEPLOYED     := $(DIST)/site.deployed
-SITE_ROLLED_BACK  := $(DIST)/site.rolled-back
+SITE_DEPLOYED     := $(SITE_STATE)/site.deployed
+SITE_ROLLED_BACK  := $(SITE_STATE)/site.rolled-back
 # -bindnow is the Go spelling of -Wl,-z,now: without it the linux ELF ships
 # partial RELRO, because the internal linker (CGO stays off) emits DT_BIND_NOW
 # for nothing. A no-op on darwin and windows, so one LDFLAGS covers PLATFORMS.
@@ -1100,10 +1104,10 @@ site-fmt: require-bun ## rewrite the included files with the BIOME formatter, th
 # alike: two of these running at once would leave whichever upload reached the
 # platform last, and a rollback racing a deploy restores whichever version
 # the platform happened to serve. mkdir is the portable lock (flock is not on
-# macOS); it lives under dist/, and `make clean` refuses to run while the
-# directory is there, since a lock nobody holds is not a lock and a `rm -rf
-# dist` beside a running deploy would free one. A lock left by a dead process
-# is removed by hand, which is what the refusal says.
+# macOS); it lives under $(SITE_STATE)/, and `make clean` refuses to run while
+# the directory is there, since a lock nobody holds is not a lock and removing
+# $(SITE_STATE)/ beside a running deploy would free one. A lock left by a dead
+# process is removed by hand, which is what the refusal says.
 #
 # $(SITE_GUARD) opens the recipe: one shell takes the lock, arms the trap that
 # releases it, and defines wait_for_site for the recipe to call once the
@@ -1124,14 +1128,15 @@ site-fmt: require-bun ## rewrite the included files with the BIOME formatter, th
 # without naming it, so it is named here; the check is a command -v, so it
 # costs nothing and the health poll's own --max-time still bounds the rest.
 define SITE_GUARD
-# The lock below is a directory under $(DIST), so $(DIST) has to exist first.
+# The lock below is a directory under $(SITE_STATE)/, so $(SITE_STATE)/ has to
+# exist first.
 # The failure is named here rather than left to the lock: taking the lock
 # without its parent answers the same "cannot create directory" the mkdir above
 # did, and the branch after it reads that as another deploy or rollback holding
 # the lock, which sends the operator looking for a process instead of at a
 # read-only or full filesystem.
-mkdir -p $(DIST) || { \
-	echo "make: cannot create $(DIST), and the deploy lock, the deploy record and the health poll all live under it" >&2; \
+mkdir -p $(SITE_STATE) || { \
+	echo "make: cannot create $(SITE_STATE), and the deploy lock, the deploy record and the health poll all live under it" >&2; \
 	echo "  fix the directory (permissions, a full disk), then run the target again" >&2; \
 	exit 1; \
 }; \
@@ -1957,13 +1962,11 @@ pr: ## every PR merge gate except the OS matrix: ci + site-lint + site-check + c
 # touches regular files at depth 1 and leaves the lock alone; this is the one
 # target that does not.
 .PHONY: clean
-# The two site markers are build output by location and not by nature: they
-# record that a deploy from this tree is still live and waiting to be undone,
-# and dist-clean already leaves them alone for that reason. A clean that took
-# them would make `make site-rollback` refuse with "nothing to roll back" while
-# the deployment it would have undone is the one serving, and a routine clean
-# is exactly what somebody runs first when the site looks wrong. So the sweep
-# deletes everything else in dist/ and leaves the two where they are.
+# The two site markers live under $(SITE_STATE)/, outside dist/, so this sweep
+# cannot take them by construction. A clean that took them would make
+# `make site-rollback` refuse with "nothing to roll back" while the deployment
+# it would have undone is the one serving, and a routine clean is exactly what
+# somebody runs first when the site looks wrong.
 clean: ## remove build artifacts, keeping the site deploy and rollback markers
 	@if [ -d $(SITE_LOCK) ]; then \
 		echo "make clean: $(SITE_LOCK) is held; a site deploy or rollback is running." >&2; \
@@ -1972,9 +1975,6 @@ clean: ## remove build artifacts, keeping the site deploy and rollback markers
 	fi
 	@if [ -d $(DIST) ]; then \
 		for entry in $(DIST)/* $(DIST)/.[!.]*; do \
-			case "$$(basename $$entry)" in \
-				$(notdir $(SITE_DEPLOYED))|$(notdir $(SITE_ROLLED_BACK))) continue ;; \
-			esac; \
 			rm -rf "$$entry"; \
 		done; \
 	fi

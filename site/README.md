@@ -10,7 +10,7 @@ make site-rollback  # undo the last deploy, back to the version before it, then 
 Both targets pin the wrangler version (the Makefile's `WRANGLER`, read by the
 target) and the bun version (`.bun-version`, the same file CI installs), so a
 deploy cannot depend on whatever happens to be on the operator's PATH. Both
-take `dist/site.lock` and both wait for `/health` when they finish, so neither
+take `.toktop-site/site.lock` and both wait for `/health` when they finish, so neither
 a rollback nor a deploy can report success over a site that is not answering.
 The `/health` wait is a `curl`, so both targets refuse to start without one:
 a missing curl fails every attempt for a reason that has nothing to do with
@@ -28,17 +28,17 @@ so a Worker or a capture that is only on the operator's machine would come
 back on the next deploy and go to production held by no commit. Pass
 `ALLOW_DIRTY=1` to deploy anyway, and the deploy says so in the manifest
 below rather than passing it over. What a deploy uploaded is recorded in
-`dist/site.deployed/manifest`: the commit, the `wrangler` and `bun` pins, and
+`.toktop-site/site.deployed/manifest`: the commit, the `wrangler` and `bun` pins, and
 the digests of `worker.js` and of the captures. A rollback moves that
-directory to `dist/site.rolled-back` with the manifest still in it, so the
-version that was undone is on record too. Both are under `dist/`, and
-`make clean` keeps them there, deleting the rest of `dist/` around them.
+directory to `.toktop-site/site.rolled-back` with the manifest still in it, so the
+version that was undone is on record too. Both are under `.toktop-site/`,
+outside `dist/`, so no build sweep that empties `dist/` can take them.
 
 `make site-rollback` runs once. `wrangler rollback` with no version undoes
 whichever deployment is most recent, whoever shipped it, so running the undo
 twice rolls back a rollback and puts the version that broke back on the site.
-A deploy that reported success leaves `dist/site.deployed` behind, and a
-rollback moves it to `dist/site.rolled-back`: a second rollback finds that,
+A deploy that reported success leaves `.toktop-site/site.deployed` behind, and a
+rollback moves it to `.toktop-site/site.rolled-back`: a second rollback finds that,
 says the first undo is already on record, and exits 0 without calling wrangler
 at all. Neither marker means this machine deployed nothing that is serving, or
 is not the checkout that did, and that is the state where the site is broken
@@ -48,14 +48,15 @@ other ways back, then exits 2 rather than 0, because a bad Worker left live
 behind an exit code that reads "nothing to do" is the outcome the run exists to
 prevent. It stops there on purpose: only the deployment list says which version
 to go back to, and a rollback guessed at on the wrong machine is the damage the
-markers exist to prevent. The markers are directories under `dist/`, so `make
-dist-clean` leaves them alone and `make clean` leaves them alone too. A clean
-that took them would put every rollback into that exit-2 state, which is why a
-routine clean, the first thing somebody runs when the site looks wrong, keeps
-them. The deploy lock is
-held the same way, and `make clean` refuses while it is held: removing `dist/`
-out from under a running deploy would free a lock nobody is watching and let a
-second upload race the first. They record what
+markers exist to prevent. The markers are directories under `.toktop-site/`,
+outside `dist/`, so `make dist-clean` and `make clean` cannot take them even
+by accident: a sweep that empties the build directory leaves this directory
+alone because it never looks there. A clean that took them would put every
+rollback into that exit-2 state, which is why a routine clean, the first
+thing somebody runs when the site looks wrong, must not reach them. The
+deploy lock is held the same way, and `make clean` refuses while it is held:
+removing `.toktop-site/` out from under a running deploy would free a lock
+nobody is watching and let a second upload race the first. They record what
 this tree did, not what the site is serving, so a rollback from a machine that
 never ran `make site-deploy` is a question answered on the platform's list, not
 a guess this target makes.

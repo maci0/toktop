@@ -279,7 +279,7 @@ in day-to-day work:
 | `make site-check` | `bun test site/` |
 | `make site-assets` | rebuild the shipped dashboard captures in `site/public/` from `docs/images/dashboard.png`, then run `bun test site/` (needs `magick`, `avifenc`, and the pinned `bun`) |
 | `make readme-assets` | rebuild the README's dashboard capture in `docs/images/dashboard.avif` from the same source frame, then run `bun test site/` (same tools) |
-| `make site-deploy` | run `site-lint`, `site-check`, and `check-deploy-source`, then record what it is about to upload in `dist/site.deployed/manifest` *before* deploying the site Worker at the `WRANGLER` pin, and poll `/health` (the record lands first, so a run killed mid-deploy still leaves `make site-rollback` something to undo) |
+| `make site-deploy` | run `site-lint`, `site-check`, and `check-deploy-source`, then record what it is about to upload in `.toktop-site/site.deployed/manifest` *before* deploying the site Worker at the `WRANGLER` pin, and poll `/health` (the record lands first, so a run killed mid-deploy still leaves `make site-rollback` something to undo) |
 | `make check-site-records` | fail unless `site-deploy` records the deploy before it calls wrangler and `site-rollback` consumes that record before it does (`make check` runs it) |
 | `make check-site-rollback-states` | fail unless `site-rollback` keeps a rollback this tree already did at exit 0 and answers a machine with no deploy record at a non-zero exit naming the platform's deployment list (`make check` runs it) |
 | `make check-wrangler-doc` | fail unless CONTRIBUTING.md's login command and docs/THREAT_MODEL.md's deploy path name the Makefile's `WRANGLER` pin (`make pr` and `site-deploy` run it) |
@@ -320,11 +320,11 @@ OAuth token in `~/.wrangler`. The two come from the Cloudflare dashboard
 (My Profile, API Tokens) and from the account's Workers overview; nothing
 about them belongs in this repository, and no CI job deploys the site.
 
-The Makefile takes `dist/site.lock` for the whole of either target, so a
+The Makefile takes `.toktop-site/site.lock` for the whole of either target, so a
 second deploy or a rollback on another machine will not run against the
 Worker at the same time. `make clean` refuses while that lock is held, since
-removing `dist/` from under a running deploy would free it. That lock is per
-checkout: `dist/` is gitignored, so
+removing `.toktop-site/` from under a running deploy would free it. That lock
+is per checkout: `.toktop-site/` is gitignored, so
 two clones can each hold it. The platform's own deployment history is what
 resolves a genuine collision, through the Cloudflare dashboard's deploy log.
 
