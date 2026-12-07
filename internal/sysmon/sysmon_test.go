@@ -256,6 +256,8 @@ func TestSourceOutageIsAuditedOnceAndRecoveryOnce(t *testing.T) {
 	defer func() { audit = old }()
 
 	source := "test.source/" + t.Name()
+	sourceRuns.Delete(source)
+	t.Cleanup(func() { sourceRuns.Delete(source) })
 	// A source that was never failing stays silent, or every platform's first
 	// successful sample would write a line.
 	noteSourceOK(source)

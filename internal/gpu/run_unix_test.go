@@ -166,6 +166,8 @@ func TestRunAuditsOutageOnceAndRecovery(t *testing.T) {
 	defer cancel()
 
 	const tool = "/nonexistent/vendor-cli"
+	runState.Delete(tool)
+	t.Cleanup(func() { runState.Delete(tool) })
 	for range 3 {
 		if _, ok := run(ctx, tool, tool, nil, "--query"); ok {
 			t.Fatalf("run reported success for a tool that does not exist")
@@ -211,6 +213,8 @@ func TestOutageLatchIsKeyedByToolName(t *testing.T) {
 	defer cancel()
 
 	const tool = "toktop-vendor-cli-name-latch"
+	runState.Delete(tool)
+	t.Cleanup(func() { runState.Delete(tool) })
 	if _, ok := run(ctx, tool, "/nonexistent/vendor-cli-one", nil, "--query"); ok {
 		t.Fatal("run reported success for a tool that does not exist")
 	}

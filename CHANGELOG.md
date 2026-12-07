@@ -24,6 +24,8 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 - The ingest OpenAPI schema no longer declares `minLength: 1` on `id`, which
   the server has always read as omitted, and now documents that a mixed
   Latin/Cyrillic/Greek `agent` name collapses to `anonymous`.
+- Provider version retry and refresh windows now age on the collector clock, so a seeded replay decides the version readout from its timeline rather than wall time.
+- The plain report now stays unstyled through help and startup, so the screen-reader path never meets drawn-frame styling.
 
 ## [0.27.0] - 2026-11-04
 
