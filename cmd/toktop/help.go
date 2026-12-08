@@ -207,6 +207,9 @@ Environment (a flag always wins over the variable it mirrors):
                           set but blank is named, and carries no token
   SSH_AUTH_SOCK           ssh-agent socket for ssh:// targets
   NO_COLOR                recognized by the terminal renderer, as usual
+  LC_ALL / LANG           display locale for number formatting and agent-name
+                          ordering; LC_ALL wins, an unparsable value falls
+                          back to the root locale
   TOKTOP_SCREENSHOT_FONT  read by scripts/screenshot.py, not by this binary;
                           recognized here so an export of it is not reported
                           as a typo

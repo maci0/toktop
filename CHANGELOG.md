@@ -13,6 +13,12 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
+- `LC_ALL` / `LANG` are now documented in `--help` and the README
+  environment table as the display-locale variables they are: `LC_ALL`
+  wins, and an unparsable value falls back to the root locale.
+- `OPENCODE_DB=:memory:` with `--opencode-db` is now named at startup
+  instead of silently leaving opencode reporting no tokens.
+
 ## [0.28.0] - 2026-12-07
 
 ### Fixed

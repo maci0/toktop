@@ -607,7 +607,7 @@ func TestWarnIgnoredXDGHome(t *testing.T) {
 		{name: "absolute passes", opencodeDB: true, sshTarget: true, agents: true, dataHome: abs, configHome: abs, kimiHome: kimiHome},
 		{name: "relative data home is named", opencodeDB: true, dataHome: "share", wantStderr: []string{"$XDG_DATA_HOME", "each agent's working directory"}},
 		{name: "absolute database bypasses data home", opencodeDB: true, dataHome: "share", dbPath: filepath.Join(abs, "custom.db")},
-		{name: "memory database bypasses data home", opencodeDB: true, dataHome: "share", dbPath: ":memory:"},
+		{name: "memory database bypasses data home and is named", opencodeDB: true, dataHome: "share", dbPath: ":memory:", wantStderr: []string{"$OPENCODE_DB", ":memory:"}},
 		{name: "relative config home is named", sshTarget: true, configHome: "cfg", wantStderr: []string{"$XDG_CONFIG_HOME"}},
 		{name: "relative kimi home is named", agents: true, kimiHome: "kimi", wantStderr: []string{"$KIMI_CODE_HOME"}},
 		{
@@ -861,6 +861,7 @@ func documentedEnvVars() []string {
 		screenshotFontEnv,
 		"NO_COLOR",
 	}
+	names = append(names, core.LocaleEnvVars...)
 	names = append(names, bearerEnvVars[:]...)
 	for _, e := range frameEnvVars {
 		names = append(names, e.name)
@@ -2790,7 +2791,7 @@ func TestKnownForeignEnvCoversEveryReader(t *testing.T) {
 	// fires on Path, TERM and ProgramFiles rather than on a misspelling. The
 	// exclusion is asserted so the list cannot quietly grow to cover them and
 	// turn every ordinary variable into a warning.
-	for _, name := range []string{"HOME", "USER", "USERNAME", "PROCESSOR_IDENTIFIER", "WINDIR"} {
+	for _, name := range []string{"HOME", "USER", "USERNAME", "PROCESSOR_IDENTIFIER", "WINDIR", "LC_ALL", "LANG"} {
 		if slices.Contains(known, name) {
 			t.Errorf("nearMissNames() lists $%s, which is too short or platform-named to check", name)
 		}

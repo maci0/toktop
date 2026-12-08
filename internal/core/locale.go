@@ -2,7 +2,7 @@
 // agent names tied on rate, which sortRates orders, and the header the
 // dashboard draws them in. There is no catalog and no locale setting to
 // switch: the locale is read once from the environment the operator already
-// has, LANG then LC_ALL's language, falling back to the root collation.
+// has, LC_ALL then LANG, falling back to the root collation.
 //
 // The detection is beside the ordering it serves, in core, because the
 // sort lives here and the UI only renders its result. An unknown or
@@ -21,6 +21,12 @@ import (
 	"golang.org/x/text/language"
 )
 
+// LocaleEnvVars are the environment variables the display locale is read
+// from, in precedence order: LC_ALL wins over LANG, as POSIX requires.
+// Named here beside the reader, so --help, the README table and the
+// near-miss check cannot drift from the names this code actually reads.
+var LocaleEnvVars = []string{"LC_ALL", "LANG"}
+
 // agentCollator is built once, lazily, from the process locale. Collation
 // is per comparison dear, so the built collator is shared; it is safe for
 // concurrent use.
@@ -38,7 +44,7 @@ func DisplayTag() language.Tag { return displayTagOnce() }
 func displayTag() language.Tag { return DisplayTag() }
 
 func displayTagFromEnv() language.Tag {
-	for _, env := range []string{"LC_ALL", "LANG"} {
+	for _, env := range LocaleEnvVars {
 		v := strings.TrimSpace(os.Getenv(env))
 		if v == "" {
 			continue

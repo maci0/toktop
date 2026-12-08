@@ -212,6 +212,9 @@ func warnIgnoredXDGHome(opencodeDB, sshTargets, agents bool) {
 	// Trimmed the way the readers trim: a padded absolute value resolves in
 	// the reader and must not warn as relative here.
 	dbName := strings.TrimSpace(os.Getenv(agentusage.OpenCodeDBEnv))
+	if opencodeDB && dbName == ":memory:" {
+		fmt.Fprintf(os.Stderr, "toktop: $%s is :memory:; opencode's session database cannot be read from memory, so opencode reports no tokens\n", agentusage.OpenCodeDBEnv)
+	}
 	if data := strings.TrimSpace(os.Getenv(agentusage.XDGDataHomeEnv)); opencodeDB && data != "" && !filepath.IsAbs(data) && !filepath.IsAbs(dbName) && dbName != ":memory:" {
 		fmt.Fprintf(os.Stderr, "toktop: $%s is relative; OpenCode databases resolve from each agent's working directory\n", agentusage.XDGDataHomeEnv)
 	}
@@ -700,6 +703,9 @@ func knownForeignEnv() []string {
 		remote.XDGConfigHomeEnv,
 		remote.AgentSockEnv,
 		selfupdate.TokenEnv,
+		// The display locale (LC_ALL, LANG) is deliberately absent: at six
+		// and four characters neither reaches the near-miss pass
+		// (nearMissMinLen), the same short-name exclusion as HOME.
 	}
 	// The bearer chain's other name is OMNIROUTE_API_KEY: the program reads
 	// it, it is the first source a token is resolved from, and a misspelling

@@ -990,6 +990,7 @@ completed into a subcommand name.
 | `KIMI_CODE_HOME` | with `--agents`: directory under which kimi's `sessions` are read (default `~/.kimi-code`); a relative value is ignored and named at startup, and so is an absolute one with no `sessions` directory under it |
 | `SSH_AUTH_SOCK` | ssh-agent socket for `ssh://` targets; on Windows the OpenSSH named pipe is used when unset. Surrounding whitespace and a trailing newline (from `$(...)`) are stripped, the rule the other secret variables follow, since a socket named with one does not exist and the run would fall back to keys and then to a password prompt |
 | `NO_COLOR` | strips terminal styling when set to a non-empty value (honored by the terminal renderer, as usual) |
+| `LC_ALL` / `LANG` | display locale for number formatting (decimal separator, percent placement) and agent-name ordering; `LC_ALL` wins over `LANG`; an unparsable value falls back to the root locale rather than failing |
 
 An explicit `--bearer`, even empty, wins over its env fallbacks; otherwise
 the environment is used. Prefer an env var over `--bearer` for tokens:
