@@ -291,8 +291,11 @@ func tickClock() tea.Cmd {
 //
 // The segments are the states a reader who arrives at the window cannot see:
 // a demo frame's numbers are simulated, a paused frame is not moving, the
-// agents view is not the engines view, and the key reference is not the
-// dashboard at all. They are appended in that order and cost nothing at rest.
+// agents view is not the engines view, the key reference is not the
+// dashboard at all, and a frame whose numbers stopped is not live. They are
+// appended in that order and cost nothing at rest. The stopped segment comes
+// last for the same reason paused does: it is the state correction a reader
+// arriving on a frozen frame needs, and it outranks the view they arrived in.
 //
 // The keys segment is the one that names a full-screen replacement. The help
 // box covers the entire frame, and on the alternate screen covering it looks
@@ -312,8 +315,19 @@ func (m Model) windowTitle() string {
 	if m.focusAgents {
 		title += " (agents)"
 	}
+	// Plain mode has no probing badge to answer a p press (the drawn
+	// frame carries it in the PROBES title), so the pending probe is the
+	// segment that says the key acted. Drawn mode never publishes it:
+	// titleCmd goes out only where a state changes, and the badge already
+	// says this on screen there.
+	if m.cfg.Plain && !m.probeReq.IsZero() {
+		title += " (probing)"
+	}
 	if m.paused {
 		title += " (paused)"
+	}
+	if m.snapClosed {
+		title += " (numbers stopped)"
 	}
 	return title
 }
@@ -360,11 +374,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// leave the "probing…" marker up forever without this bail-out.
 		// On the display clock, not wall time: a paused frame is meant to be
 		// still, so the marker holds until the frame is resumed.
+		probeExpired := false
 		if !m.probeReq.IsZero() && core.Age(m.clock, m.probeReq) > probeTimeout {
 			m.probeReq = time.Time{}
+			probeExpired = true
 		}
 		if !m.noticeAt.IsZero() && core.Age(at, m.noticeAt) >= noticeTTL {
 			m.notice, m.noticeAt = "", time.Time{}
+		}
+		// The plain title carries the pending probe (see windowTitle), so
+		// its expiry is a title change there and only there: drawn mode
+		// clears the badge on screen and publishes nothing, as before.
+		if probeExpired && m.cfg.Plain && !m.paused {
+			return m, tea.Batch(m.titleCmd(), tickClock())
 		}
 		return m, tickClock()
 
@@ -389,13 +411,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case snapClosedMsg:
+		// Latching closed changes what the title has to say (see
+		// windowTitle): a reader who refocuses the window on the frozen
+		// frame hears the shell's old name for it, so the stopped state
+		// goes out with the latch, not only onto the next keypress.
 		m.snapClosed = true
-		return m, nil
+		return m, m.titleCmd()
 
 	case snapMsg:
 		in := core.Snapshot(msg)
+		probeLanded := false
 		if n := len(in.Probes); n > 0 && in.Probes[n-1].At.After(m.probeReq) {
 			m.probeReq = time.Time{} // first result landed: hand over to it
+			probeLanded = true
 			if m.paused {
 				m.snap.Probes = in.Probes
 			}
@@ -415,6 +443,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.snap = in
 			m.sum, m.sumAt = &sum, frameNow(in, m.clock)
+		}
+		// The plain pending-probe title segment clears with the result
+		// (see the tickMsg expiry above): republish so the title stops
+		// claiming a probe is in flight. Drawn mode publishes nothing.
+		if probeLanded && m.cfg.Plain && !m.paused {
+			return m, tea.Batch(m.titleCmd(), waitSnap(m.ch))
 		}
 		return m, waitSnap(m.ch)
 
@@ -467,12 +501,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				// task's lifetime, so a held key (terminals repeat key
 				// events) queues dispatches the program can account for
 				// instead of spawning an untracked goroutine per press.
+				//
+				// Batched with the window title when the pending probe is
+				// a new state a reader cannot see coming: on the drawn
+				// frame the badge in the PROBES title carries it, but the
+				// plain report has no such title to carry it, so the
+				// title is the only line that says the press acted while
+				// the report sits unchanged until the result lands.
 				prober := m.cfg.Prober
 				m.probeReq = m.clock
-				return m, func() tea.Msg {
+				dispatch := func() tea.Msg {
 					prober()
 					return nil // no result to fold back into the model
 				}
+				if m.cfg.Plain {
+					return m, tea.Batch(m.titleCmd(), dispatch)
+				}
+				return m, dispatch
 			}
 			return m, nil
 		case "t", "T":

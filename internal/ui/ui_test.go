@@ -33,8 +33,14 @@ func TestClosedSnapshotChannelStopsScheduling(t *testing.T) {
 		t.Fatal("snapshot delivery did not schedule the next read")
 	}
 	next, again := m.Update(cmd())
-	if again != nil {
-		t.Fatal("closed snapshot channel scheduled another read")
+	// The latch schedules no read, but it does republish the window title:
+	// the stopped state is the one line a screen reader hears on refocus
+	// (see windowTitle), so it goes out with the latch itself.
+	if again == nil {
+		t.Fatal("closed snapshot channel published no title for the stopped state")
+	}
+	if msg := fmt.Sprintf("%v", again()); msg != "toktop (numbers stopped)" {
+		t.Errorf("stopped title = %q, want it to name the frozen frame", msg)
 	}
 	m = next.(Model)
 	if len(m.snap.Providers) != 1 || m.snap.Providers[0].Label != "engine" {
@@ -3088,8 +3094,12 @@ func TestClosedSnapshotChannelSaysNumbersStopped(t *testing.T) {
 			m = nm.(Model)
 			nm, cmd := m.Update(snapClosedMsg{})
 			m = nm.(Model)
-			if cmd != nil {
-				t.Error("snapClosedMsg scheduled another read")
+			// No read is scheduled (the channel is closed for good); the
+			// command that comes back is the title republish alone.
+			if cmd == nil {
+				t.Error("snapClosedMsg published no title for the stopped state")
+			} else if msg := fmt.Sprintf("%v", cmd()); !strings.Contains(msg, "numbers stopped") {
+				t.Errorf("snapClosedMsg published %q, want the stopped title", msg)
 			}
 			if !m.snapClosed {
 				t.Fatal("snapClosedMsg did not latch")

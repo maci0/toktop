@@ -121,6 +121,14 @@ func (m Model) renderPlain() string {
 	if m.paused {
 		body += "\n‖ PAUSED"
 	}
+	// The pending probe has no line of its own in the report body: the
+	// PROBES section above lists results, and a result has not landed.
+	// The drawn frame answers a p press with the title badge; the plain
+	// report answers with this line, so the press is not silent until the
+	// result arrives (and an already-probing repeat still gets its notice).
+	if !m.probeReq.IsZero() {
+		body += "\n● probing…"
+	}
 	if line := m.staleNote(); line != "" {
 		body += "\n" + line
 	}

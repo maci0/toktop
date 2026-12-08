@@ -250,7 +250,7 @@ const HTML = htmlForWire(`<!doctype html>
     margin: 0 -1.25rem; padding-inline: 1.25rem;
     background: var(--bg); border-bottom: 1px solid var(--fg); }
   .brand { font-weight: 700; font-size: var(--fs-lead); text-decoration: none; color: var(--fg);
-    white-space: nowrap; }
+    white-space: nowrap; min-height: 24px; align-content: center; }
   .brand .cursor { color: var(--accent); }
   /* The section list wraps rather than shrinking or scrolling. The bar has no
      horizontal scroller, so a nav that did not wrap had two ways out at
@@ -377,7 +377,7 @@ const HTML = htmlForWire(`<!doctype html>
      there, so every link the pointer crossed read as a rendering fault rather
      than as a link; hover thickens the underline it already has instead. */
   a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px;
-      text-decoration-thickness: 1px; }
+      text-decoration-thickness: 1px; line-height: 1.6; }
   a:hover { text-decoration-thickness: 2px; }
   /* The footer is a sibling of main, not a child: only a footer outside the
      landmark scopes is exposed as the contentinfo landmark (WCAG 1.3.1), and
@@ -396,7 +396,8 @@ const HTML = htmlForWire(`<!doctype html>
      min-width: 0 is what lets the item shrink to the space it has been
      given, and overflow-wrap breaks the token inside that space; the
      underlined link is still one target, still named by its text. */
-  footer > * { padding: .3rem 0; min-width: 0; overflow-wrap: anywhere; }
+  footer > * { padding: .3rem 0; min-width: 0; overflow-wrap: anywhere;
+    min-height: 24px; align-content: center; }
   /* Selected text keeps the reader's ink on the reader's paper: the
      browser default (Highlight/HighlightText) already clears 4.5:1 in
      both schemes and in forced colors, so the page names it rather than
