@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -633,6 +635,25 @@ func (w *Watcher) Run(ctx context.Context, every time.Duration, onChange func(Sa
 	if w == nil {
 		return
 	}
+	// A panic in a transcript parse or in onChange kills this goroutine; in
+	// agentwatch every tracker runs Run on its own goroutine, so one bad
+	// transcript takes the whole process down with only a runtime trace.
+	// Recover and audit it through the host logger (SetLogger), the way the
+	// walk failures above are reported, and let the loop end: done in
+	// agentwatch closes, so shutdown does not park on a dead tracker.
+	// ErrAbortHandler is re-panicked for the net/http contract, as in
+	// core.TickWith.
+	defer func() {
+		if recov := recover(); recov != nil {
+			if recov == http.ErrAbortHandler {
+				panic(recov)
+			}
+			auditLogger().Error("agent watcher panic",
+				"tool", w.tool,
+				"error", core.Snippet([]byte(core.RedactHome(fmt.Sprintf("panic: %v", recov)))),
+				"stack", string(debug.Stack()))
+		}
+	}()
 	if every <= 0 {
 		every = DefaultPollInterval
 	}

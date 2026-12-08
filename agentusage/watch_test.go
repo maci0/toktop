@@ -4,9 +4,11 @@
 package agentusage
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -668,6 +670,7 @@ func TestOnChangeMayPoll(t *testing.T) {
 	w := Watch("claude", work, time.Now())
 	append_(t, path, claudeLine(work, 100))
 
+	append_(t, filepath.Join(store, "session.jsonl"), claudeLine(t.TempDir(), 10))
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -2104,5 +2107,35 @@ func TestRunIsSteppableByADriver(t *testing.T) {
 	w.SetPacer(nil)
 	if got := w.pacer(); got != core.WallPacer {
 		t.Fatalf("pacer() = %#v after a nil pacer, want core.WallPacer", got)
+	}
+}
+
+// A panicking onChange must not kill the watcher goroutine bare: Run
+// recovers and audits it, so one bad callback cannot take the process
+// down with only a runtime trace.
+func TestWatcherRunPanicIsAudited(t *testing.T) {
+	var lines bytes.Buffer
+	restore := swapAudit(slog.New(slog.NewTextHandler(&lines, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	defer restore()
+
+	store := withStore(t, "claude")
+	work := t.TempDir()
+	w := Watch("claude", work, time.Now())
+	if w == nil {
+		t.Fatal("claude should be supported")
+	}
+	append_(t, filepath.Join(store, "session.jsonl"), claudeLine(work, 10))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.Run(context.Background(), time.Hour, func(Sample) { panic("boom-watch") })
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("watcher did not return after the panic")
+	}
+	if got := lines.String(); !strings.Contains(got, "agent watcher panic") || !strings.Contains(got, "boom-watch") {
+		t.Errorf("panic not audited, log = %q", got)
 	}
 }

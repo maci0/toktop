@@ -4,7 +4,10 @@
 package core
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -256,4 +259,25 @@ func waitForCount(t *testing.T, n *atomic.Int32, want int32, msg string) {
 		time.Sleep(time.Millisecond)
 	}
 	t.Fatalf("%s: got %d, want %d", msg, n.Load(), want)
+}
+
+// A panicking pass must not take the loop goroutine down bare: the
+// recover audits it and closes done, so a waiter is not parked.
+func TestTickPanicIsAuditedAndDoneCloses(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	done := TickWith(context.Background(), WallPacer, time.Hour,
+		func() { panic("boom-tick") },
+		func() {})
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("loop did not return after the panic")
+	}
+	if got := buf.String(); !strings.Contains(got, "background loop panic") || !strings.Contains(got, "boom-tick") {
+		t.Errorf("panic not audited, log = %q", got)
+	}
 }

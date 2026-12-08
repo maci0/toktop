@@ -5,6 +5,10 @@ package core
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -151,7 +155,25 @@ func Tick(ctx context.Context, every time.Duration, warm, refresh func()) <-chan
 func TickWith(ctx context.Context, p Pacer, every time.Duration, warm, refresh func()) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
+		// A panic in a pass kills the loop's goroutine, and with it every
+		// loop sharing this entry point (collector emit, sys/proc pollers,
+		// probe cadence) — the process dies with only a runtime trace on
+		// stderr under the alt screen. Recover and audit it like the ingest
+		// handler does, then close done so a waiter is not parked forever.
+		// ErrAbortHandler is the net/http sentinel a handler panics with to
+		// abort a connection silently; re-panicking it preserves that
+		// contract for any handler-driven pass.
 		defer close(done)
+		defer func() {
+			if recov := recover(); recov != nil {
+				if recov == http.ErrAbortHandler {
+					panic(recov)
+				}
+				slog.Default().Error("toktop: background loop panic",
+					"error", Snippet([]byte(RedactHome(fmt.Sprintf("panic: %v", recov)))),
+					"stack", string(debug.Stack()))
+			}
+		}()
 		t := p.New(every)
 		defer t.Stop()
 		warm()
