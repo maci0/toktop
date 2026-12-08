@@ -13,6 +13,10 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-08
+
+### Fixed
+
 - `make test-pkg` and `make cover PKG=...` no longer build the Python
   tool env (and so no longer need `uv`) except for `internal/repogate`,
   the only package whose screenshot gate renders through it; `make cover`
@@ -4490,7 +4494,8 @@ tag you want is the record of what moved. The README and `--help` of the tag
 you upgrade to are the CLI contract for that version; this file covers 0.5.0
 and later only.
 
-[Unreleased]: https://github.com/maci0/toktop/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/maci0/toktop/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/maci0/toktop/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/maci0/toktop/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/maci0/toktop/compare/v0.26.3...v0.27.0
 [0.26.3]: https://github.com/maci0/toktop/compare/v0.26.2...v0.26.3
