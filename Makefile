@@ -264,6 +264,16 @@ export GOSUMDB := sum.golang.org
 # one, the same rule GOSUMDB above follows. check-ci-env holds the workflows
 # to it, so a runner-level GOPROXY cannot reach the compiler either.
 export GOPROXY := https://proxy.golang.org,direct
+# The same ambient-state hole, from the toolchain and the repository: an
+# exported GOROOT makes every `go` command read another toolchain's (or no
+# tree at all), and GIT_DIR/GIT_WORK_TREE point the release gates and the
+# SOURCE_DATE_EPOCH capture below at a different repository than the
+# checkout make was invoked in. The buildinfo recipe's `commit:` line then
+# names that other repository's HEAD while the binaries carry this tree,
+# and a bogus GIT_DIR silently zeroes the epoch. A sub-make exports these
+# for its own git operations and has to pass a clean environment itself
+# (see check-release-source), so clearing them here breaks no caller.
+unexport GOROOT GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX
 # Strip paths, omit git stamps (checkout vs tarball would disagree), honor
 # go.sum, produce a PIE.
 GO_BUILDFLAGS := -trimpath -buildvcs=false -mod=readonly -buildmode=pie
@@ -488,7 +498,10 @@ export POSIXLY_CORRECT :=
 # One timestamp for archive metadata: SOURCE_DATE_EPOCH when the caller sets
 # it, otherwise this commit's time, so two builds of the same source agree.
 # Exported so gzip/tar/any honoring tool sees the same value, not only Make.
-export SOURCE_DATE_EPOCH ?= $(shell git log -1 --pretty=%ct 2>/dev/null || echo 0)
+# The git capture runs under `env -u` rather than the unexports above: make
+# reads its environment before this file runs, so those clear the recipes
+# but not a `$(shell)` taken at parse time.
+export SOURCE_DATE_EPOCH ?= $(shell env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_COMMON_DIR -u GIT_NAMESPACE -u GIT_PREFIX git log -1 --pretty=%ct 2>/dev/null || echo 0)
 
 # Normalizing tar metadata (--sort/--mtime/--owner/--mode) needs GNU tar;
 # bsdtar cannot express it. Where the system tar is bsdtar (macOS) GNU tar
@@ -1475,6 +1488,15 @@ CI_ENV_REQUIRED := \
 	GOFLAGS= GOEXPERIMENT= GODEBUG= GOENV=off GOWORK=off \
 	GOPRIVATE= GONOSUMDB= GONOPROXY= GOINSECURE= GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org,direct
 
+# The toolchain and repository names are not value pins: a workflow cannot
+# unset an env key, and the empty string is not unset for git (GIT_DIR=
+# names no repository and every git call in a recipe fails) or for the go
+# command's GOROOT only by luck of its own fallback. So these are held by
+# absence instead: check-ci-env fails when a workflow env block names one
+# at all, and the Makefile unexports them for its own recipes. An empty
+# assignment is a value, and these keys are never in CI_ENV_REQUIRED.
+CI_ENV_ABSENT := GOROOT GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX
+
 .PHONY: check-ci-env
 check-ci-env: ## fail unless every workflow env block pins the build inputs the Makefile exports
 	@fail=0; \
@@ -1501,6 +1523,26 @@ check-ci-env: ## fail unless every workflow env block pins the build inputs the 
 				echo "make check-ci-env: $$wf does not pin $$key='$$want' in an env block (found '$$have')," >&2; \
 				echo "  so a go step there reads the runner's value instead of the one the Makefile exports;" >&2; \
 				echo "  add $$key to the workflow env block, or change it in both places at once" >&2; \
+				fail=1; \
+			fi; \
+		done; \
+	done; \
+	for key in $(CI_ENV_ABSENT); do \
+		for wf in $(WORKFLOWS); do \
+			if awk -v key="$$key" ' \
+				/^ *env: *$$/ { envind = match($$0, /[^ ]/); inenv = 1; next } \
+				inenv { \
+					if ($$1 ~ /^#/) next; \
+					m = match($$0, /[^ ]/); \
+					if (m > 0) { \
+						if (m <= envind) { inenv = 0; next } \
+						if ($$1 == key ":") { found = 1; exit } \
+					} \
+					next; \
+				} \
+				END { exit !found }' "$$wf"; then \
+				echo "make check-ci-env: $$wf pins $$key in an env block, so a go step there reads that value instead of the one the Makefile exports;" >&2; \
+				echo "  a workflow cannot unset a key, so an empty assignment is not a pin for these names: remove $$key from the env block" >&2; \
 				fail=1; \
 			fi; \
 		done; \
@@ -2236,6 +2278,13 @@ check-changelog-covers: ## fail if a consumer-facing surface moved since the las
 # epoch. A dev build is exempt: it is a local artifact, and its manifest
 # records the tree honestly. ALLOW_DIRTY=1 is the named override for a release
 # cut from a tree that cannot be committed first.
+#
+# A git hook or wrapper running `make release` exports GIT_DIR for its own
+# operations, and the exports above clear it for this make's recipes. The
+# dirty check below reads the recipe environment, so clearing there is what
+# keeps it reading this checkout; check-ci-env holds the workflows to the
+# same list, which is what stops a runner's GIT_DIR reaching a `go` line
+# outside make.
 .PHONY: check-release-source
 check-release-source: ## fail unless a non-dev VERSION builds from a clean, git-backed tree
 	@if [ "$(VERSION)" = "dev" ]; then echo "make check-release-source: skipping: VERSION=dev is a local artifact, so the clean-tree and git-backed requirements do not apply" >&2; exit 0; fi; \
@@ -2245,7 +2294,7 @@ check-release-source: ## fail unless a non-dev VERSION builds from a clean, git-
 		exit 1; \
 	fi; \
 	if [ "$(ALLOW_DIRTY)" != "1" ]; then \
-		dirty=$$(git status --porcelain); \
+		dirty=$$(env -u GOROOT -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_COMMON_DIR -u GIT_NAMESPACE -u GIT_PREFIX git status --porcelain); \
 		if [ -n "$$dirty" ]; then \
 			echo "make release: the working tree has uncommitted changes, so the binaries do not match the commit buildinfo records:" >&2; \
 			printf '%s\n' "$$dirty" | sed 's/^/  /' >&2; \
@@ -2430,8 +2479,8 @@ buildinfo: test-dist ## record the toolchain, commit, and flags behind dist/ int
 		echo "name: $(BINARY)"; \
 		echo "version: $(VERSION)"; \
 		echo "module: $$($(GO) list -m)"; \
-		echo "commit: $(shell git rev-parse HEAD 2>/dev/null || echo unknown)"; \
-		echo "dirty: $(shell test -n "$$(git status --porcelain 2>/dev/null)" && echo true || echo false)"; \
+		echo "commit: $(shell env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_COMMON_DIR -u GIT_NAMESPACE -u GIT_PREFIX git rev-parse HEAD 2>/dev/null || echo unknown)"; \
+		echo "dirty: $(shell test -n "$$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_COMMON_DIR -u GIT_NAMESPACE -u GIT_PREFIX git status --porcelain 2>/dev/null)" && echo true || echo false)"; \
 		echo "source_date_epoch: $(SOURCE_DATE_EPOCH)"; \
 		echo "go: $$($(GO) env GOVERSION)"; \
 		echo "gotoolchain: $(GOTOOLCHAIN)"; \
