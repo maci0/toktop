@@ -570,6 +570,18 @@ platform has answered, the rollback is on record, and a retry here would
 need the deployment list rather than a second undo. If the record cannot be
 put back, the failure message names the `mv` that puts it back by hand.
 
+`site-deploy` is the same shape in the other direction. Its record is
+written before `wrangler` is called, so a run killed after the upload still
+leaves the undo reachable; a `wrangler` that *reports* failure without
+deploying anything — the same missing credential, the same platform error —
+leaves a record for a deploy that never happened, and the next rollback
+would undo the last deployment that did land. So a reported deploy failure
+clears the record before exiting (both the manifest write and the
+`wrangler` call, the two failures before the platform answers), and a
+record that cannot be cleared fails naming the `rm -rf` that clears it by
+hand. Only a failure after `wrangler` reported success (the `/health`
+poll) keeps the record: there the upload is live and the rollback needs it.
+
 A rollback reaches one version back. Further back than the platform's
 deployment history is a redeploy, not a rollback, and its source is git:
 `site/worker.js` and `site/public` at the commit or tag that last served

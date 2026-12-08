@@ -1854,8 +1854,8 @@ site-deploy: require-bun site-lint site-check check-wrangler-doc check-deploy-so
 	@$(SITE_GUARD) \
 	mkdir -p $(SITE_DEPLOYED) || { echo "cannot record $(SITE_DEPLOYED) before deploying, so a run interrupted here would leave a live upload that 'make site-rollback' cannot find" >&2; exit 1; }; \
 	rm -rf $(SITE_ROLLED_BACK); \
-	$(SITE_DEPLOYINFO) || { echo "cannot write the manifest in $(SITE_DEPLOYED); the audit trail of what is serving is in the Cloudflare deployment log" >&2; exit 1; }; \
-	(cd site && bunx wrangler@$(WRANGLER) deploy) || { echo "not deployed; $(SITE_DEPLOYED) records this run, so 'make site-rollback' still has something to act on" >&2; exit 1; }; \
+	$(SITE_DEPLOYINFO) || { rm -rf $(SITE_DEPLOYED) || echo "  and the record at $(SITE_DEPLOYED) could not be removed: remove it by hand (rm -rf $(SITE_DEPLOYED)), or 'make site-rollback' will undo the last deployment that did land" >&2; echo "cannot write the manifest in $(SITE_DEPLOYED); the record was cleared, so a rollback here would need the deployment list, and the audit trail of what is serving is in the Cloudflare deployment log" >&2; exit 1; }; \
+	(cd site && bunx wrangler@$(WRANGLER) deploy) || { rm -rf $(SITE_DEPLOYED) || { echo "not deployed, and the deploy record at $(SITE_DEPLOYED) could not be removed: remove it by hand (rm -rf $(SITE_DEPLOYED)), or 'make site-rollback' will undo the last deployment that did land" >&2; exit 1; }; echo "not deployed; the deploy record was removed, so 'make site-rollback' will not undo the last deployment that did land in place of this one. To roll back what is serving, follow the deployment-list steps 'make site-rollback' prints" >&2; exit 1; }; \
 	wait_for_site || { echo "deploy finished but the site is not serving; roll back with 'make site-rollback'" >&2; exit 1; }
 
 .PHONY: site-rollback
@@ -1907,19 +1907,37 @@ site-rollback: require-bun ## roll the site Worker back to the version before th
 # reintroduce either shape silently: site-deploy records the deploy before
 # calling wrangler, and site-rollback consumes the record before calling it.
 #
-# That rule has a second half on the rollback side, and it is what keeps a
-# wrangler failure the recipe *reported* from reading as a rollback that
-# landed. The record moves before the call because a kill between the move
-# and the answer must not leave it in place for a second run to undo the
-# undo. The cost of that order is the other failure: a wrangler that exits
-# without rolling anything back — no credentials, no network, a platform
-# error — leaves the record moved, and the next run takes the rolled-back
-# branch, exits 0, and never calls wrangler again, with the broken deploy
-# still live. So the failure arm puts the record back before it exits, and
-# only a failure after wrangler reported success (the /health poll) keeps
-# the moved record: there the platform has answered, and restoring the
-# record would let the retry undo the undo. check-site-records pins that:
-# exactly one restore, placed between the wrangler call and the poll.
+# That rule has a second half on both sides, and it is what keeps a
+# wrangler failure the recipe *reported* from reading as a deploy or a
+# rollback that landed. On the rollback side the record moves before the
+# call because a kill between the move and the answer must not leave it in
+# place for a second run to undo the undo. The cost of that order is the
+# other failure: a wrangler that exits without rolling anything back — no
+# credentials, no network, a platform error — leaves the record moved, and
+# the next run takes the rolled-back branch, exits 0, and never calls
+# wrangler again, with the broken deploy still live. So the failure arm
+# puts the record back before it exits, and only a failure after wrangler
+# reported success (the /health poll) keeps the moved record: there the
+# platform has answered, and restoring the record would let the retry undo
+# the undo. check-site-records pins that: exactly one restore, placed
+# between the wrangler call and the poll.
+#
+# The deploy side is the same shape in the other direction. The record is
+# written before the call so a kill after the upload still leaves the undo
+# reachable; the cost of that order is a wrangler that reports failure
+# without deploying anything — the same missing credential, the same
+# platform error — leaving the record in place for a deploy that never
+# happened. The next rollback then acts on it and undoes the last
+# deployment that did land: the good version serving becomes the casualty
+# of a deploy that failed. So the deploy failure arms clear the record
+# before exiting — both the manifest write and the wrangler call, which
+# are the two reported failures before the platform answers — and a record
+# that cannot be cleared fails with the rm -rf that clears it by hand.
+# Only a failure after wrangler reported success (the /health poll) keeps
+# the record: there the upload is live and the rollback needs it.
+# check-site-records pins that too: exactly one clear, in the deploy
+# failure arm, between the wrangler call and the poll, and no clear before
+# the call that a live upload would then lose its undo to.
 #
 # Read off the two recipes as one block, recipe lines only, because each is a
 # single continued command and the step that comes first on it is the one that
@@ -1933,18 +1951,25 @@ check-site-records: ## fail unless site-deploy records the deploy before calling
 	@block() { awk '/^site-deploy:/ { inrecipes = 1 } /^\.PHONY: check-site-records/ { inrecipes = 0 } inrecipes && /^\t/ { print }' $(MAKEFILE_LIST); }; \
 	deploy_mark=$$(block | grep -F -n 'mkdir -p $$(SITE_DEPLOYED)' | head -1 | cut -d: -f1); \
 	deploy_call=$$(block | grep -F -n 'wrangler@$$(WRANGLER) deploy)' | head -1 | cut -d: -f1); \
+	deploy_clear=$$(block | grep -F -n '|| { rm -rf $$(SITE_DEPLOYED)' | awk -F: -v c="$$deploy_call" '$$1 >= c { print $$1; exit }'); \
+	deploy_poll=$$(block | grep -F -n 'wait_for_site' | head -1 | cut -d: -f1); \
 	rollback_move=$$(block | grep -F -n 'mv $$(SITE_DEPLOYED)' | head -1 | cut -d: -f1); \
 	rollback_call=$$(block | grep -F -n 'wrangler@$$(WRANGLER) rollback)' | head -1 | cut -d: -f1); \
 	rollback_restore=$$(block | grep -F -n 'mv $$(SITE_ROLLED_BACK) $$(SITE_DEPLOYED)' | head -1 | cut -d: -f1); \
 	rollback_restores=$$(block | grep -c 'mv \$$(SITE_ROLLED_BACK).*2>/dev/null'); \
 	rollback_poll=$$(block | grep -F -n 'wait_for_site' | tail -1 | cut -d: -f1); \
 	fail=0; \
-	if [ -z "$$deploy_mark" ] || [ -z "$$deploy_call" ] || [ -z "$$rollback_move" ] || [ -z "$$rollback_call" ] || [ -z "$$rollback_restore" ] || [ -z "$$rollback_poll" ]; then \
+	if [ -z "$$deploy_mark" ] || [ -z "$$deploy_call" ] || [ -z "$$deploy_clear" ] || [ -z "$$deploy_poll" ] || [ -z "$$rollback_move" ] || [ -z "$$rollback_call" ] || [ -z "$$rollback_restore" ] || [ -z "$$rollback_poll" ]; then \
 		echo "make check-site-records: cannot find the record and platform-call steps of site-deploy and site-rollback" >&2; \
 		fail=1; \
 	elif [ "$$deploy_mark" -gt "$$deploy_call" ]; then \
 		echo "make check-site-records: site-deploy records the deploy after it calls wrangler, so a deploy interrupted" >&2; \
 		echo "  before its recipe ends leaves a live upload that 'make site-rollback' reports as nothing to undo" >&2; \
+		fail=1; \
+	elif [ "$$deploy_clear" -lt "$$deploy_call" ] || [ "$$deploy_clear" -ge "$$deploy_poll" ]; then \
+		echo "make check-site-records: site-deploy does not clear its record in the failure arm between the wrangler call and the health poll," >&2; \
+		echo "  so a wrangler failure the recipe reported leaves a record for a deploy that never happened and the next rollback undoes the last deployment that did land" >&2; \
+		echo "  (or clears a live upload's record before the platform has answered, leaving it with no undo)" >&2; \
 		fail=1; \
 	elif [ "$$rollback_move" -gt "$$rollback_call" ]; then \
 		echo "make check-site-records: site-rollback consumes the record after it calls wrangler, so a rollback interrupted" >&2; \

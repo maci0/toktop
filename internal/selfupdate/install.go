@@ -158,14 +158,18 @@ func applyTo(ctx context.Context, rel *Release, self string) (installed string, 
 	if sum != expect {
 		return "", fmt.Errorf("checksum mismatch for %s: got %s, want %s", want, sum, expect)
 	}
+	// The mode is metadata like the bytes: set it before the flush, or a
+	// crash after the flush but before the chmod loses the executable bit
+	// the sync just made durable, and the renamed binary arrives
+	// non-executable. CreateTemp's 0600 has no execute bit to lose.
+	if err := tmp.Chmod(installMode(self)); err != nil {
+		return "", fmt.Errorf("cannot make %s executable: %w", tmpName, err)
+	}
 	if err := tmp.Sync(); err != nil {
 		return "", fmt.Errorf("cannot flush %s: %w", tmpName, err)
 	}
 	if err := tmp.Close(); err != nil {
 		return "", fmt.Errorf("cannot close %s: %w", tmpName, err)
-	}
-	if err := os.Chmod(tmpName, installMode(self)); err != nil {
-		return "", fmt.Errorf("cannot make %s executable: %w", tmpName, err)
 	}
 	// Two `toktop update` runs are not hypothetical: an operator whose first
 	// run reported a network failure re-runs it in a second terminal, and a
