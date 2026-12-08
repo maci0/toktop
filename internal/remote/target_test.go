@@ -180,6 +180,7 @@ func TestFoldHostCases(t *testing.T) {
 	same := [][2]string{
 		{"CAF\u00c9.example", "caf\u00e9.example"},
 		{"STRASSE.example", "strasse.example"},
+		{"box.example.", "box.example"}, // trailing dot is the DNS root
 	}
 	for _, pair := range same {
 		if foldHost(pair[0]) != foldHost(pair[1]) {

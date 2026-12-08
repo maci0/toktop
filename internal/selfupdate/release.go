@@ -170,7 +170,9 @@ func alnum(c byte) bool {
 // wrote. The composed spelling is folded too, so a host typed in the NFD form
 // a macOS terminal supplies is the host already trusted.
 func githubDownloadHost(host string) bool {
-	h := core.FoldASCII(norm.NFC.String(host))
+	// The trailing dot is the DNS root: github.com. is github.com, and a
+	// release URL spelled that way is the host already trusted.
+	h := core.FoldASCII(norm.NFC.String(strings.TrimSuffix(host, ".")))
 	if h == "github.com" || h == "api.github.com" {
 		return true
 	}
@@ -252,7 +254,7 @@ func githubRedirect(req *http.Request, via []*http.Request) error {
 	if req.URL.Scheme != "https" || req.URL.User != nil || !httpsPort(req.URL) || !githubDownloadHost(req.URL.Hostname()) {
 		return fmt.Errorf("refusing redirect to %s", req.URL.Redacted())
 	}
-	if core.FoldASCII(norm.NFC.String(req.URL.Hostname())) != "api.github.com" && req.Header != nil {
+	if core.FoldASCII(norm.NFC.String(strings.TrimSuffix(req.URL.Hostname(), "."))) != "api.github.com" && req.Header != nil {
 		req.Header.Del("Authorization")
 	}
 	return nil

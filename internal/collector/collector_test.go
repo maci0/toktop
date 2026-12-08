@@ -2412,6 +2412,19 @@ func TestProviderKey(t *testing.T) {
 	if providerKey(pathA) == providerKey(pathB) {
 		t.Errorf("providerKey folded a case-sensitive path: %q", providerKey(pathA))
 	}
+	// A trailing dot (the DNS root), an explicit default port, and a
+	// trailing slash name no different engine: spelling one engine with
+	// any of them kept a second baseline summing its tokens twice.
+	dotted := provider.Provider{Label: "x", Addr: "http://EXAMPLE.com.:11434/"}
+	plain := provider.Provider{Label: "x", Addr: "http://example.com:11434"}
+	if providerKey(dotted) != providerKey(plain) {
+		t.Errorf("providerKey trailing dot/slash: %q vs %q, want one key", providerKey(dotted), providerKey(plain))
+	}
+	defPort := provider.Provider{Label: "x", Addr: "http://example.com:80/v1/"}
+	noPort := provider.Provider{Label: "x", Addr: "http://example.com/v1"}
+	if providerKey(defPort) != providerKey(noPort) {
+		t.Errorf("providerKey default port: %q vs %q, want one key", providerKey(defPort), providerKey(noPort))
+	}
 }
 
 func TestUnloadedModelClearsCachedKVPct(t *testing.T) {

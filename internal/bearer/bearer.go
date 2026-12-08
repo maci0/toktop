@@ -148,7 +148,11 @@ func origin(raw string) string {
 // case, IPv6 brackets) collapse. Case folds ASCII only: a host label that
 // carries U+212A would fold to "k" under strings.ToLower and reach an
 // allowlist entry its producer never wrote, which is the one direction a
-// wrong fold must not err in.
+// wrong fold must not err in. A trailing dot is the DNS root and names the
+// same host (remote.foldHost drops it for the same reason): without the
+// fold an admitted "http://example.com/" never matched a request to
+// "http://example.com.:8080", and the token stayed home behind a 401 that
+// blamed the key.
 func originOf(u *url.URL) string {
 	if u == nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return ""
@@ -162,5 +166,6 @@ func originOf(u *url.URL) string {
 			port = "80"
 		}
 	}
-	return u.Scheme + "://" + net.JoinHostPort(core.FoldASCII(norm.NFC.String(u.Hostname())), port)
+	host := core.FoldASCII(norm.NFC.String(strings.TrimSuffix(u.Hostname(), ".")))
+	return u.Scheme + "://" + net.JoinHostPort(host, port)
 }

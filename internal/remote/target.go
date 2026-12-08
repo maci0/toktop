@@ -29,8 +29,15 @@ import (
 // never matches, and a second pin for a host the operator already pinned.
 // This is not the bearer allowlist's fold: that one compares against ASCII
 // literals and stays FoldASCII so a lookalike rune cannot reach an entry.
+//
+// A trailing dot is the DNS root and carries no identity: ssh://box.example.
+// and ssh://box.example are one host, so the dot is dropped here, the one
+// fold the dedup key, the ssh_config match and the host-key store all share.
+// Without it the two spellings kept two targets (two connections, two
+// forwards, tokens summed twice), missed each other's config block, and took
+// a second pin re-trusting a host already pinned.
 func foldHost(s string) string {
-	return core.FoldCase(norm.NFC.String(s))
+	return core.FoldCase(norm.NFC.String(strings.TrimSuffix(s, ".")))
 }
 
 // portMax is the highest port a target or an ssh_config entry may name.

@@ -2266,6 +2266,15 @@ func TestParseAddRejectsDuplicate(t *testing.T) {
 	if err := parseAdd("http://cafe\u0301.example:8000/v1", &accented); err == nil {
 		t.Fatal("parseAdd(NFD spelling of an added endpoint) = nil error, want rejection as a duplicate")
 	}
+	// The collector keys an endpoint with its host case folded and the
+	// trailing dot dropped, so the same engine spelled with either is a
+	// duplicate here too rather than a second spelling of one engine.
+	if err := parseAdd("http://CAF\u00e9.EXAMPLE:8000/v1", &accented); err == nil {
+		t.Fatal("parseAdd(case-spelled duplicate) = nil error, want rejection as a duplicate")
+	}
+	if err := parseAdd("http://caf\u00e9.example.:8000/v1/", &accented); err == nil {
+		t.Fatal("parseAdd(trailing-dot duplicate) = nil error, want rejection as a duplicate")
+	}
 	if err := parseAdd("http://127.0.0.1:8000/v2", &adds); err != nil {
 		t.Fatalf("a distinct endpoint must be accepted: %v", err)
 	}

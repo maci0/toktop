@@ -81,6 +81,7 @@ func TestGitHubAssetURL(t *testing.T) {
 		"https://objects.githubusercontent.com/github-production-release-asset/1",
 		"https://release-assets.githubusercontent.com/github-production-release-asset/1",
 		"https://api.github.com/repos/maci0/toktop/releases/assets/1",
+		"https://github.com./maci0/toktop/releases/download/v1/toktop", // trailing dot is the root
 	}
 	for _, u := range ok {
 		if !TrustedReleaseURL(u) {
