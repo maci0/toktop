@@ -682,6 +682,28 @@ func TestAuditWalkFailureLatchedAndRecovers(t *testing.T) {
 	}
 }
 
+// The latch key carries the walk error, which names the failing subtree,
+// so a store losing subtrees and roots that never recover mint latches
+// without limit. The table is bounded like the other latches: past the
+// cap the oldest latch is dropped and its next failure reports again.
+func TestAuditWalkFailureLatchBounded(t *testing.T) {
+	var lines bytes.Buffer
+	restore := swapAudit(slog.New(slog.NewTextHandler(&lines, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(restore)
+	walkFailures.Clear()
+	t.Cleanup(func() { walkFailures.Clear() })
+	base := t.TempDir()
+	for range maxWalkFailures + 64 {
+		root := filepath.Join(base, fmt.Sprint(walkFailureSeq.Load()))
+		auditWalkFailure(root, errors.New("walk "+root+"/chat.jsonl: permission denied"))
+	}
+	n := 0
+	walkFailures.Range(func(k, v any) bool { n++; return true })
+	if n > maxWalkFailures {
+		t.Fatalf("walk failure latch holds %d entries, cap %d", n, maxWalkFailures)
+	}
+}
+
 // The same unreadable transcript is seeded once per watcher (one per
 // directory an agent works in), so without a latch each attach over it
 // takes its own audit line for one outage. The latch is per watcher, like

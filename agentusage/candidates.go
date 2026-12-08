@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/maci0/toktop/internal/core"
@@ -155,12 +156,64 @@ func rootListKey(root string, suffixes []string) string {
 // identical line per rescan for as long as the store stays unreadable.
 // Keyed by root plus the error text, so a different failure on the same
 // root is a new thing to report and the recovery line clears both.
+//
+// The key carries the walk error, which names the failing subtree, so a
+// store losing one directory per rescan mints a new latch per distinct
+// error and noteWalkOK only clears the root that walks successfully
+// again. A churn of project roots that never recover therefore grows the
+// table for the life of the process. Bounded like storeReadState
+// (sqlite.go): the oldest latch held past the cap is dropped, and its
+// next failure is a new outage to report anyway.
 var walkFailures sync.Map // root+"\x00"+error -> *walkFailure
+
+// maxWalkFailures bounds walkFailures, on the same trade as maxStoreReads:
+// real usage is a handful of stores, and the cap only bites on a host
+// churning roots or failing subtrees faster than any of them recovers.
+const maxWalkFailures = 256
 
 type walkFailure struct {
 	mu    sync.Mutex
 	since time.Time
 	now   func() time.Time
+	seq   uint64
+}
+
+// walkFailureSeq numbers latch insertions so the bound can drop the oldest
+// without an order slice beside the map.
+var walkFailureSeq atomic.Uint64
+
+// boundWalkFailures drops the oldest latches until the table is within
+// maxWalkFailures. It runs after a fresh insertion only: a repeat failure
+// adds no entry, so it must not sweep the latch it just touched.
+func boundWalkFailures(keep string) {
+	type entry struct {
+		key string
+		seq uint64
+	}
+	var entries []entry
+	walkFailures.Range(func(k, v any) bool {
+		key, ok := k.(string)
+		if !ok {
+			return true
+		}
+		if f, ok := v.(*walkFailure); ok {
+			f.mu.Lock()
+			seq := f.seq
+			f.mu.Unlock()
+			entries = append(entries, entry{key: key, seq: seq})
+		}
+		return true
+	})
+	if len(entries) <= maxWalkFailures {
+		return
+	}
+	slices.SortFunc(entries, func(a, b entry) int { return cmp.Compare(a.seq, b.seq) })
+	for _, e := range entries[:len(entries)-maxWalkFailures] {
+		if e.key == keep {
+			continue
+		}
+		walkFailures.Delete(e.key)
+	}
 }
 
 // auditWalkFailure writes the one line a transcript walk that could not
@@ -176,16 +229,20 @@ type walkFailure struct {
 // recovery line naming how long the store was unreadable.
 func auditWalkFailure(root string, err error) {
 	key := root + "\x00" + err.Error()
-	s, _ := walkFailures.LoadOrStore(key, &walkFailure{now: time.Now})
+	s, loaded := walkFailures.LoadOrStore(key, &walkFailure{now: time.Now})
 	f := s.(*walkFailure)
 	f.mu.Lock()
 	first := f.since.IsZero()
 	if first {
 		f.since = f.now()
+		f.seq = walkFailureSeq.Add(1)
 	}
 	f.mu.Unlock()
 	if !first {
 		return
+	}
+	if !loaded {
+		boundWalkFailures(key)
 	}
 	auditLogger().Warn("agent transcript walk failed",
 		"root", redactStorePath(root),
