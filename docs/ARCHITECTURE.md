@@ -41,8 +41,10 @@ alongside them would be a layer importing sideways into itself.
 - `cmd/toktop`: flag parsing, validation and warnings (`flags.go`,
   `validate.go`), the startup config record and its two renderings (`config.go`),
   endpoint and target wiring (`attach.go`, `endpoints.go`), the
-  subcommands (`help.go`, `update.go`, `version.go`, `completion.go`), and
-  `main.go`, whose `runMain` is the whole startup sequence in one function.
+  subcommands (`help.go`, `update.go`, `version.go`, `completion.go`,
+  `schema.go`), the output-mode selection and error rendering the
+  subcommands share (`output.go`), and `main.go`, whose `runMain` is the
+  whole startup sequence in one function.
 - `internal/agentwatch`: the bridge from `agentusage` watchers to the
   dashboard: it follows the agent processes on this machine and records what
   their transcripts grew by. One concern per file: `agentwatch.go` the
@@ -142,7 +144,9 @@ A file built for `!windows` carries `_notwindows.go`, spelling its tag the way
 `_windows.go` spells the other half (`cmd/toktop/pipe_notwindows.go`,
 `internal/core/fs_syncdir_notwindows.go`, `internal/lockfile/lockfile_notwindows.go`,
 `internal/remote/auth_notwindows.go`, `internal/remote/restore_notwindows.go`,
-`internal/selfreload/exec_notwindows.go`, `internal/selfreload/stat_notwindows.go`).
+`internal/selfreload/exec_notwindows.go`, `internal/selfreload/stat_notwindows.go`;
+`agentusage/userdatadir_notwindows.go` is the `!windows && sqlite` half of
+that spelling, pairing with `userdatadir_windows.go` on `windows && sqlite`).
 `_unix.go` is reserved for Go's `unix` constraint, the POSIX platforms:
 `internal/core/procattr_unix.go` is the one file that uses it, pairing with
 `procattr_other.go` on `!unix`. Calling a `!windows` file `_unix.go` claimed

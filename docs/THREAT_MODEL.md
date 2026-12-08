@@ -69,7 +69,7 @@ they live and what already stands in their way.
   (`agentusage/source.go`; `819fc09`); `platformDataDir` is the empty
   POSIX stub on `!windows && sqlite` builds and the absolute-only
   `%LOCALAPPDATA%`/`%APPDATA%` probe on Windows
-  (agentusage/userdatadir_unix.go, agentusage/userdatadir_windows.go;
+  (agentusage/userdatadir_notwindows.go, agentusage/userdatadir_windows.go;
   `78e819f`); `TOKTOP_SCREENSHOT_FONT` is pinned by the screenshot gate
   itself when no Meslo face is installed, so no font is fetched and the
   gate skips only with no monospace face at all (`screenshotEnv` in
@@ -713,7 +713,7 @@ Every externally reachable input, with its code location:
    via `platformDataDir` in agentusage/userdatadir_windows.go, `4f4ee89` -- then
    the POSIX `~/.local/share` spelling via `HomeDir`, so a POSIX-written
    store under a Windows home is still found; on non-Windows `platformDataDir`
-   is empty and the POSIX spelling stands, agentusage/userdatadir_unix.go),
+   is empty and the POSIX spelling stands, agentusage/userdatadir_notwindows.go),
    `KIMI_CODE_HOME` (agentusage/kimi.go, `kimiStore` 88; relocates the
    kimi session store off `~/.kimi-code/sessions` for every kimi watcher,
    and is honored only when absolute, the rule M44 records for
