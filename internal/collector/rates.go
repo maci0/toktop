@@ -116,6 +116,25 @@ func (r *timedRing) push(v float64, now time.Time) {
 		r.buf = make([]float64, 0, core.HistoryLen)
 		r.ts = make([]time.Time, 0, core.HistoryLen)
 	}
+	// A second execution at the same instant (a driver firing a tick twice,
+	// a warm pass landing on a tick) replaces the sample for that instant
+	// instead of appending a second point: rates already holds its EMA on a
+	// zero-length interval, so the ring must not count the repeat either.
+	// The newest entry is the last slot while filling, and the slot before
+	// head once wrapped.
+	if n := len(r.buf); n > 0 {
+		last := n - 1
+		if n == core.HistoryLen {
+			last = r.head - 1
+			if last < 0 {
+				last = n - 1
+			}
+		}
+		if r.ts[last].Equal(now) {
+			r.buf[last] = v
+			return
+		}
+	}
 	if len(r.buf) < core.HistoryLen { // filling: keep appending in order
 		r.buf = append(r.buf, v)
 		r.ts = append(r.ts, now)
