@@ -718,21 +718,39 @@ test: ## run all tests shuffled (both sqlite tag halves); RACE=0 skips -race
 # Allocation-budget tests skip themselves under an instrumented build (see
 # the skipIfInstrumentedAllocBudget helper in each package's testutil_test.go):
 # -asan swaps Go's allocator for the runtime's own, so the number the
-# assertion reads is the sanitizer's, not the code path's. The budget is a
-# performance ratchet, and the plain loop above
-# still asserts it on the uninstrumented allocator, where the count means what
-# it says. Everything else runs, so an out-of-bounds access anywhere in the
-# tree still fails here. Naming the tests here instead let a new budget test
-# fail under -asan for the instrumentation alone, and a budget test named
-# only here never said why it was absent; the in-test skip names the mode.
-# `make test` above still asserts every budget on the uninstrumented allocator.
+# assertion reads is the sanitizer's, not the code path's. Naming the tests
+# here instead let a new budget test fail under -asan for the instrumentation
+# alone, and a budget test named only here never said why it was absent; the
+# in-test skip names the mode. The budget is a performance ratchet, so its
+# verdict has to come from a run on the shipped allocator: test-alloc below
+# runs the five budget tests uninstrumented, and `make ci` plus the CI
+# workflow run it, because `make test` is -race by default, which skips them
+# all. Everything else in this run still executes, so an out-of-bounds access
+# anywhere in the tree still fails here.
 .PHONY: test-asan
 test-asan: ## run all tests under the address sanitizer (needs cgo; not combinable with -race)
 	@$(call NEED_CC,go test -asan,)
-	@echo "make test-asan: allocation-budget tests skip themselves under -asan (their counts read the sanitizer's allocator); make test and make test-pkg RACE=0 still assert them"
+	@echo "make test-asan: allocation-budget tests skip themselves under -asan (their counts read the sanitizer's allocator); make test-alloc asserts them uninstrumented"
 	@$(MAKE) --no-print-directory scripts-env
 	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS_BARE) -asan -shuffle=on ./...
 	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS) -asan -shuffle=on ./agentusage/...
+
+# The allocation budgets, asserted on the allocator that ships. The default
+# `make test` is `-race` and `test-asan` above is `-asan`; both instrument
+# the allocator, so every budget test skips itself there and a regression
+# that reinstates per-cell or per-process churn passes both runs unseen.
+# This target is the only merge-gate run that asserts the numbers, so it
+# names the five budget tests explicitly and refuses RACE=1 on its own line:
+# a mode flag that selected nothing here would read as a budget verdict
+# from a build whose counts mean something else. CGO off like `make bench`,
+# so the run also matches the shipped artifact. A new budget test joins
+# this list when it lands, beside the skipIfInstrumentedAllocBudget call it
+# carries; the list lives here rather than in each test so the packages stay
+# answerable to one another.
+.PHONY: test-alloc
+test-alloc: ## run the allocation-budget tests on the shipped (uninstrumented) allocator
+	@if [ "$(RACE)" = "1" ]; then echo "make test-alloc: RACE=1 selects nothing here; the budgets assert on the uninstrumented allocator, so drop RACE (the -race run skips them)" >&2; exit 1; fi
+	CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(ZONE_TAG)" -run 'TestStaticFrameAllocBudget|TestSummarizeAllocBudget|TestRedactAnyUserHomeCopiesOnceForAMatch|TestFoldScratchReuseStopsAllocatingPerProcess|TestReadSensorsCheaperThanAReadFilePerSensor' -shuffle=on -v ./internal/ui/ ./internal/core/ ./internal/procs/ ./internal/sysmon/
 
 # Same flags and toolchain as `make test`. PKG is required; RUN (or TEST) and
 # TESTTAGS are optional. Unset TESTTAGS on ./agentusage runs both halves of the
@@ -813,7 +831,17 @@ endef
 # cannot be mistaken for a mode here. BENCH defaults to every benchmark in
 # PKG; BENCHTIME and BENCHMEM pass through. The list check runs first with
 # the same regexp the bench run gets, so a renamed benchmark fails here
-# instead of reporting ok for a binary that measured nothing.
+# instead of reporting ok for a binary that measured nothing. Each run then
+# pipes its output through a count of the Benchmark result lines and
+# refuses a run that printed fewer than the names the list check saw: a
+# benchmark that skips itself, an empty sub-benchmark table, or a build tag
+# that drops a case from one half exits 0 from `go test` having measured
+# less than the run claimed, and only the printed lines say so. The count
+# uses `grep -c` in a command substitution under `set -o pipefail` (POSIX
+# test runners have no pipefail; the recipe shell is the host's, and a
+# `go test` failure must still fail the run rather than read as a short
+# count), and a zero count prints 0 rather than failing grep, so the
+# refusal names the shortfall instead of grep's exit status.
 #
 # Both sqlite tag halves run when TESTTAGS is unset and PKG is ./agentusage,
 # matching test-pkg: the sqlite-only benchmarks (crush_bench_test.go) exist in
@@ -821,19 +849,32 @@ endef
 .PHONY: bench
 bench: ## run benchmarks in the shipped (optimized, no -race) mode: [PKG=./...] [BENCH=Name] [BENCHTIME=1s] [BENCHMEM=1]
 	@if [ "$(RACE)" = "0" ]; then echo "make bench: RACE=0 selects nothing here; benchmarks always run uninstrumented (optimized), so drop RACE" >&2; exit 1; fi
-	@if [ -n "$(BENCH)" ]; then \
-		names=$$($(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -list "$(BENCH)" "$(or $(PKG),./...)" 2>/dev/null | grep -E '^Benchmark' || true); \
-		if [ -z "$(TESTTAGS)" ] && [ -z "$$names" ]; then names=$$($(GO) test -mod=readonly $(GOTAGS) -list "$(BENCH)" "$(PKG)" 2>/dev/null | grep -E '^Benchmark' || true); fi; \
-		if [ -z "$$names" ]; then \
-			echo "make bench: no benchmark in $(or $(PKG),./...) matches BENCH=$(BENCH); the run would report success without measuring anything" >&2; \
-			echo "  list the names with: $(GO) test -mod=readonly -tags \"$(strip $(TESTTAGS) $(ZONE_TAG))\" -list 'Benchmark.*' $(or $(PKG),./...)" >&2; \
-			exit 1; \
-		fi; \
+	@listed=$$($(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -list "$(or $(BENCH),.)" "$(or $(PKG),./...)" 2>/dev/null | grep -c '^Benchmark' || true); \
+	if [ -z "$(TESTTAGS)" ] && [ "$$listed" = "0" ]; then listed=$$($(GO) test -mod=readonly $(GOTAGS) -list "$(or $(BENCH),.)" "$(PKG)" 2>/dev/null | grep -c '^Benchmark' || true); fi; \
+	if [ -n "$(BENCH)" ] && [ "$$listed" = "0" ]; then \
+		echo "make bench: no benchmark in $(or $(PKG),./...) matches BENCH=$(BENCH); the run would report success without measuring anything" >&2; \
+		echo "  list the names with: $(GO) test -mod=readonly -tags \"$(strip $(TESTTAGS) $(ZONE_TAG))\" -list 'Benchmark.*' $(or $(PKG),./...)" >&2; \
+		exit 1; \
+	fi; \
+	set -o pipefail; \
+	out=$$(CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -run '^$$' -bench "$(or $(BENCH),.)" -benchtime "$(or $(BENCHTIME),1s)" $(if $(filter 1,$(BENCHMEM)),-benchmem )"$(or $(PKG),./...)" 2>&1) || { printf '%s\n' "$$out"; exit 1; }; \
+	printf '%s\n' "$$out"; \
+	got=$$(printf '%s\n' "$$out" | grep -c '^Benchmark.*ns/op' || true); \
+	if [ "$$got" -lt "$$listed" ]; then \
+		echo "make bench: printed $$got Benchmark result lines for $$listed listed benchmarks; a benchmark that skipped itself or a sub-benchmark table that emptied reads as a full run from go test's exit alone" >&2; \
+		exit 1; \
 	fi
-	CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -run '^$$' -bench "$(or $(BENCH),.)" -benchtime "$(or $(BENCHTIME),1s)" $(if $(filter 1,$(BENCHMEM)),-benchmem )"$(or $(PKG),./...)"
 	@if [ -n "$(BOTH_HALVES)" ]; then \
 		echo "make bench: also running the tagged half (set TESTTAGS to run one half)"; \
-		CGO_ENABLED=0 $(GO) test -mod=readonly $(GOTAGS) -run '^$$' -bench "$(or $(BENCH),.)" -benchtime "$(or $(BENCHTIME),1s)" $(if $(filter 1,$(BENCHMEM)),-benchmem )"$(PKG)" || exit 1; \
+		set -o pipefail; \
+		out=$$(CGO_ENABLED=0 $(GO) test -mod=readonly $(GOTAGS) -run '^$$' -bench "$(or $(BENCH),.)" -benchtime "$(or $(BENCHTIME),1s)" $(if $(filter 1,$(BENCHMEM)),-benchmem )"$(PKG)" 2>&1) || { printf '%s\n' "$$out"; exit 1; }; \
+		printf '%s\n' "$$out"; \
+		tagged=$$(printf '%s\n' "$$out" | grep -c '^Benchmark.*ns/op' || true); \
+		tagged_listed=$$($(GO) test -mod=readonly $(GOTAGS) -list "$(or $(BENCH),.)" "$(PKG)" 2>/dev/null | grep -c '^Benchmark' || true); \
+		if [ "$$tagged" -lt "$$tagged_listed" ]; then \
+			echo "make bench: the tagged half printed $$tagged Benchmark result lines for $$tagged_listed listed benchmarks; a case dropped by the sqlite tag reads as a full run from go test's exit alone" >&2; \
+			exit 1; \
+		fi; \
 	fi
 
 .PHONY: cover
@@ -2042,11 +2083,12 @@ check: ## verify go.mod, gofmt -s formatting, vet, staticcheck, the completion a
 	@$(MAKE) check-workflow-shell
 
 .PHONY: ci
-ci: ## Go merge gates: tidy-diff, fmt, lint, vet, govulncheck, race tests, address-sanitized tests
+ci: ## Go merge gates: tidy-diff, fmt, lint, vet, govulncheck, race tests, address-sanitized tests, allocation budgets
 	@$(MAKE) check
 	@$(MAKE) govulncheck
 	@$(MAKE) test RACE=1
 	@$(MAKE) test-asan
+	@$(MAKE) test-alloc RACE=0
 
 .PHONY: pr
 pr: ## every PR merge gate except the OS matrix: ci + site-lint + site-check + check-wrangler-doc + scripts-check + repro-check-pair

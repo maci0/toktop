@@ -22,9 +22,13 @@ func BenchmarkCrushDBPathAbsent(b *testing.B) {
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
+	var sink int
 	for b.Loop() {
-		if p := crushDBPath(deep); p != "" {
+		p := crushDBPath(deep)
+		if p != "" {
 			b.Fatalf("a store appeared above a temporary tree: %s", p)
 		}
+		sink += len(p)
 	}
+	_ = sink
 }

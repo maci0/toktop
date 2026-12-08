@@ -13,6 +13,13 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
+- The allocation budgets now gate merges: `make test-alloc` runs them on
+  the shipped (uninstrumented) allocator under `make ci` and in CI,
+  because the default `make test` (`-race`) and `make test-asan` both skip
+  them, so a per-frame or per-process allocation regression passed every
+  gate unseen. `make bench` likewise refuses a run that prints fewer
+  Benchmark result lines than the names it listed, so a benchmark that
+  skips itself or a case a build tag drops no longer reads as a full run.
 - An engine that never reported KV cache usage no longer renders as
   `kv cache 0%` (plain report, TUI bars) or publishes `kv_cache_pct: 0`
   (`--json`); the reading is absent until the engine reports one, the same

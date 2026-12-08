@@ -284,6 +284,17 @@ jobs:
       - name: run the screenshot gate (linux only)
         if: runner.os == 'Linux'
         run: go test -mod=readonly -tags timetzdata -race -shuffle=on -run 'TestScreenshot' ./internal/repogate/
+      # The allocation budgets assert on the shipped (uninstrumented)
+      # allocator only: the -race runs above and the -asan run below skip
+      # every budget test, because an instrumented allocator counts its own
+      # bookkeeping. Without this step a regression that reinstates
+      # per-cell or per-process churn passes every gate that claims to
+      # cover it, which is the same hole the screenshot step above closes
+      # for the renderer. `make ci` runs the same target.
+      - name: allocation budgets (uninstrumented allocator)
+        env:
+          CGO_ENABLED: "0"
+        run: make test-alloc RACE=0
       # The address sanitizer, the same second run of `make test-asan`. It
       # cannot share a command line with -race, so it is a step of its own
       # rather than a flag on the two above, and it wants cgo for the

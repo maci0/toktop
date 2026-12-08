@@ -14,7 +14,7 @@ import (
 // number reads the sanitizer's bookkeeping. TestStaticFrameAllocBudget
 // measures 3805 objects/frame under -asan against a 1420 budget holding at
 // 1328 uninstrumented. Skipping with the mode named keeps the shipped-mode
-// budget the only verdict; `make test-pkg RACE=0` still asserts it.
+// budget the only verdict; `make test-alloc` asserts it uninstrumented.
 func skipIfInstrumentedAllocBudget(t *testing.T) {
 	t.Helper()
 	bi, ok := debug.ReadBuildInfo()
