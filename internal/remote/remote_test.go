@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
@@ -305,8 +306,12 @@ func TestResolveKeyFile(t *testing.T) {
 		}
 	})
 	t.Run("missing", func(t *testing.T) {
-		if _, err := ResolveKeyFile(filepath.Join(dir, "no-such-key")); err == nil {
+		_, err := ResolveKeyFile(filepath.Join(dir, "no-such-key"))
+		if err == nil {
 			t.Fatal("missing file accepted")
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("missing file error = %v, want fs.ErrNotExist reachable through the home fold", err)
 		}
 	})
 	t.Run("directory", func(t *testing.T) {
@@ -398,6 +403,26 @@ func TestSshDiagnosticsOmitHomeDirectory(t *testing.T) {
 		if !strings.Contains(msg, "~") {
 			t.Errorf("%s error = %q, want the path folded to ~", tc.name, msg)
 		}
+	}
+	// The fold wraps rather than rewrites, so the cause's identity survives
+	// for a caller branching on it: a missing key is ErrNotExist, not text.
+	if !errors.Is(keyErr, fs.ErrNotExist) {
+		t.Errorf("ResolveKeyFile error = %v, want fs.ErrNotExist reachable", keyErr)
+	}
+}
+
+// A cancelled Connect must still read as cancelled after the home fold: dial
+// returns ctx.Err() bare, and a plain-text rebuild would turn an interrupted
+// Ctrl-C into an ordinary failure no caller could tell apart.
+func TestConnectCancelledKeepsContextIdentity(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := Connect(ctx, Target{Host: "127.0.0.1", Port: 22})
+	if err == nil {
+		t.Fatal("cancelled connect accepted")
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Connect error = %v, want context.Canceled reachable through the home fold", err)
 	}
 }
 

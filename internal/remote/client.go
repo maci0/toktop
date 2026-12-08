@@ -227,10 +227,13 @@ func newClientConnCtx(ctx context.Context, c net.Conn, addr string, cfg *ssh.Cli
 // (TOKTOP_SSH_PASSWORD first, else an interactive prompt when stdin is a
 // TTY). Host keys are trust-on-first-use with change detection.
 //
-// The failure is folded to a plain error with the home directory rewritten to
-// "~": a refused key, an unreadable store or a changed host key all report
-// the path they worked on, and that path names the account. The caller
-// prints the message; nothing branches on its type.
+// The failure renders with the home directory rewritten to "~": a refused
+// key, an unreadable store or a changed host key all report the path they
+// worked on, and that path names the account. The fold is a wrapper, not a
+// rewrite (redactedError, as [peerHomeError] does for a peer's words): dial
+// returns ctx.Err() bare on a cancel, and rebuilding that as text would
+// strip the identity a caller branching on errors.Is(err, context.Canceled)
+// needs. The cause stays reachable; only the rendered text is folded.
 func Connect(ctx context.Context, t Target) (*Client, error) {
 	c, err := dial(ctx, t)
 	if err != nil {
@@ -242,7 +245,7 @@ func Connect(ctx context.Context, t Target) (*Client, error) {
 			"target", logcfg.RedactedField(t.LogHost(), logcfg.FieldCap),
 			"port", t.Port,
 			"error", logcfg.RedactedField(t.RedactUser(err.Error()), logcfg.FieldCap))
-		return nil, errors.New(core.RedactHome(err.Error()))
+		return nil, redactedError{msg: core.RedactHome(err.Error()), cause: err}
 	}
 	audit().Info("toktop: ssh connected",
 		"target", logcfg.RedactedField(t.LogHost(), logcfg.FieldCap),

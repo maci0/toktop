@@ -437,7 +437,19 @@ func walkTranscripts(root string, suffixes []string, cutoff time.Time) ([]string
 			return nil
 		}
 		info, err := d.Info()
-		if err != nil || info.ModTime().Before(cutoff) {
+		if err != nil {
+			// A stat failure is the walk failing to see this entry, so it
+			// takes the same incomplete signal as a WalkDir error above:
+			// silently skipping it would hand back a list that reads as a
+			// complete store while a session sits in it unseen. A vanished
+			// file is the ordinary rotation race and stays silent, as
+			// the walk error arm above decides.
+			if incomplete == nil && !errors.Is(err, fs.ErrNotExist) {
+				incomplete = fmt.Errorf("stat %s: %w", rel, err)
+			}
+			return nil
+		}
+		if info.ModTime().Before(cutoff) {
 			return nil
 		}
 		out = append(out, filepath.Join(root, filepath.FromSlash(rel)))

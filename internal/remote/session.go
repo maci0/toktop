@@ -300,6 +300,20 @@ type peerHomeError struct {
 func (e peerHomeError) Error() string { return e.msg }
 func (e peerHomeError) Unwrap() error { return e.cause }
 
+// redactedError is peerHomeError's twin for this process's own paths: it
+// renders with $HOME folded to "~" while keeping the cause reachable through
+// errors.Is/As, the same contract agentusage's redactedError documents. A
+// %w wrap would re-expose the path through the cause's Error(), and an
+// errors.New rewrite would strip identities callers branch on (a cancelled
+// dial's context.Canceled, a missing key's ErrNotExist).
+type redactedError struct {
+	msg   string
+	cause error
+}
+
+func (e redactedError) Error() string { return e.msg }
+func (e redactedError) Unwrap() error { return e.cause }
+
 // account is the login the peer's shell runs as, for the fold in
 // redactPeerHome. The resolved login is the account whose home the peer's own
 // errors name; Target.User alone would name none of them for a target written

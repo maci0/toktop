@@ -527,7 +527,9 @@ func patternMatch(pat, s string) bool {
 // Every diagnostic this returns names a file under $HOME, so the home is
 // rewritten to "~" on each of them, like Connect: the reason the key could
 // not be used is worth more to the operator than the account name, and these
-// lines are what gets pasted into issues.
+// lines are what gets pasted into issues. The fold wraps rather than
+// rewrites (redactedError), so the *fs.PathError stays reachable through
+// errors.Is(err, fs.ErrNotExist) for a caller that probes for a missing key.
 func ResolveKeyFile(file string) (string, error) {
 	file = core.ExpandHome(strings.TrimSpace(file))
 	if file == "" {
@@ -535,7 +537,7 @@ func ResolveKeyFile(file string) (string, error) {
 	}
 	fi, err := os.Stat(file)
 	if err != nil {
-		return "", errors.New(core.RedactHome(err.Error()))
+		return "", redactedError{msg: core.RedactHome(err.Error()), cause: err}
 	}
 	if !fi.Mode().IsRegular() {
 		return "", fmt.Errorf("%s is not a regular file", core.RedactHome(file))
