@@ -71,6 +71,11 @@ type Source struct {
 	// a function of the frames elapsed.
 	probeEvery  time.Duration
 	nextUIProbe time.Time
+	// lastUIProbe is the simulated instant the last UI wave fired at.
+	// ProbeAll at that instant again is the same logical wave executed
+	// twice (a held 'p', a ticker landing on a manual press), and firing
+	// it would synthesize a second row per backend from a fresh draw.
+	lastUIProbe time.Time
 
 	memPct  float64
 	swapPct float64
@@ -453,7 +458,18 @@ func (s *Source) ProbeEvery(d time.Duration) {
 func (s *Source) ProbeAll() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.probeAllLocked(s.stamp())
+	at := s.stamp()
+	// One wave per simulated instant: a second ProbeAll at the instant
+	// the last one fired is a replay of that wave, not a new measurement,
+	// so it synthesizes nothing. Advancing the timeline first makes the
+	// next call a new wave. The cadence catch-up in frame does not come
+	// through here: its waves at one frame instant are distinct readings
+	// by construction and stay.
+	if at.Equal(s.lastUIProbe) {
+		return
+	}
+	s.lastUIProbe = at
+	s.probeAllLocked(at)
 }
 
 // probeAllLocked synthesizes one wave of samples stamped at. Caller holds
