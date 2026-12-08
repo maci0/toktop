@@ -84,6 +84,8 @@ func TestParseOrigin(t *testing.T) {
 		{name: "unix seconds", in: "1767322245", want: time.Unix(1767322245, 0).UTC()},
 		{name: "negative unix seconds", in: "-1", want: time.Unix(-1, 0).UTC()},
 		{name: "surrounding space", in: "  2026-01-02T03:04:05Z ", want: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)},
+		{name: "lowercase t and z", in: "2026-01-02t03:04:05z", want: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)},
+		{name: "lowercase t with offset", in: "2026-01-02t03:04:05+02:00", want: time.Date(2026, 1, 2, 1, 4, 5, 0, time.UTC)},
 		{name: "empty pins nothing", in: "", want: time.Time{}},
 		{name: "blank pins nothing", in: "   ", want: time.Time{}},
 		{name: "date alone", in: "2026-01-02", isErr: true},

@@ -1104,6 +1104,34 @@ func TestRetryAfterLargeDeltaSeconds(t *testing.T) {
 	}
 }
 
+// An HTTP-date Retry-After names a whole second the server truncated to, so
+// the remaining wait is up to a second short of the server's intent, and a
+// fleet of clients crosses the boundary together a second early. The date
+// form rounds its wait up to the next whole second, so it never waits less
+// than the delay-seconds form spelling the same intent.
+func TestRetryAfterHTTPDateRoundsUp(t *testing.T) {
+	now := time.Now()
+	target := now.Add(30*time.Second + 500*time.Millisecond).Truncate(time.Second).Add(time.Second)
+	resp := &http.Response{Header: make(http.Header)}
+	resp.Header.Set("Retry-After", target.Format(http.TimeFormat))
+	got := parseRetryAfter(resp)
+	// The formatted date is the intended instant rounded up to a whole
+	// second, and the wait rounds up again to the next whole second from
+	// now, so the reading covers the intended span and overshoots by at
+	// most the truncation plus one rounding step.
+	if got < 30*time.Second || got > 32*time.Second {
+		t.Errorf("date-form Retry-After = %s, want a wait covering the truncated second (30s..32s)", got)
+	}
+	resp.Header.Set("Retry-After", now.Add(-time.Hour).Format(http.TimeFormat))
+	if got := parseRetryAfter(resp); got != retryAfterDefault {
+		t.Errorf("past date Retry-After = %s, want floor %s", got, retryAfterDefault)
+	}
+	resp.Header.Set("Retry-After", now.Add(time.Hour).Format(http.TimeFormat))
+	if got := parseRetryAfter(resp); got != retryAfterMax {
+		t.Errorf("far date Retry-After = %s, want cap %s", got, retryAfterMax)
+	}
+}
+
 func TestRunOpenAIRetryAfterFloorAndCap(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "2")

@@ -404,7 +404,21 @@ func parseOrigin(s string) (time.Time, error) {
 	if secs, ok := bareUnixSeconds(s); ok {
 		return time.Unix(secs, 0).UTC(), nil
 	}
-	at, err := time.Parse(time.RFC3339, s)
+	// RFC 3339 section 5.6 permits a lowercase 't' separator and 'z' offset,
+	// and the ingest parser accepts both (its upperStampSeparators). The
+	// operator repeating an origin a report or a sender spelled lowercase
+	// names an instant the grammar allows, so accept the same two spellings
+	// here rather than refusing a valid instant over letter case. Positions
+	// are the fixed separator (byte 10 of a YYYY-MM-DD stamp) and a trailing
+	// 'z'; anything else still fails the parse below.
+	normalized := s
+	if len(normalized) > 10 && normalized[10] == 't' {
+		normalized = normalized[:10] + "T" + normalized[11:]
+	}
+	if n := len(normalized); n > 0 && normalized[n-1] == 'z' {
+		normalized = normalized[:n-1] + "Z"
+	}
+	at, err := time.Parse(time.RFC3339, normalized)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("--origin must be an RFC3339 instant or Unix seconds, got %q", s)
 	}

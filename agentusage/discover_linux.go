@@ -309,7 +309,12 @@ func linuxBootTime() time.Time {
 		if err != nil || sec <= 0 {
 			return time.Time{}
 		}
-		bootTimeVal = time.Unix(sec, 0)
+		// UTC, not the local zone time.Unix hands back: the boot instant is
+		// an instant, and the local spelling makes Started (boot plus ticks)
+		// render in a zone the process-start instant never named. Equal and
+		// UnixNano are zone-blind, so this changes no comparison; it keeps
+		// the stored instant's zone from depending on the host TZ.
+		bootTimeVal = time.Unix(sec, 0).UTC()
 		return bootTimeVal
 	}
 	return time.Time{}

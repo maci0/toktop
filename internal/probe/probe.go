@@ -353,7 +353,21 @@ func parseRetryAfter(resp *http.Response) time.Duration {
 		return time.Duration(secs) * time.Second
 	}
 	if t, err := http.ParseTime(v); err == nil {
-		return min(max(time.Until(t), retryAfterDefault), retryAfterMax)
+		// An HTTP-date names a whole second (RFC 9110: IMF-fixdate has no
+		// fraction), so the instant it names is the start of that second, and
+		// the server that formatted it had already truncated to it. The wait
+		// to that instant is up to a second shorter than the server meant,
+		// and every client retrying at the truncated second crosses the
+		// boundary together. Round the remaining wait up to the next whole
+		// second: the date form then waits at least as long as the
+		// delay-seconds form spelling the same intent, never less. A date
+		// with a fraction (the stdlib accepts one) keeps its sub-second
+		// reading, which the rounding leaves a hair long and nothing more.
+		d := time.Until(t)
+		if rem := d % time.Second; rem > 0 {
+			d += time.Second - rem
+		}
+		return min(max(d, retryAfterDefault), retryAfterMax)
 	}
 	return retryAfterDefault
 }

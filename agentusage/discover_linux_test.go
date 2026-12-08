@@ -128,4 +128,7 @@ func TestLinuxBootTimeRetriesFailure(t *testing.T) {
 	if !bt2.Equal(bt) {
 		t.Fatalf("linuxBootTime changed across calls: %v vs %v", bt, bt2)
 	}
+	if loc := bt.Location(); loc != time.UTC {
+		t.Errorf("linuxBootTime zone = %v, want UTC (an instant stored zone-free, not in the host TZ)", loc)
+	}
 }
