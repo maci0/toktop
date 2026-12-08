@@ -45,13 +45,32 @@ func DrainAndClose(body io.ReadCloser) {
 // which is what a bare Close did.
 const drainDeadline = 1 * time.Second
 
-// drainUpTo copies up to limit bytes out of body and closes it. With a
-// deadline, the copy runs in the background and the body is closed when it
-// expires, which unblocks the copy's Read at once; the goroutine then
-// exits on its own. Without one it is a plain bounded copy, as
-// DrainAndClose has always been for bodies already complete.
+// drainUpTo copies up to limit bytes out of body and closes it, bounded in
+// time as well as bytes: the copy runs in the background and the body is
+// closed when the deadline expires, which unblocks the copy's Read at once;
+// the goroutine then exits on its own. A plain synchronous copy here held
+// every poll/discovery caller on a peer that answered headers then paused
+// mid-body until the client timeout (1.5s poll, up to 5m selfupdate) — or
+// past it when the request ctx outlived the client — so one paused engine
+// pinned its poll goroutine per tick.
 func drainUpTo(body io.ReadCloser, limit int64) {
-	_, _ = io.Copy(io.Discard, io.LimitReader(body, limit))
+	if limit <= 0 {
+		body.Close()
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = io.Copy(io.Discard, io.LimitReader(body, limit))
+	}()
+	timer := time.NewTimer(drainDeadline)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+		body.Close()
+		<-done
+	}
 	body.Close()
 }
 
