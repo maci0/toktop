@@ -86,7 +86,8 @@ type ProviderSnapshot struct {
 	InTokPS  float64
 	Running  int
 	Waiting  int
-	KVPct    float64 // kv cache usage, 0..100
+	KVPct    float64 // kv cache usage, 0..100; meaningful only with HasKV
+	HasKV    bool    // engine reported KV usage, or collector holds last value for loaded model
 	TTFTms   float64 // engine-reported avg ttft if available
 
 	OutHist []float64

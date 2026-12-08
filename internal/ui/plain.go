@@ -244,14 +244,18 @@ func writeEnginesPlain(b *strings.Builder, s core.Snapshot) {
 		var stats []string
 		stats = append(stats,
 			"out "+fmtRate(p.OutTokPS)+" tok/s",
-			"in "+fmtRate(p.InTokPS)+" tok/s",
+			"in "+fmtRate(p.InTokPS)+" tok/s")
+		if p.HasKV {
 			// The KV meter draws its pressure as a colored bar, and this
 			// report is the text alternative for it (WCAG 1.1.1). The bar's
 			// length survives a monochrome terminal but its band does not,
 			// and 60% and 95% are one number to a reader who is not told
 			// where the ramp breaks, so the word rides the percentage the
 			// way it already does for memory and temperature (WCAG 1.4.1).
-			"kv cache "+fmtPct(core.Clamp01(p.KVPct/100)*100)+severityWord(kvBand(p.KVPct)))
+			// An engine that never reported KV has no reading: 0% would claim
+			// an empty cache, so the segment is absent, as TTFT below.
+			stats = append(stats, "kv cache "+fmtPct(core.Clamp01(p.KVPct/100)*100)+severityWord(kvBand(p.KVPct)))
+		}
 		stats = append(stats,
 			fmt.Sprintf("running %d", p.Running),
 			fmt.Sprintf("waiting %d", p.Waiting))

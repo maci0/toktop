@@ -903,7 +903,7 @@ func TestStaticFrameRenders(t *testing.T) {
 		Providers: []core.ProviderSnapshot{{
 			Label: "ollama", Kind: core.KindOllama, Addr: "http://127.0.0.1:11434", OK: true,
 			Models:   []core.ModelInfo{{Name: "llama3"}},
-			OutTokPS: 42, InTokPS: 100, KVPct: 55,
+			OutTokPS: 42, InTokPS: 100, KVPct: 55, HasKV: true,
 			OutHist:   []float64{1, 2, 3, 4},
 			InHist:    []float64{2, 4, 6, 8},
 			OutStamps: stamps(t0, 4, time.Second),
@@ -1638,7 +1638,7 @@ func busySnap() core.Snapshot {
 		Providers: []core.ProviderSnapshot{
 			{Label: "ollama", Kind: core.KindOllama, OK: true,
 				Models: []core.ModelInfo{{Name: "llama3:8b-instruct-q5_K_M"}}, Version: "0.12.1",
-				OutTokPS: 42.7, InTokPS: 1200.5, KVPct: 55, Running: 1, Waiting: 2,
+				OutTokPS: 42.7, InTokPS: 1200.5, KVPct: 55, HasKV: true, Running: 1, Waiting: 2,
 				OutHist: []float64{1, 2, 3}, InHist: []float64{1, 2, 3},
 				OutStamps: stamps(time.Now().Add(-2*time.Second), 3, time.Second),
 				InStamps:  stamps(time.Now().Add(-2*time.Second), 3, time.Second)},
@@ -1757,7 +1757,7 @@ func TestEnginesPanelLabelsKVAndQueue(t *testing.T) {
 	m := New(Config{Version: "t"}, nil)
 	m.snap = core.Snapshot{Providers: []core.ProviderSnapshot{{
 		Label: "ollama", Kind: core.KindOllama, OK: true,
-		OutTokPS: 42, InTokPS: 10, KVPct: 55, Running: 1, Waiting: 2,
+		OutTokPS: 42, InTokPS: 10, KVPct: 55, HasKV: true, Running: 1, Waiting: 2,
 	}}}
 	out, _ := m.providersBody(50, 4)
 	for _, want := range []string{"kv ", "run 1", "wait 2"} {
@@ -1773,11 +1773,11 @@ func TestEnginesPanelLabelsKVAndQueue(t *testing.T) {
 func TestEngineStateKeepsRowsWhenDetailsOverflow(t *testing.T) {
 	m := New(Config{Version: "t"}, nil)
 	m.snap = core.Snapshot{Providers: []core.ProviderSnapshot{{
-		Label: "engine-a", OK: true, KVPct: 55,
+		Label: "engine-a", OK: true, KVPct: 55, HasKV: true,
 		Models:  []core.ModelInfo{{SizeVRAM: 8 << 30}},
 		ProcRSS: 4 << 30, ProcCPU: 75, TTFTms: 150,
 	}, {
-		Label: "engine-b", OK: true, KVPct: 20,
+		Label: "engine-b", OK: true, KVPct: 20, HasKV: true,
 	}}}
 	for _, w := range []int{15, 20, 33} {
 		body, _ := m.gaugesBody(w, 8)
@@ -2386,7 +2386,7 @@ func TestEngineStateTitleNeverShowsAnUnnamedCount(t *testing.T) {
 func TestEngineStateCountsShortBlocksByRow(t *testing.T) {
 	m := New(Config{Version: "t"}, nil)
 	m.snap = core.Snapshot{Providers: []core.ProviderSnapshot{
-		{Label: "a", OK: true}, {Label: "b", OK: true}, {Label: "c", OK: true},
+		{Label: "a", OK: true, HasKV: true}, {Label: "b", OK: true, HasKV: true}, {Label: "c", OK: true, HasKV: true},
 	}}
 	body, shown := m.gaugesBody(40, 8)
 	if shown != 3 {
@@ -3451,7 +3451,7 @@ func TestNarrowColumnsKeepTheMeasurements(t *testing.T) {
 	m := New(Config{Version: "t"}, nil)
 	m.snap = core.Snapshot{
 		Providers: []core.ProviderSnapshot{{
-			Label: "ollama", Kind: core.KindOllama, OK: true, KVPct: 14,
+			Label: "ollama", Kind: core.KindOllama, OK: true, KVPct: 14, HasKV: true,
 			OutTokPS: 114, InTokPS: 416, Running: 2, Waiting: 3,
 		}},
 		Probes: []core.ProbeSample{{
@@ -4020,7 +4020,7 @@ func TestMinimalViewWithStaleAgentEventsIsNotEngineEmpty(t *testing.T) {
 // on a whole reading rather than an ellipsis.
 func TestEngineStatsShedsReadingsInsteadOfBeingCut(t *testing.T) {
 	p := core.ProviderSnapshot{OK: true, Kind: "ollama", Label: "ollama",
-		OutTokPS: 48.3, InTokPS: 153.7, Running: 1, Waiting: 3, KVPct: 80}
+		OutTokPS: 48.3, InTokPS: 153.7, Running: 1, Waiting: 3, KVPct: 80, HasKV: true}
 	for w := 12; w <= 30; w++ {
 		for i, row := range providerBlock(p, w) {
 			if got := widthOf(row); got > w {

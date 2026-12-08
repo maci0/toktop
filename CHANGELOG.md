@@ -13,6 +13,11 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
+- An engine that never reported KV cache usage no longer renders as
+  `kv cache 0%` (plain report, TUI bars) or publishes `kv_cache_pct: 0`
+  (`--json`); the reading is absent until the engine reports one, the same
+  rule `ttft_ms` already followed. A loaded model keeps its last reported
+  KV value; an unloaded engine reports none.
 - `LC_ALL` / `LANG` are now documented in `--help` and the README
   environment table as the display-locale variables they are: `LC_ALL`
   wins, and an unparsable value falls back to the root locale.

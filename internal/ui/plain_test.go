@@ -39,7 +39,7 @@ func TestPlainFrameCarriesTheData(t *testing.T) {
 				Label: "ollama", Kind: core.KindOllama,
 				Addr: "http://127.0.0.1:11434", OK: true,
 				Models: []core.ModelInfo{{Name: "llama3"}}, Version: "0.5",
-				OutTokPS: 109, InTokPS: 401, KVPct: 7, Running: 2, Waiting: 3,
+				OutTokPS: 109, InTokPS: 401, KVPct: 7, HasKV: true, Running: 2, Waiting: 3,
 			},
 			{
 				Label: "vllm", Kind: core.KindVLLM,
@@ -100,9 +100,9 @@ func TestPlainFrameNamesSeverityInWords(t *testing.T) {
 		At: time.Now(),
 		Providers: []core.ProviderSnapshot{
 			{Label: "x", Kind: core.KindOllama, OK: true},
-			{Label: "kv-ok", Kind: core.KindOllama, OK: true, KVPct: 40},
-			{Label: "kv-warn", Kind: core.KindOllama, OK: true, KVPct: 70},
-			{Label: "kv-crit", Kind: core.KindOllama, OK: true, KVPct: 95},
+			{Label: "kv-ok", Kind: core.KindOllama, OK: true, KVPct: 40, HasKV: true},
+			{Label: "kv-warn", Kind: core.KindOllama, OK: true, KVPct: 70, HasKV: true},
+			{Label: "kv-crit", Kind: core.KindOllama, OK: true, KVPct: 95, HasKV: true},
 		},
 		Sys: &core.SysSample{
 			MemTotal: 1000, MemUsed: 500, SwapTotal: 1000, SwapUsed: 800,
@@ -135,6 +135,10 @@ func TestPlainFrameNamesSeverityInWords(t *testing.T) {
 	// memory is at 50%, on the OK band, so it carries no word
 	if !strings.Contains(out, "memory "+fmtPct(50)+" (") {
 		t.Errorf("OK-band memory should read bare, got:\n%s", out)
+	}
+	// Engine "x" never reported KV: no kv cache segment, not a 0% reading.
+	if !strings.Contains(out, "x (ollama)\n       out ") || strings.Contains(out, "x (ollama)\n       out "+localeDecimal("0.0")+" tok/s · in "+localeDecimal("0.0")+" tok/s · kv cache") {
+		t.Errorf("engine without KV reading should omit kv cache, got:\n%s", out)
 	}
 }
 

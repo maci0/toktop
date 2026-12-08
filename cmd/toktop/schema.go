@@ -158,7 +158,7 @@ func newSchema(ver string) schemaDoc {
 			{Name: "in_tok_per_s", Type: "number"},
 			{Name: "running", Type: "integer"},
 			{Name: "waiting", Type: "integer"},
-			{Name: "kv_cache_pct", Type: "number"},
+			{Name: "kv_cache_pct", Type: "number", Nullable: true},
 			{Name: "ttft_ms", Type: "number", Nullable: true},
 		},
 	}

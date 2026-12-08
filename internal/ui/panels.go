@@ -138,8 +138,10 @@ func providerBlock(p core.ProviderSnapshot, w int) []string {
 	// edge of a default-width pane, so a queue backing up read as a missing
 	// value. GaugeBar spends w cells of bar plus " NN%", behind the "kv " label.
 	stats := styleDim.Render(engineStats(p, w-2))
-	if bar := min(w-2-widthOf(stats)-1-3-4, maxGaugeBar); bar >= minGaugeBar {
-		return append(block, clip("  kv "+GaugeBar(p.KVPct, bar, kvHeat)+" "+stats, w))
+	if p.HasKV {
+		if bar := min(w-2-widthOf(stats)-1-3-4, maxGaugeBar); bar >= minGaugeBar {
+			return append(block, clip("  kv "+GaugeBar(p.KVPct, bar, kvHeat)+" "+stats, w))
+		}
 	}
 	return append(block, clip("  "+stats, w))
 }
@@ -167,9 +169,11 @@ func engineStats(p core.ProviderSnapshot, w int) string {
 }
 
 // gaugesBlockRows is the floor a gauge block costs: the name and the kv bar.
-// A third row for the process line is added per engine that reports one, and
-// a blank spacer between blocks, so the budget is settled on procLine's answer
-// before the block is built.
+// An engine with no KV reading omits the bar, so its floor is the name alone:
+// budgeting the bar it will not draw would drop a block the panel has room
+// for. A third row for the process line is added per engine that reports one,
+// and a blank spacer between blocks, so the budget is settled on procLine's
+// answer before the block is built.
 const gaugesBlockRows = 2
 
 // gaugesBody renders the healthy engines' detail blocks, three rows each (or
@@ -193,6 +197,9 @@ func (m Model) gaugesBody(w, rows int) (string, int) {
 		// clipped and styled label plus a gauge bar.
 		third := procLine(p)
 		need := gaugesBlockRows
+		if !p.HasKV {
+			need--
+		}
 		if third != "" {
 			need++
 		}
@@ -206,7 +213,10 @@ func (m Model) gaugesBody(w, rows int) (string, int) {
 			b.WriteString("\n")
 		}
 		name := styleDim.Render(clip(shorten(core.SingleLine(p.Label), w-6), w-6))
-		block := []string{name, "kv  " + GaugeBar(p.KVPct, min(max(w-10, 4), 20), kvHeat)}
+		block := []string{name}
+		if p.HasKV {
+			block = append(block, "kv  "+GaugeBar(p.KVPct, min(max(w-10, 4), 20), kvHeat))
+		}
 		if third != "" {
 			block = append(block, third)
 		}

@@ -509,6 +509,7 @@ func (s *Source) snapshot(now time.Time) core.Snapshot {
 			OutTokPS: tail(s.histOut[b.label]),
 			InTokPS:  tail(s.histIn[b.label]),
 			KVPct:    core.ClampFloat(s.kv[i], 0, 100),
+			HasKV:    true,
 			TTFTms:   90 + 70*math.Abs(math.Sin(s.t/10+float64(i))),
 
 			Running:   1 + i%3 + int(core.ClampFloat(math.Sin(s.t/7+float64(i))*1.5+1.5, 0, 4)),

@@ -189,9 +189,11 @@ func (c *Collector) providerSnapshot(p provider.Provider, r result, now time.Tim
 		}
 		if r.m.HasKV {
 			ps.KVPct = r.m.KVPct
+			ps.HasKV = true
 			c.kvPct[key] = ps.KVPct
-		} else {
-			ps.KVPct = c.kvPct[key]
+		} else if v, ok := c.kvPct[key]; ok {
+			ps.KVPct = v
+			ps.HasKV = true
 		}
 		ps.OutTokPS, ps.InTokPS = c.rates(key, r.m, now)
 		outR.push(ps.OutTokPS, now)

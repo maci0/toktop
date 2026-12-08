@@ -2359,8 +2359,8 @@ func TestUnloadedModelClearsCachedKVPct(t *testing.T) {
 	out := make(chan core.Snapshot, 2)
 	c.emit(context.Background(), out)
 	snap1 := <-out
-	if snap1.Providers[0].KVPct != 75.0 {
-		t.Fatalf("first emit KVPct = %v, want 75.0", snap1.Providers[0].KVPct)
+	if snap1.Providers[0].KVPct != 75.0 || !snap1.Providers[0].HasKV {
+		t.Fatalf("first emit KVPct = %v HasKV=%v, want 75.0 true", snap1.Providers[0].KVPct, snap1.Providers[0].HasKV)
 	}
 
 	// Model is unloaded, engine no longer reports KV
@@ -2370,8 +2370,8 @@ func TestUnloadedModelClearsCachedKVPct(t *testing.T) {
 	}
 	c.emit(context.Background(), out)
 	snap2 := <-out
-	if snap2.Providers[0].KVPct != 0 {
-		t.Fatalf("second emit KVPct = %v, want 0 after model unloaded", snap2.Providers[0].KVPct)
+	if snap2.Providers[0].KVPct != 0 || snap2.Providers[0].HasKV {
+		t.Fatalf("second emit KVPct = %v HasKV=%v, want 0 false after model unloaded", snap2.Providers[0].KVPct, snap2.Providers[0].HasKV)
 	}
 }
 
@@ -2387,14 +2387,14 @@ func TestLoadedModelKeepsLastKVPctWhenEngineStopsReporting(t *testing.T) {
 	c := New([]provider.Provider{fp.asProvider()}, time.Second)
 	out := make(chan core.Snapshot, 2)
 	c.emit(context.Background(), out)
-	if got := (<-out).Providers[0].KVPct; got != 75.0 {
-		t.Fatalf("first emit KVPct = %v, want 75.0", got)
+	if got := (<-out).Providers[0]; got.KVPct != 75.0 || !got.HasKV {
+		t.Fatalf("first emit KVPct = %v HasKV=%v, want 75.0 true", got.KVPct, got.HasKV)
 	}
 
 	fp.m = &provider.Metrics{Models: []core.ModelInfo{{Name: "llama3"}}, HasKV: false}
 	c.emit(context.Background(), out)
-	if got := (<-out).Providers[0].KVPct; got != 75.0 {
-		t.Fatalf("second emit KVPct = %v, want the last reported 75.0 while the model stays loaded", got)
+	if got := (<-out).Providers[0]; got.KVPct != 75.0 || !got.HasKV {
+		t.Fatalf("second emit KVPct = %v HasKV=%v, want the last reported 75.0 true while the model stays loaded", got.KVPct, got.HasKV)
 	}
 }
 

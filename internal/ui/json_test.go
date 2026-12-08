@@ -88,8 +88,8 @@ func TestJSONEngineCarriesEveryFieldItReads(t *testing.T) {
 			InTokPS:  340.25,
 			Running:  3,
 			Waiting:  1,
-			KVPct:    42.5,
-			TTFTms:   88,
+			KVPct:    42.5, HasKV: true,
+			TTFTms: 88,
 		}},
 	})
 
@@ -127,6 +127,22 @@ func TestJSONEngineCarriesEveryFieldItReads(t *testing.T) {
 	m := models[0].(map[string]any)
 	if m["name"] != "qwen3-32b" || m["size_vram_bytes"] != float64(32<<30) || m["context_max"] != float64(40960) {
 		t.Errorf("model = %v, want qwen3-32b at 32GiB with a 40960 context", m)
+	}
+}
+
+// An engine that never reported KV publishes no kv_cache_pct key, not 0:
+// 0 is a reading (empty cache), absence is no reading, same rule as ttft_ms.
+func TestJSONEngineOmitsUnknownKV(t *testing.T) {
+	doc := decodeReport(t, core.Snapshot{
+		At:        time.Now(),
+		Providers: []core.ProviderSnapshot{{Label: "ollama", OK: true}},
+	})
+	engines, _ := doc["engines"].([]any)
+	if len(engines) != 1 {
+		t.Fatalf("report carried %d engines, want 1: %v", len(engines), doc)
+	}
+	if _, ok := engines[0].(map[string]any)["kv_cache_pct"]; ok {
+		t.Errorf("engine without KV reading published kv_cache_pct: %v", engines[0])
 	}
 }
 

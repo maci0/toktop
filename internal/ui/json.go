@@ -88,7 +88,7 @@ type jsonEngine struct {
 	InTokPS  float64     `json:"in_tok_per_s"`
 	Running  int         `json:"running"`
 	Waiting  int         `json:"waiting"`
-	KvPct    float64     `json:"kv_cache_pct"`
+	KvPct    float64     `json:"kv_cache_pct,omitempty"`
 	TTFTms   float64     `json:"ttft_ms,omitempty"`
 }
 
@@ -305,9 +305,11 @@ func jsonEngineOf(p core.ProviderSnapshot) jsonEngine {
 		InTokPS:    reportFloat(p.InTokPS),
 		Running:    p.Running,
 		Waiting:    p.Waiting,
-		KvPct:      reportFloat(p.KVPct),
 		TTFTms:     reportFloat(p.TTFTms),
 		Models:     make([]jsonModel, 0, len(p.Models)),
+	}
+	if p.HasKV {
+		e.KvPct = reportFloat(p.KVPct)
 	}
 	for _, m := range p.Models {
 		e.Models = append(e.Models, jsonModel{
