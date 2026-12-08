@@ -227,6 +227,20 @@ type ProbeSample struct {
 // ProbeCmp compares two ProbeSamples for newest-last ordering. Time is the
 // primary key; equal timestamps then order by Addr and Model so two
 // sources with the same seed cannot disagree about probe order.
+//
+// The measurement and the error trail the identity keys: a wave stamps
+// every backend at one instant, so At+Addr+Model already name the slot a
+// wave occupies, and a sample replayed into that slot carries the same
+// identity with a fresh reading. Ordering the reading after the identity
+// would put the replay behind its twin and keep both, so one result
+// recorded twice reads as two probes. With the identity as the whole key,
+// the live ring keeps one entry per slot and the later recording replaces
+// the earlier, which is what makes a replayed recording leave the ring as
+// a single recording did. The cadence gate spaces live waves apart, so no
+// two live waves share a slot. The demo source is the exception by
+// construction: its catch-up fires several waves at one frame instant on
+// purpose, and its history is a fixture of distinct readings, so it keeps
+// the plain append.
 func ProbeCmp(a, b ProbeSample) int {
 	if c := a.At.Compare(b.At); c != 0 {
 		return c
@@ -237,6 +251,15 @@ func ProbeCmp(a, b ProbeSample) int {
 	return strings.Compare(a.Model, b.Model)
 }
 
+// SameProbe reports whether b is a replay of a: the same wave slot
+// (At, Addr, Model) under [ProbeCmp]. The slot is the identity on its
+// own, reading or not: a zero sample recorded into a slot and then
+// replaced by the wave's real reading is the same slot's second
+// recording, and keeping both would leave two rows for one probe.
+func SameProbe(a, b ProbeSample) bool {
+	return ProbeCmp(a, b) == 0
+}
+
 // AppendSorted appends item to s at its stable position, after every element
 // cmp reports as less than or equal to it, then drops whatever falls outside
 // the newest max entries. Time is the primary key; equal timestamps then
@@ -245,6 +268,35 @@ func ProbeCmp(a, b ProbeSample) int {
 // window is trimmed in the same call, so a caller cannot keep one entry too
 // many or one too few.
 func AppendSorted[T any](s []T, item T, max int, cmp func(a, b T) int) []T {
+	return appendSorted(s, item, max, cmp, nil)
+}
+
+// AppendUniqueSorted is [AppendSorted] for a feed whose cmp is a slot
+// identity: an item whose identity is already held replaces that entry in
+// place, so recording the same sample twice leaves the feed as recording
+// it once did. same names the duplicate — the held entry and the item
+// agree on the slot —
+// and nil keeps every entry, which is [AppendSorted] itself. A feed built
+// with a reading-insensitive cmp (the live probe ring: the wave slot)
+// passes its [SameProbe] test here, so a replayed wave collapses to one
+// entry instead of two rows for one probe.
+func AppendUniqueSorted[T any](s []T, item T, max int, cmp func(a, b T) int, same func(held, item T) bool) []T {
+	return appendSorted(s, item, max, cmp, same)
+}
+
+func appendSorted[T any](s []T, item T, max int, cmp func(a, b T) int, same func(held, item T) bool) []T {
+	if same != nil {
+		// The slot search lands on the first entry cmp does not report as
+		// before the item, which is the slot's own entry when one is held:
+		// every entry before it sorts strictly ahead of the item, and the
+		// slot's entry sorts equal to it. Checking that one entry keeps
+		// the dedup to the same binary search the insert already does.
+		i := sort.Search(len(s), func(j int) bool { return cmp(s[j], item) >= 0 })
+		if i < len(s) && cmp(s[i], item) == 0 && same(s[i], item) {
+			s[i] = item
+			return s
+		}
+	}
 	s = append(s, item)
 	if n := len(s); n > 1 {
 		last := s[n-1]

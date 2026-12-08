@@ -18,10 +18,16 @@ import (
 // RecordProbe stores a probe sample. Probes complete concurrently and can
 // finish out of launch order, but every consumer (probe charts, the "last"
 // readout) assumes newest-last ordering: keep the ring sorted by timestamp.
+//
+// A wave stamps every backend at one instant, so At+Addr+Model name the
+// slot a sample occupies. Recording the same sample twice — a retried
+// fan-out, a replayed wave — replaces that slot's entry instead of adding
+// a second row for one probe, so a second execution leaves the ring as
+// the first did.
 func (c *Collector) RecordProbe(s core.ProbeSample) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.probes = core.AppendSorted(c.probes, s, core.ProbeHistoryLen, core.ProbeCmp)
+	c.probes = core.AppendUniqueSorted(c.probes, s, core.ProbeHistoryLen, core.ProbeCmp, core.SameProbe)
 }
 
 // probeWaveGap is the minimum spacing between probe waves. The UI's 'p' key

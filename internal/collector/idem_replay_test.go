@@ -47,3 +47,59 @@ func TestIdemReplayWithoutKeyCountsOnce(t *testing.T) {
 		t.Fatal("identical direct replay recorded twice")
 	}
 }
+
+// A probe sample recorded twice — a retried wave, a replayed fan-out —
+// must leave the ring as recording it once did: one entry for the slot
+// the wave stamps, carrying the later reading. Distinct slots at one
+// instant (another backend, another model) stay distinct rows.
+func TestProbeReplayCountsOnce(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1_700_000_000, 0).UTC()
+	c := New(nil, time.Second)
+	s := core.ProbeSample{At: now, Addr: "http://127.0.0.1:11434", Model: "llama3", OK: true, TokPS: 42, Tokens: 100}
+	c.RecordProbe(s)
+	c.mu.Lock()
+	one := append([]core.ProbeSample(nil), c.probes...)
+	c.mu.Unlock()
+	if len(one) != 1 {
+		t.Fatalf("one run left %d probes, want 1", len(one))
+	}
+	c.RecordProbe(s)
+	c.mu.Lock()
+	two := append([]core.ProbeSample(nil), c.probes...)
+	c.mu.Unlock()
+	if len(two) != len(one) || two[0] != one[0] {
+		t.Fatalf("replay moved the ring: one=%+v two=%+v", one, two)
+	}
+	// A replay carrying a fresher reading replaces the slot, not adds a row.
+	later := s
+	later.TokPS = 43
+	c.RecordProbe(later)
+	c.mu.Lock()
+	three := append([]core.ProbeSample(nil), c.probes...)
+	c.mu.Unlock()
+	if len(three) != 1 || three[0].TokPS != 43 {
+		t.Fatalf("replayed reading did not replace its slot: %+v", three)
+	}
+	// Other slots at the same instant are other probes.
+	c.RecordProbe(core.ProbeSample{At: now, Addr: "http://127.0.0.1:8000", Model: "llama3", OK: true, TokPS: 10})
+	c.RecordProbe(core.ProbeSample{At: now, Addr: "http://127.0.0.1:11434", Model: "other", OK: true, TokPS: 11})
+	c.mu.Lock()
+	n := len(c.probes)
+	c.mu.Unlock()
+	if n != 3 {
+		t.Fatalf("distinct slots collapsed: %d probes, want 3", n)
+	}
+	// A zero sample occupying a slot holds no reading to preserve, so a
+	// real reading for the slot replaces it outright (still one row).
+	c2 := New(nil, time.Second)
+	zero := core.ProbeSample{At: now, Addr: "http://127.0.0.1:8000", Model: "m"}
+	c2.RecordProbe(zero)
+	c2.RecordProbe(core.ProbeSample{At: now, Addr: "http://127.0.0.1:8000", Model: "m", OK: true, TokPS: 9})
+	c2.mu.Lock()
+	got := append([]core.ProbeSample(nil), c2.probes...)
+	c2.mu.Unlock()
+	if len(got) != 1 || !got[0].OK || got[0].TokPS != 9 {
+		t.Fatalf("zero slot then reading left %+v, want one OK row", got)
+	}
+}
