@@ -1009,6 +1009,39 @@ func TestProbeAllSkipsWhenNoModelKnown(t *testing.T) {
 		"the same wave never reached the engine once a model was known, so the negative above proved nothing")
 }
 
+// The --probe ticker's warm call fires before the first poll names a
+// model, so it finds no target. ArmStartupProbe makes emit pay that
+// startup wave on the first poll that learns one; unarmed, emit buys no
+// generation nobody asked for.
+func TestArmedStartupProbeFiresOnFirstModel(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		io.WriteString(w, "{\"response\":\"one\",\"done\":true,\"eval_count\":1,\"eval_duration\":1000000}\n")
+	}))
+	defer srv.Close()
+
+	oldGap := probeWaveGap
+	probeWaveGap = 0
+	defer func() { probeWaveGap = oldGap }()
+
+	fp := &fakeProvider{label: "x", addr: srv.URL, m: &provider.Metrics{Models: []core.ModelInfo{{Name: "m"}}}}
+	c := New([]provider.Provider{fp.asProvider()}, time.Second)
+	c.ProbeCadenced() // the warm call: no model known yet, no POST
+	c.ArmStartupProbe()
+	emitOnce(t, c)
+	waitFor(t, func() bool { return hits.Load() == 1 },
+		"armed startup wave never fired after the first poll named a model")
+	emitOnce(t, c)
+	waitStay(t, 50*time.Millisecond, func() bool { return hits.Load() == 1 },
+		"startup wave fired again on the next poll")
+
+	unarmed := New([]provider.Provider{fp.asProvider()}, time.Second)
+	emitOnce(t, unarmed)
+	waitStay(t, 50*time.Millisecond, func() bool { return hits.Load() == 1 },
+		"unarmed collector probed without the --probe ticker")
+}
+
 // Probes complete concurrently and can finish out of launch order; the
 // retained ring must still be chronological or the probe chart anchors its
 // window on a stale sample and drops newer ones.

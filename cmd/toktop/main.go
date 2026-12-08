@@ -417,6 +417,7 @@ func runMain() int {
 			// holds each backend to its own floor; 'p' keeps the uncapped one
 			// so a press is answered when asked. Nothing joins the returned
 			// channel, so the loop ends with ctx.
+			col.ArmStartupProbe()
 			core.Tick(ctx, time.Duration(f.probeSecs)*time.Second, col.ProbeCadenced, col.ProbeCadenced)
 		}
 	}

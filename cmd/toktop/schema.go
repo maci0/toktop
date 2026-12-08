@@ -23,8 +23,10 @@ func runSchema(out io.Writer, args []string, mode string) int {
 	}
 	// Help and version are answered from the args that remain, not only
 	// args[0]: 'schema --output=text --help' dropped its output flag and
-	// read "--help" as a command name.
-	if len(rest) > 0 && (isHelpArg(rest[0]) || rest[0] == "help") {
+	// read "--help" as a command name. A bare "help" word is not a help
+	// flag here: it names the help command the spec itself lists, so
+	// 'schema help' filters to that command like every sibling.
+	if len(rest) > 0 && isHelpArg(rest[0]) {
 		if len(rest) > 1 {
 			return rejectExtraMode(mode, "toktop schema", rest[1])
 		}

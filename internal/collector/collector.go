@@ -124,6 +124,16 @@ type Collector struct {
 	probeBackoff  map[string]time.Time
 	probeLast     map[string]time.Time // last launch per endpoint: probeBackendGap
 	probeDown     map[string]*probeDownState
+	// probePend is the startup wave each backend is owed: the --probe
+	// ticker's warm call fires before the first poll has named a model, so
+	// it finds no target and the first real wave would wait out the whole
+	// cadence. A poll that learns a model marks its backend here; emit
+	// retries the cadenced wave while the set is non-empty, and a wave
+	// clears a backend by examining it, whatever the outcome. Armed only
+	// when the --probe ticker runs (ArmStartupProbe): with auto-probe off
+	// no wave is owed and emit must not buy a generation nobody asked for.
+	probePend      map[string]bool
+	probePendArmed bool
 
 	// clockMu guards the two fields SetNow writes together. Reads are not
 	// confined to the collector's own goroutines: the proc poller calls procFn,
@@ -186,6 +196,7 @@ func New(providers []provider.Provider, interval time.Duration) *Collector {
 		probeBackoff:  map[string]time.Time{},
 		probeLast:     map[string]time.Time{},
 		probeDown:     map[string]*probeDownState{},
+		probePend:     map[string]bool{},
 		now:           time.Now,
 		pace:          core.WallPacer,
 		started:       now,
@@ -225,6 +236,16 @@ func (c *Collector) SetNow(fn func() time.Time) {
 	c.clockMu.Lock()
 	c.now, c.started = fn, started
 	c.clockMu.Unlock()
+}
+
+// ArmStartupProbe records that the --probe ticker will run, so a poll
+// that first learns a backend's model marks it owed its startup wave
+// (see probePend). Without the ticker no wave is owed: the operator
+// asked for no automatic generations, and 'p' remains the manual path.
+func (c *Collector) ArmStartupProbe() {
+	c.probeMu.Lock()
+	c.probePendArmed = true
+	c.probeMu.Unlock()
 }
 
 // instant is the collector clock, so a SetNow override reaches every call
@@ -436,6 +457,16 @@ func (c *Collector) emit(ctx context.Context, out chan<- core.Snapshot) {
 	// a stalled stderr must not stall the poll loop the snapshot depends on.
 	refused := c.drainWindowRefusals()
 	c.mu.Unlock()
+	// A backend whose first poll just named a model is owed the startup
+	// probe wave the --probe ticker's warm call fired too early to run
+	// (see probePend). Retried every emit until a wave examines it, so
+	// the wave gate can defer it by one frame at most.
+	c.probeMu.Lock()
+	pend := len(c.probePend) > 0
+	c.probeMu.Unlock()
+	if pend {
+		c.ProbeCadenced()
+	}
 	// The reason field is named per line, not shared: the outage line carries
 	// the failure under `reason` and the recovery line carries it under
 	// `down_reason`, so a filter for what is failing now does not return the
@@ -561,6 +592,11 @@ func (c *Collector) pruneStaleKeys() {
 	for k := range c.probeDown {
 		if !names[k] {
 			delete(c.probeDown, k)
+		}
+	}
+	for k := range c.probePend {
+		if !names[k] {
+			delete(c.probePend, k)
 		}
 	}
 	c.probeMu.Unlock()

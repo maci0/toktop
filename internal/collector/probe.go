@@ -219,6 +219,10 @@ func (c *Collector) probeWave(cadenced bool) {
 		examined++
 		t := targets[(c.probeCursor+i)%len(targets)]
 		key := t.key
+		// Examined, whatever the outcome below: a backend already
+		// in flight, in backoff, or inside the cadence floor has had
+		// its startup wave, and emit stops retrying for it.
+		delete(c.probePend, key)
 		if c.probeInflight[key] { // one generation per backend at a time
 			continue
 		}

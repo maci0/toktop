@@ -182,6 +182,16 @@ func (c *Collector) providerSnapshot(p provider.Provider, r result, now time.Tim
 			ps.Version = r.m.Version
 		}
 		if name := probe.SelectModel(r.m.Models); name != "" {
+			if c.lastModel[key] == "" {
+				// First sighting of a probeable model: this backend is
+				// owed its startup wave (see probePend), when the
+				// --probe ticker is armed to pay it.
+				c.probeMu.Lock()
+				if c.probePendArmed {
+					c.probePend[key] = true
+				}
+				c.probeMu.Unlock()
+			}
 			c.lastModel[key] = name
 		} else {
 			// Successful poll with nothing loaded: a stale id would
@@ -189,6 +199,9 @@ func (c *Collector) providerSnapshot(p provider.Provider, r result, now time.Tim
 			// an unloaded engine has no KV cache in use.
 			delete(c.lastModel, key)
 			delete(c.kvPct, key)
+			c.probeMu.Lock()
+			delete(c.probePend, key)
+			c.probeMu.Unlock()
 		}
 		if r.m.HasKV {
 			ps.KVPct = r.m.KVPct
