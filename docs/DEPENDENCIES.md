@@ -35,9 +35,14 @@ release (`make sbom`).
 The SBOM records a license identifier per module and nothing else, and MIT,
 BSD-3-Clause and Apache-2.0 each require the notice or the license itself to
 travel with redistributed bytes. So the texts ship too: `make licenses` copies
-each linked module's own license file out of the module cache into
-`dist/toktop_<version>_licenses.txt`, one section per module the built binary
-links, and `make release` publishes and checksums it like every other asset.
+every license file each linked module ships out of the module cache into
+`dist/toktop_<version>_licenses.txt`, one section per such file, and
+`make release` publishes and checksums it like every other asset. Every file,
+not only the first match: `modernc.org/sqlite` grants its own code in
+`LICENSE`, the linked SQLite C code in `LICENSE-SQLITE`, and embedded code
+such as musl in `LICENSE-3RD-PARTY.md`, and `modernc.org/memory` carries
+Go-derived code in `LICENSE-GO` beside its own `LICENSE`; shipping only the
+first would drop notices for code in the binary.
 The list is read from the build tags the binaries carry, so a module only the
 sqlite half links is covered, and a module whose directory holds no license
 file fails the target instead of shipping a section that says nothing.
@@ -175,6 +180,22 @@ different distributions, and a script that clears the floor gains nothing from
 being pinned to one release. CI installs zsh and fish rather than depending on
 the runner image carrying them.
 
+## System tools, recapture and deploy only
+
+`magick` (ImageMagick 7) and `avifenc` (libavif) encode the site and README
+captures in `make site-assets` and `make readme-assets`; `curl` polls the
+Worker's `/health` endpoint in `make site-deploy` and `make site-rollback`.
+None is fetched by a recipe or linked into a release: each is taken from the
+operator's machine, and a machine without them still passes the merge gates.
+They are recorded here so the tree's external surface is complete in one
+place. The encoder builds that produced the committed captures are pinned by
+record in `site/encoders.txt`: `make require-encoders` refuses a recapture
+whose `magick -version` and `avifenc --version` first lines disagree with
+that record, so a recapture cannot silently rewrite every committed capture
+with a different encoder's bytes. `curl` is checked for presence (not a
+version) before the deploy lock, because a missing `curl` would otherwise
+report a good deploy as broken.
+
 ## Gates that keep this honest
 
 - `go mod tidy -diff` in CI: the manifest matches the imports. Every build
@@ -184,6 +205,11 @@ the runner image carrying them.
   standard library or the modules above.
 - `make sbom` on every release: a CycloneDX inventory with per-module licenses
   ships next to the binaries.
+- `make licenses` on every release: every license file a linked module ships
+  (see `LICENSE_FILES` in the Makefile) is copied into the published
+  licenses asset, and a linked module with none fails the target. A new
+  grant file name needs a name on that list in the same change, or the
+  module's grant for that code does not travel with the binary.
 - `internal/repogate/deps_test.go`: a direct require that nothing imports, or
   that has no entry in this file, fails the test run. The same file requires an
   entry here for every `tool` directive and every pin in the requirements

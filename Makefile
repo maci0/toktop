@@ -832,11 +832,19 @@ sbom: ## generate CycloneDX SBOM of all dependencies into dist/
 	$(GO) run $(SBOM_TOOL) \
 		mod -licenses -std -noserial -notimestamp -json -output $(DIST)/$(SBOM_ASSET) .
 
-# The names a dependency uses for its license text, in the order they are
-# preferred. A module that grants under a name not on this list ships no grant
-# with the binary, so the list is the whole of the search rather than the first
+# The names a dependency uses for its license text. Every file a module
+# ships under one of these names ships in the licenses asset, not only the
+# first match: modernc.org/sqlite grants its own code in LICENSE, the
+# linked SQLite C code in LICENSE-SQLITE, and musl and other embedded code
+# in LICENSE-3RD-PARTY.md, and modernc.org/memory carries Go-derived code
+# in LICENSE-GO beside its own LICENSE. Picking the first name found would
+# ship one grant and drop the rest, so BSD/MIT notices for code in the
+# binary would not travel with it. LICENSE-LOGO is the one exception: it
+# is a URL for a logo image, not a grant for linked code, so it stays out.
+# A module that grants under a name not on this list ships no grant with
+# the binary, so the list is the whole of the search rather than the first
 # few names that happen to cover today's tree.
-LICENSE_FILES := LICENSE LICENSE.txt LICENSE.md LICENSE-APACHE LICENSE-MIT COPYING COPYING.txt NOTICE
+LICENSE_FILES := LICENSE LICENSE.txt LICENSE.md LICENSE-APACHE LICENSE-MIT COPYING COPYING.txt NOTICE LICENSE-SQLITE LICENSE-SQLITE_VEC LICENSE-3RD-PARTY.md LICENSE-GO LICENSE-MMAP-GO LICENSE-3RD-PARTY
 
 # The SBOM names a license identifier per module; it does not carry the text,
 # and MIT, BSD-3-Clause and Apache-2.0 each require the copyright notice or the
@@ -871,19 +879,21 @@ licenses: buildinfo ## write the license text of every module the binary links i
 		$(GO) list $(GOTAGS) -deps -f '{{if .Module}}{{.Module.Path}} {{.Module.Version}} {{.Module.Dir}}{{end}}' $(CMD) \
 			| sort -u | grep -v "^$$($(GO) list -m) " \
 			| while read -r path version dir; do \
-				text=""; \
+				found=""; \
 				for name in $(LICENSE_FILES); do \
-					if [ -f "$$dir/$$name" ]; then text="$$dir/$$name"; break; fi; \
+					if [ -f "$$dir/$$name" ]; then found="$$found $$name"; fi; \
 				done; \
-				if [ -z "$$text" ]; then \
+				if [ -z "$$found" ]; then \
 					echo "make licenses: $$path $$version ships no license file under $$dir (looked for $(LICENSE_FILES))" >&2; \
 					exit 1; \
 				fi; \
-				echo "================================================================"; \
-				echo "$$path $$version"; \
-				echo "================================================================"; \
-				cat "$$text"; \
-				echo; \
+				for name in $$found; do \
+					echo "================================================================"; \
+					echo "$$path $$version ($$name)"; \
+					echo "================================================================"; \
+					cat "$$dir/$$name"; \
+					echo; \
+				done; \
 			done; \
 	} > $(DIST)/$(LICENSES_ASSET)
 	@test -s $(DIST)/$(LICENSES_ASSET) || \
