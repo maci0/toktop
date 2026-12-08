@@ -626,7 +626,7 @@ components:
       additionalProperties: true
       properties:
         id:
-          type: string
+          type: [string, "null"]
           maxLength: 128
           description: |
             The caller's own key for this event, at most 128 characters. A
@@ -644,7 +644,7 @@ components:
             key sends a real one rather than `""`. Omitted, a
             request `Idempotency-Key` is used instead.
         ts:
-          type: string
+          type: [string, "null"]
           format: date-time
           description: |
             RFC 3339, offset required, the separator and offset letters in
@@ -654,7 +654,7 @@ components:
             unparseable is a 400 naming the field. A stamp more than two
             minutes from arrival in either direction is clamped to arrival.
         agent:
-          type: string
+          type: [string, "null"]
           maxLength: 64
           default: anonymous
           description: |
@@ -664,11 +664,11 @@ components:
             ("сlaude" for "claude") cannot impersonate a real agent;
             homoglyphs inside one script pass through.
         model:
-          type: string
+          type: [string, "null"]
           maxLength: 128
           description: The model that served it. Past the cap it is clamped, not refused.
         kind:
-          type: string
+          type: [string, "null"]
           maxLength: 24
           default: turn
           description: |
@@ -677,7 +677,7 @@ components:
             non-ASCII letter keeps its case. Past the cap it is
             clamped, not refused.
         prompt_tokens:
-          type: integer
+          type: [integer, "null"]
           minimum: 0
           maximum: 1099511627776
           default: 0
@@ -686,13 +686,13 @@ components:
             0; a whole JSON number such as `100.0` counts; a value outside the
             64-bit range is a 400 naming the field.
         output_tokens:
-          type: integer
+          type: [integer, "null"]
           minimum: 0
           maximum: 1099511627776
           default: 0
           description: Output tokens generated, under the same bounds as prompt_tokens.
         thinking_tokens:
-          type: integer
+          type: [integer, "null"]
           minimum: 0
           maximum: 1099511627776
           default: 0
@@ -700,14 +700,14 @@ components:
             The reasoning share of the output, under the same bounds as
             prompt_tokens.
         via_engine:
-          type: string
+          type: [string, "null"]
           maxLength: 128
           description: |
             A monitored engine already counting this output; the aggregates
             skip the event so its tokens are not added twice. Past the cap it
             is clamped, not refused.
         span_ms:
-          type: integer
+          type: [integer, "null"]
           minimum: 0
           maximum: 86400000
           default: 0
@@ -718,7 +718,7 @@ components:
             gap in charge; a value that is not a number is a 400 naming the
             field.
         note:
-          type: string
+          type: [string, "null"]
           maxLength: 512
           description: |
             Free text. A note that is nothing but a directory is reduced to

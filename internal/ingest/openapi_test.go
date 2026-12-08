@@ -479,6 +479,34 @@ func TestOpenAPIEventSchemaMatchesTheDecoder(t *testing.T) {
 	}
 }
 
+// Every Event field sent as null reads as one left out: the schema prose
+// says so for the whole object, the README field rows say so field by
+// field, and the decoder does it by leaving the zero value in place. The
+// machine-readable types disagreed: a plain string/integer type with no
+// null in the type array is, in OpenAPI 3.1, a schema that rejects null,
+// so a generated sender built from the spec could not send the
+// null-valued payload a hand-written sender sends every day. The types
+// now name null on every property, and this drives the server with a
+// null in every field at once so the two halves cannot drift apart
+// again: a property dropping its null fails the read, and a decoder
+// that started refusing null fails the send.
+func TestOpenAPIEventFieldsAcceptNullAsWritten(t *testing.T) {
+	for _, name := range declaredProps(t, "Event") {
+		section := propertySection(t, "Event", name)
+		if !strings.Contains(section, `"null"`) {
+			t.Errorf("the Event schema types %q without null, which the handler reads as an absent field; a generated sender cannot send it", name)
+		}
+	}
+	s := startIngest(t, &memRecorder{})
+	body := `{"id":null,"ts":null,"agent":null,"model":null,"kind":null,` +
+		`"prompt_tokens":null,"output_tokens":null,"thinking_tokens":null,` +
+		`"via_engine":null,"span_ms":null,"note":null}`
+	code, resp := postBody(t, "http://"+s.Addr()+eventsPath, body)
+	if code != http.StatusAccepted {
+		t.Errorf("an all-null event answered %d (%q), want 202: null reads as absent on every field", code, resp)
+	}
+}
+
 // The same pairing on the other side of the request: the ack the handler writes
 // and the Ack schema the file declares. An answer carrying a field the schema
 // omits breaks a typed client, and one missing a field it declares leaves a
