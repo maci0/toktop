@@ -5,10 +5,13 @@ package ingest
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -79,5 +82,46 @@ func TestRejectedPostLeavesKeepAliveUsablePastWriteBound(t *testing.T) {
 	second := roundTrip("GET /healthz HTTP/1.1\r\nHost: localhost\r\n\r\n")
 	if !strings.HasPrefix(second, "HTTP/1.1 200") || !strings.HasSuffix(second, healthOK) {
 		t.Fatalf("request past the write bound on the same connection = %q, want 200 %q", second, healthOK)
+	}
+}
+
+// bareWriter has no deadline support and does not Unwrap to one, so
+// http.ResponseController answers ErrNotSupported.
+type bareWriter struct {
+	h    http.Header
+	code int
+	buf  bytes.Buffer
+}
+
+func (w *bareWriter) Header() http.Header { return w.h }
+func (w *bareWriter) Write(p []byte) (int, error) {
+	if w.code == 0 {
+		w.code = http.StatusOK
+	}
+	return w.buf.Write(p)
+}
+func (w *bareWriter) WriteHeader(code int) { w.code = code }
+
+// A wrap rejection (404 here) answered on a writer that refused the write
+// deadline is unbounded: a peer that stops reading pins the goroutine to the
+// OS TCP timeout. handlePost audits its own refused arm as
+// write_deadline_unarmed; the wrap chain must name its refusal the same way
+// instead of writing a clean audit line for an answer nothing bounded.
+func TestWrapRejectionAuditsRefusedWriteDeadline(t *testing.T) {
+	var logBuf bytes.Buffer
+	s, err := newServer("127.0.0.1:0", &memRecorder{}, slog.New(slog.NewTextHandler(&logBuf, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/nope", nil)
+	req.Host = "localhost"
+	req.RemoteAddr = "127.0.0.1:1234"
+	rw := &bareWriter{h: http.Header{}}
+	s.routes().ServeHTTP(rw, req)
+	if rw.code != http.StatusNotFound {
+		t.Fatalf("code=%d, want 404 (body %q)", rw.code, rw.buf.String())
+	}
+	if !strings.Contains(logBuf.String(), "write_deadline_unarmed") {
+		t.Fatalf("audit line dropped the refused write deadline:\n%s", logBuf.String())
 	}
 }

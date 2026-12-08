@@ -113,7 +113,8 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 
 		// Every answer this chain writes is bounded, and the bound is cleared
 		// on the way out. handlePost re-arms before its own answers (its
-		// audit line names a refused arm); the rejections decided here --
+		// audit line names a refused arm, and so does this chain's, below);
+		// the rejections decided here --
 		// 403/404/405 and the recovered panic -- are writes too, and a peer
 		// that stops reading one would otherwise pin this goroutine to the
 		// OS TCP timeout. Clearing matters as much as arming: net/http only
@@ -123,7 +124,14 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 		// connection an already-expired write deadline.
 		_, _, writeBound := s.bodyBounds()
 		rc := http.NewResponseController(w)
-		_ = rc.SetWriteDeadline(time.Now().Add(writeBound))
+		// A refused arm leaves the rejections below unbounded (a peer that
+		// stops reading pins this goroutine to the OS TCP timeout), so the
+		// refusal rides each audit line the way handlePost's arm failure
+		// does, rather than being dropped here.
+		var writeArm []any
+		if aerr := rc.SetWriteDeadline(time.Now().Add(writeBound)); aerr != nil {
+			writeArm = []any{"write_deadline_unarmed", logcfg.RedactedField(aerr.Error(), logcfg.FieldCap)}
+		}
 		defer func() { _ = rc.SetWriteDeadline(time.Time{}) }()
 
 		start := time.Now()
@@ -150,7 +158,7 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 			// account the poster named.
 			s.logRequest(r, state.id, http.StatusInternalServerError, state.accepted, state.stored, time.Since(start),
 				foldSenderHome(core.Snippet([]byte(fmt.Sprintf("panic: %v", recov)))),
-				"stack", logcfg.Field(foldSenderHome(string(debug.Stack())), 2048))
+				append([]any{"stack", logcfg.Field(foldSenderHome(string(debug.Stack())), 2048)}, writeArm...)...)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 		}()
 
@@ -162,7 +170,7 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 		// covers /healthz as well.
 		if s.hostGuard != nil && !s.hostGuard(r.Host) {
 			http.Error(w, "host is not this machine; refusing a request addressed to another name", http.StatusForbidden)
-			s.logRequest(r, id, http.StatusForbidden, 0, 0, time.Since(start), "host refused")
+			s.logRequest(r, id, http.StatusForbidden, 0, 0, time.Since(start), "host refused", writeArm...)
 			return
 		}
 		// The guard resolves the escaped path the mux matches on, not r.URL.Path
@@ -177,7 +185,7 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 		if !known {
 			msg := notFoundMessage()
 			http.Error(w, msg, http.StatusNotFound)
-			s.logRequest(r, id, http.StatusNotFound, 0, 0, time.Since(start), msg)
+			s.logRequest(r, id, http.StatusNotFound, 0, 0, time.Since(start), msg, writeArm...)
 			return
 		}
 		// The mux would answer a wrong method with the same status and Allow
@@ -194,7 +202,7 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 			// which path was misspelled nor which methods it takes: the 404
 			// body lists both endpoints, and the operator read a line that
 			// said neither.
-			s.logRequest(r, id, http.StatusMethodNotAllowed, 0, 0, time.Since(start), msg)
+			s.logRequest(r, id, http.StatusMethodNotAllowed, 0, 0, time.Since(start), msg, writeArm...)
 			return
 		}
 		next.ServeHTTP(w, r)
