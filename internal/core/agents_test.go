@@ -242,6 +242,16 @@ func TestSummarizeViaLabelNeedsTheWholeRow(t *testing.T) {
 			"",
 		},
 		{
+			// One accented endpoint spelled NFC and NFD names one engine:
+			// the label is kept (composed), not withdrawn as a split.
+			"one engine, two spellings",
+			[]AgentEvent{
+				{At: now.Add(-2 * time.Second), Agent: "routed", ViaEngine: "http://caf\u00e9:11434"},
+				{At: now.Add(-1 * time.Second), Agent: "routed", ViaEngine: "http://cafe\u0301:11434"},
+			},
+			"http://caf\u00e9:11434",
+		},
+		{
 			"no engine at all",
 			[]AgentEvent{
 				{At: now.Add(-2 * time.Second), Agent: "direct", OutputTokens: 40},

@@ -227,9 +227,21 @@ func Summarize(events []AgentEvent, now time.Time) AgentSummary {
 		}
 		a.all.add(ev)
 		if ev.ViaEngine != "" {
+			// The engine is composed before it is compared, the same fold
+			// CanonicalAgent applies to the agent name: the NFC and NFD
+			// spellings of one accented endpoint are one engine, and
+			// comparing bytes would read them as a split and withdraw
+			// the label. The composed spelling is the label kept, so
+			// consumers rendering it see the canonical form. Cached by
+			// raw spelling like the agent name above.
+			via, cached := byRaw[ev.ViaEngine]
+			if !cached {
+				via = CanonicalAgent(ev.ViaEngine)
+				byRaw[ev.ViaEngine] = via
+			}
 			if a.via == "" {
-				a.via = ev.ViaEngine
-			} else if a.via != ev.ViaEngine {
+				a.via = via
+			} else if a.via != via {
 				a.viaSplit = true
 			}
 			continue

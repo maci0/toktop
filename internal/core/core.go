@@ -246,10 +246,10 @@ func ProbeCmp(a, b ProbeSample) int {
 	if c := a.At.Compare(b.At); c != 0 {
 		return c
 	}
-	if c := strings.Compare(a.Addr, b.Addr); c != 0 {
+	if c := strings.Compare(CanonicalAgent(a.Addr), CanonicalAgent(b.Addr)); c != 0 {
 		return c
 	}
-	return strings.Compare(a.Model, b.Model)
+	return strings.Compare(CanonicalAgent(a.Model), CanonicalAgent(b.Model))
 }
 
 // SameProbe reports whether b is a replay of a: the same wave slot

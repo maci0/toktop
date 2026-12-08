@@ -2400,6 +2400,13 @@ func TestProviderKey(t *testing.T) {
 	if providerKey(upper) != providerKey(lower) {
 		t.Errorf("providerKey host case: %q vs %q, want one key", providerKey(upper), providerKey(lower))
 	}
+	// No endpoint: the label fallback composes too, so an NFD label and
+	// its NFC twin are one provider, not two baselines.
+	labelNFC := provider.Provider{Label: "caf\u00e9-mon"}
+	labelNFD := provider.Provider{Label: "cafe\u0301-mon"}
+	if providerKey(labelNFC) != providerKey(labelNFD) {
+		t.Errorf("providerKey label(NFC) = %q, providerKey label(NFD) = %q, want one key", providerKey(labelNFC), providerKey(labelNFD))
+	}
 	pathA := provider.Provider{Label: "x", Addr: "http://localhost:11434/V1"}
 	pathB := provider.Provider{Label: "x", Addr: "http://localhost:11434/v1"}
 	if providerKey(pathA) == providerKey(pathB) {

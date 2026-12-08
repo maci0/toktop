@@ -257,7 +257,11 @@ func providerKey(p provider.Provider) string {
 	if addr := p.Addr; addr != "" {
 		return endpointKey(addr)
 	}
-	return p.Label
+	// The label fallback composes too: it is the same identity key, and
+	// an NFD label from a macOS terminal beside its NFC twin would keep
+	// two baselines for one provider. Composition only — a label is a
+	// display name, not a host, so no case fold.
+	return core.CanonicalAgent(p.Label)
 }
 
 // endpointKey is providerKey's endpoint half: the composed address with

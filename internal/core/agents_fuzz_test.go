@@ -230,11 +230,12 @@ func engines(events []AgentEvent, agent string) string {
 		if CanonicalAgent(ev.Agent) != canonical || ev.ViaEngine == "" {
 			continue
 		}
+		via := CanonicalAgent(ev.ViaEngine)
 		if found == "" {
-			found = ev.ViaEngine
+			found = via
 			continue
 		}
-		if found != ev.ViaEngine {
+		if found != via {
 			return "two engines"
 		}
 	}

@@ -76,6 +76,9 @@ func TestProbeCmp(t *testing.T) {
 		{"addr", ProbeSample{At: t0, Addr: "127.0.0.1:8000"}, ProbeSample{At: t0, Addr: "127.0.0.1:9000"}, -1},
 		{"model", ProbeSample{At: t0, Addr: "127.0.0.1:8000", Model: "a"}, ProbeSample{At: t0, Addr: "127.0.0.1:8000", Model: "b"}, -1},
 		{"equal", ProbeSample{At: t0, Addr: "127.0.0.1:8000", Model: "a"}, ProbeSample{At: t0, Addr: "127.0.0.1:8000", Model: "a"}, 0},
+		// One slot under NFC and NFD spellings of the same address and
+		// model: a replayed wave must replace, not duplicate.
+		{"nfc-nfd slot", ProbeSample{At: t0, Addr: "http://caf\u00e9:11434", Model: "mod\u00e8le"}, ProbeSample{At: t0, Addr: "http://cafe\u0301:11434", Model: "mode\u0300le"}, 0},
 	}
 	for _, tc := range cases {
 		c := ProbeCmp(tc.a, tc.b)
