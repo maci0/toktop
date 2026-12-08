@@ -3,6 +3,7 @@
 package sysmon
 
 import (
+	"bytes"
 	"cmp"
 	"fmt"
 	"io"
@@ -272,6 +273,25 @@ func linuxUptime() time.Duration {
 		return 0
 	}
 	return parseUptimeBytes(b)
+}
+
+// parseUptimeBytes is ParseUptimeSecs on the file bytes, so the per-poll
+// /proc/uptime read pays no string conversion and no Fields slice: the first
+// field is scanned in place. The same non-finite rejection applies.
+func parseUptimeBytes(b []byte) time.Duration {
+	b = bytes.TrimLeft(b, " \t\r\n")
+	end := bytes.IndexAny(b, " \t\r\n")
+	if end < 0 {
+		end = len(b)
+	}
+	if end == 0 {
+		return 0
+	}
+	secs, err := strconv.ParseFloat(string(b[:end]), 64)
+	if err != nil {
+		return 0
+	}
+	return durationFromSecs(secs)
 }
 
 // parseNvidiaVersion extracts "Driver Version: 550.54.14" and

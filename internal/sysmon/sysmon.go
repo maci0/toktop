@@ -313,25 +313,6 @@ func ParseUptimeSecs(s string) time.Duration {
 	return durationFromSecs(secs)
 }
 
-// parseUptimeBytes is ParseUptimeSecs on the file bytes, so the per-poll
-// /proc/uptime read pays no string conversion and no Fields slice: the first
-// field is scanned in place. The same non-finite rejection applies.
-func parseUptimeBytes(b []byte) time.Duration {
-	b = bytes.TrimLeft(b, " \t\r\n")
-	end := bytes.IndexAny(b, " \t\r\n")
-	if end < 0 {
-		end = len(b)
-	}
-	if end == 0 {
-		return 0
-	}
-	secs, err := strconv.ParseFloat(string(b[:end]), 64)
-	if err != nil {
-		return 0
-	}
-	return durationFromSecs(secs)
-}
-
 func durationFromSecs(secs float64) time.Duration {
 	if !(secs > 0) || math.IsInf(secs, 0) {
 		return 0
