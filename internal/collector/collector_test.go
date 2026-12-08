@@ -991,9 +991,9 @@ func TestProbeAllSkipsWhenNoModelKnown(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	oldGap := probeWaveGap
-	probeWaveGap = 0
-	defer func() { probeWaveGap = oldGap }()
+	oldGap := probeWaveGap.Load()
+	probeWaveGap.Store(int64(0))
+	defer func() { probeWaveGap.Store(oldGap) }()
 
 	fp := &fakeProvider{label: "x", addr: srv.URL, m: &provider.Metrics{}}
 	c := New([]provider.Provider{fp.asProvider()}, time.Second)
@@ -1021,9 +1021,9 @@ func TestArmedStartupProbeFiresOnFirstModel(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	oldGap := probeWaveGap
-	probeWaveGap = 0
-	defer func() { probeWaveGap = oldGap }()
+	oldGap := probeWaveGap.Load()
+	probeWaveGap.Store(int64(0))
+	defer func() { probeWaveGap.Store(oldGap) }()
 
 	fp := &fakeProvider{label: "x", addr: srv.URL, m: &provider.Metrics{Models: []core.ModelInfo{{Name: "m"}}}}
 	c := New([]provider.Provider{fp.asProvider()}, time.Second)
@@ -2025,9 +2025,9 @@ func TestProbeAllSingleFlightPerBackend(t *testing.T) {
 	defer srv.Close()
 	defer releaseProbes()
 
-	oldGap := probeWaveGap
-	probeWaveGap = 0 // isolate single-flight from the wave gate
-	defer func() { probeWaveGap = oldGap }()
+	oldGap := probeWaveGap.Load()
+	probeWaveGap.Store(int64(0)) // isolate single-flight from the wave gate
+	defer func() { probeWaveGap.Store(oldGap) }()
 
 	c := New([]provider.Provider{(&fakeProvider{label: "p", addr: srv.URL}).asProvider()}, time.Second)
 	c.lastModel[srv.URL] = "m"
@@ -2082,9 +2082,9 @@ func TestProbeAllWaveGap(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	oldGap := probeWaveGap
-	probeWaveGap = time.Hour // longer than this test can run: only wave #1 passes
-	defer func() { probeWaveGap = oldGap }()
+	oldGap := probeWaveGap.Load()
+	probeWaveGap.Store(int64(time.Hour)) // longer than this test can run: only wave #1 passes
+	defer func() { probeWaveGap.Store(oldGap) }()
 
 	c := New([]provider.Provider{(&fakeProvider{label: "g", addr: srv.URL}).asProvider()}, time.Second)
 	c.lastModel[srv.URL] = "m"
@@ -2114,9 +2114,9 @@ func TestProbeAllDropsModelOnceUnloaded(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	oldGap := probeWaveGap
-	probeWaveGap = 0
-	defer func() { probeWaveGap = oldGap }()
+	oldGap := probeWaveGap.Load()
+	probeWaveGap.Store(int64(0))
+	defer func() { probeWaveGap.Store(oldGap) }()
 
 	fp := fakeProvider{
 		label: "p", addr: srv.URL,
@@ -2178,9 +2178,9 @@ func TestProbeAllTargetSelection(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			oldGap := probeWaveGap
-			probeWaveGap = 0
-			defer func() { probeWaveGap = oldGap }()
+			oldGap := probeWaveGap.Load()
+			probeWaveGap.Store(int64(0))
+			defer func() { probeWaveGap.Store(oldGap) }()
 
 			fp := fakeProvider{
 				label: "p", addr: srv.URL,
@@ -2263,9 +2263,9 @@ func TestProbeAllHonorsRetryAfter(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	oldGap := probeWaveGap
-	probeWaveGap = 0
-	defer func() { probeWaveGap = oldGap }()
+	oldGap := probeWaveGap.Load()
+	probeWaveGap.Store(int64(0))
+	defer func() { probeWaveGap.Store(oldGap) }()
 
 	var clockMu sync.Mutex
 	now := time.Unix(1_700_000_000, 0).UTC()
@@ -2636,9 +2636,9 @@ func TestRecordAgentOffsetAgesOutWithTheHorizon(t *testing.T) {
 // at most probeWaveMax backends, and the ones it holds back are picked up by
 // the next wave instead of starving behind the first few.
 func TestProbeAllCapsWaveWidthAndRotates(t *testing.T) {
-	oldGap := probeWaveGap
-	probeWaveGap = 0
-	defer func() { probeWaveGap = oldGap }()
+	oldGap := probeWaveGap.Load()
+	probeWaveGap.Store(int64(0))
+	defer func() { probeWaveGap.Store(oldGap) }()
 
 	// Spelled out rather than read from probeWaveMax: a cap that drifts is
 	// the regression, and an assertion that moves with it cannot catch one.
@@ -2741,9 +2741,9 @@ func TestProbeCadencedBackendGap(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	oldWave := probeWaveGap
-	probeWaveGap = 0 // isolate the per-backend floor from the wave gate
-	defer func() { probeWaveGap = oldWave }()
+	oldWave := probeWaveGap.Load()
+	probeWaveGap.Store(int64(0)) // isolate the per-backend floor from the wave gate
+	defer func() { probeWaveGap.Store(oldWave) }()
 
 	c := New([]provider.Provider{(&fakeProvider{label: "c", addr: srv.URL}).asProvider()}, time.Second)
 	c.lastModel[srv.URL] = "m"

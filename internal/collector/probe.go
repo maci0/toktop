@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/maci0/toktop/internal/core"
@@ -36,7 +37,16 @@ func (c *Collector) RecordProbe(s core.ProbeSample) {
 // every backend. Probing distorts the very metrics it measures, and
 // OpenAI-compatible gateways (LiteLLM and friends) may bill every probe
 // token, so waves also never overlap per backend.
-var probeWaveGap = 500 * time.Millisecond
+//
+// It is an atomic: probeWave reads it under probeMu from the Run goroutine
+// and from ProbeAll callers, while a test (or any caller adjusting the
+// cadence) writes it without that lock. A bare var puts a data race on the
+// wave gate — the very path meant to bound concurrent generations.
+var probeWaveGap atomic.Int64 // nanoseconds; see probeWaveGapValue
+
+func init() { probeWaveGap.Store(int64(500 * time.Millisecond)) }
+
+func probeWaveGapValue() time.Duration { return time.Duration(probeWaveGap.Load()) }
 
 // probeWaveMax is how many backends one wave probes. probeWaveGap spaces
 // waves but never bounds their width: on a fleet of N backends a single tick
@@ -204,7 +214,7 @@ func (c *Collector) probeWave(cadenced bool) {
 		c.probeMu.Unlock()
 		return
 	}
-	if core.Age(now, c.lastProbeWave) < probeWaveGap {
+	if core.Age(now, c.lastProbeWave) < probeWaveGapValue() {
 		c.probeMu.Unlock()
 		return
 	}

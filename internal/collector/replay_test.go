@@ -131,9 +131,9 @@ func TestProbeWaveGatesReplayFromOneStepSequence(t *testing.T) {
 		// probeWaveGap is a package var the audit tests shrink; the backoff
 		// gate is the subject here, and a wave the wave gap refuses would
 		// never reach it.
-		old := probeWaveGap
-		probeWaveGap = 0
-		defer func() { probeWaveGap = old }()
+		old := probeWaveGap.Load()
+		probeWaveGap.Store(int64(0))
+		defer func() { probeWaveGap.Store(old) }()
 
 		var out []string
 		wave := func(label string) {

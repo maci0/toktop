@@ -171,9 +171,9 @@ func TestInjectedClockRunsWithNoCollectorLockHeld(t *testing.T) {
 // WaitGroup misuse panic, and a generation that starts past the join records
 // into a collector a later run already owns.
 func TestProbeAllRacingRunShutdown(t *testing.T) {
-	oldGap := probeWaveGap
-	probeWaveGap = 0
-	defer func() { probeWaveGap = oldGap }()
+	oldGap := probeWaveGap.Load()
+	probeWaveGap.Store(int64(0))
+	defer func() { probeWaveGap.Store(oldGap) }()
 
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -270,4 +270,37 @@ func TestProbeAllRacingRunShutdown(t *testing.T) {
 	}, "the restarted run never probed again")
 	cancel2()
 	<-run2
+}
+
+// The wave gate is read on every ProbeAll, including from goroutines the
+// caller spawned, and adjusted (by tests, today) from outside probeMu. The
+// adjustment used to be a bare store to a shared var: the race detector
+// reported the wave's read racing it. The gate is an atomic now; this drives
+// waves and adjustments concurrently to keep it that way.
+func TestProbeWaveGapSwapRacingWaves(t *testing.T) {
+	oldGap := probeWaveGap.Load()
+	defer probeWaveGap.Store(oldGap)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		io.WriteString(w, "{\"response\":\"one\",\"done\":true,\"eval_count\":1,\"eval_duration\":1000000}\n")
+	}))
+	defer srv.Close()
+	c := New([]provider.Provider{(&fakeProvider{label: "p", addr: srv.URL}).asProvider()}, time.Millisecond)
+	c.SetSysFn(func() core.SysSample { return core.SysSample{CPUModel: "x"} })
+	c.mu.Lock()
+	c.lastModel[srv.URL] = "m"
+	c.mu.Unlock()
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range 200 {
+				c.ProbeAll()
+			}
+		})
+	}
+	for range 200 {
+		probeWaveGap.Store(0)
+		probeWaveGap.Store(int64(500 * time.Millisecond))
+	}
+	wg.Wait()
 }

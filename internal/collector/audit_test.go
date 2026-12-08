@@ -129,9 +129,9 @@ func TestRecoveryLineNamesTheOutageItEnds(t *testing.T) {
 // without sleeping for the real one.
 func shrinkSlowPoll(t *testing.T, d time.Duration) {
 	t.Helper()
-	old := slowPollThreshold
-	slowPollThreshold = d
-	t.Cleanup(func() { slowPollThreshold = old })
+	old := slowPollThreshold.Load()
+	slowPollThreshold.Store(int64(d))
+	t.Cleanup(func() { slowPollThreshold.Store(old) })
 }
 
 // An engine that answers slowly is the same green on the dashboard as one
@@ -235,9 +235,9 @@ func (b *probeBackend) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 // with it. Every probe is recorded at debug, with the model it measured, so
 // the numbers are attributable without a line per tick under the default floor.
 func TestProbeMeasurementsAreAudited(t *testing.T) {
-	oldGap := probeWaveGap
-	probeWaveGap = 0
-	t.Cleanup(func() { probeWaveGap = oldGap })
+	oldGap := probeWaveGap.Load()
+	probeWaveGap.Store(int64(0))
+	t.Cleanup(func() { probeWaveGap.Store(oldGap) })
 
 	srv := httptest.NewServer(&probeBackend{})
 	defer srv.Close()
@@ -273,9 +273,9 @@ func TestProbeMeasurementsAreAudited(t *testing.T) {
 }
 
 func TestProbeFailuresAreAuditedOnce(t *testing.T) {
-	oldGap := probeWaveGap
-	probeWaveGap = 0
-	t.Cleanup(func() { probeWaveGap = oldGap })
+	oldGap := probeWaveGap.Load()
+	probeWaveGap.Store(int64(0))
+	t.Cleanup(func() { probeWaveGap.Store(oldGap) })
 
 	backend := &probeBackend{}
 	backend.broken.Store(true)
