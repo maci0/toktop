@@ -106,8 +106,10 @@ func TestMergeOutputConflicts(t *testing.T) {
 	if err != nil || got != "json" {
 		t.Fatalf("mergeOutput leading json + trailing auto = %q %v, want json nil", got, err)
 	}
-	// --json flag vs explicit text output.
-	if _, err := mergeOutput(auto, &cliFlags{output: "text"}, map[string]bool{"output": true, "json": true}); err == nil {
+	// --json flag vs explicit text output. The effective boolean is
+	// f.jsonOut, not presence in explicit: '--json=false' visits "json"
+	// with a false value under a4f9e0f, so both halves are set here.
+	if _, err := mergeOutput(auto, &cliFlags{output: "text", jsonOut: true}, map[string]bool{"output": true, "json": true}); err == nil {
 		t.Fatal("mergeOutput accepted --json with --output text")
 	}
 	// Bogus FlagSet value rejected even without trailing args.
