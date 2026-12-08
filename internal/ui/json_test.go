@@ -5,6 +5,7 @@ package ui
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 	"time"
 
@@ -314,6 +315,10 @@ func TestSpanMsRoundsSubMillisecondSpan(t *testing.T) {
 		{"rounds up over the half", 1500 * time.Microsecond, 2},
 		{"rounds down under the half", 1400 * time.Microsecond, 1},
 		{"a whole millisecond is unchanged", 2000 * time.Millisecond, 2000},
+		// The rounding add must saturate, not wrap negative: a span within
+		// half a millisecond of the largest duration.
+		{"at the largest duration", time.Duration(math.MaxInt64), math.MaxInt64 / int64(time.Millisecond)},
+		{"within the rounding half of the largest duration", time.Duration(math.MaxInt64) - time.Millisecond/2, math.MaxInt64 / int64(time.Millisecond)},
 	} {
 		if got := spanMillis(tc.in); got != tc.want {
 			t.Errorf("spanMillis(%s) = %d, want %d", tc.name, got, tc.want)

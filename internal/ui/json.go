@@ -350,6 +350,15 @@ func spanMillis(d time.Duration) int64 {
 	if d <= 0 {
 		return 0
 	}
+	// Saturate rather than wrap: the rounding add overflows a duration
+	// within half a millisecond of MaxInt64, and a wrapped negative span
+	// would reach the report as a negative span_ms. The producers clamp
+	// spans to core.MaxEventSpan, so this is the serialization boundary
+	// holding its own end of that guarantee, the way durationFromSecs
+	// saturates in sysmon.
+	if d > math.MaxInt64-time.Millisecond/2 {
+		return math.MaxInt64 / int64(time.Millisecond)
+	}
 	return int64((d + time.Millisecond/2) / time.Millisecond)
 }
 
