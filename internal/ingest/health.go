@@ -32,10 +32,15 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if in := len(slots); in >= cap(slots) {
 		// The same Retry-After the refused POSTs carry, written by the one
 		// helper both use: a 503 that names no delay leaves a client to invent
-		// one, and the slot frees as soon as a stalled body gives up.
-		setRetryAfter(w)
+		// one, and the slot frees as soon as a stalled body gives up. The
+		// delay rides in the body as well as the header, the way the refused
+		// POST spells it out: a probe reading the reason line alone (the way
+		// it reads `ok`) waits the second named there rather than looking
+		// for the header, and the two say the same number because both are
+		// written from the one constant setRetryAfter hands back.
+		secs := setRetryAfter(w)
 		status = http.StatusServiceUnavailable
-		body = fmt.Sprintf("degraded: %d/%d event streams in flight; events are being refused\n", in, cap(slots))
+		body = fmt.Sprintf("degraded: %d/%d event streams in flight; events are being refused; retry in %ds\n", in, cap(slots), secs)
 	}
 	s.auditHealth(r, status, len(slots), cap(slots), time.Since(start))
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")

@@ -852,6 +852,8 @@ func TestReasonExamplesAreAnswersTheServerWrites(t *testing.T) {
 		"event stream exceeds " + strconv.Itoa(maxEventBody) + " byte cap",
 		fmt.Sprintf("at most %d event streams are decoded at once; retry in %ds",
 			maxInFlightEvents, retryAfterSeconds),
+		fmt.Sprintf("degraded: %d/%d event streams in flight; events are being refused; retry in %ds",
+			maxInFlightEvents, maxInFlightEvents, retryAfterSeconds),
 	}
 	listed := make([]string, 0, 8)
 	for _, line := range exampleList(t, "Reason", "examples:") {

@@ -46,6 +46,14 @@ paths:
               schema:
                 type: string
                 const: Accept-Encoding
+            Content-Encoding:
+              $ref: "#/components/headers/ContentEncoding"
+            Content-Length:
+              description: The length of the body in the coding served.
+              schema:
+                type: integer
+            Server-Timing:
+              $ref: "#/components/headers/ServerTiming"
           content:
             text/html:
               schema:
@@ -101,12 +109,26 @@ paths:
               description: The length the body would have had.
               schema:
                 type: integer
+            Content-Encoding:
+              $ref: "#/components/headers/ContentEncoding"
+            Vary:
+              schema:
+                type: string
+                const: Accept-Encoding
         "304":
           description: The held copy is fresh; no body.
           headers:
             ETag:
               schema:
                 type: string
+            Cache-Control:
+              schema:
+                type: string
+                const: "public, max-age=300, stale-while-revalidate=3600"
+            Vary:
+              schema:
+                type: string
+                const: Accept-Encoding
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
         "406":
@@ -226,6 +248,20 @@ paths:
   /dashboard-768.webp:
     $ref: "#/components/pathItems/Image"
 components:
+  headers:
+    ContentEncoding:
+      description: |
+        The coding the body is served in, absent for identity bodies. The
+        page is offered br, zstd and gzip plus identity, smallest accepted
+        body first; a generated client that reads this header directly
+        (rather than letting its transport decode) has to know the tokens.
+      schema:
+        type: string
+        enum: [br, zstd, gzip]
+    ServerTiming:
+      description: "`edge;dur=<ms>`; every answer carries it."
+      schema:
+        type: string
   schemas:
     Reason:
       type: string

@@ -361,7 +361,10 @@ paths:
         "503":
           description: |
             Every event slot is held, so every POST is being refused. The body
-            names how many streams are in flight.
+            names how many streams are in flight and spells out the same
+            second `Retry-After` carries, the way the refused POST's reason
+            line does, so a probe reading the line alone waits what the
+            header carries.
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -546,9 +549,9 @@ components:
       description: |
         Seconds to wait before resending, the same delay every refusal on this
         port names. It is written in the delta-seconds form only, and the
-        refused POST's reason line spells the same number out
-        (`retry in 1s`), so a sender reading the body rather than the headers
-        waits what the header carries.
+        refused POST's and the degraded probe's reason lines spell the same
+        number out (`retry in 1s`), so a sender reading the body rather than
+        the headers waits what the header carries.
       schema:
         type: string
         const: "1"
@@ -597,6 +600,7 @@ components:
         - "event stream exceeds 1048576 byte cap"
         - "request stalled: no body bytes for 1m0s"
         - "at most 64 event streams are decoded at once; retry in 1s"
+        - "degraded: 64/64 event streams in flight; events are being refused; retry in 1s"
 
     Event:
       type: object

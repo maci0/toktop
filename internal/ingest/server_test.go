@@ -3412,9 +3412,14 @@ func TestHealthzReportsSaturation(t *testing.T) {
 		t.Errorf("healthz body names no reason: %q", body)
 	}
 	// A 503 that names no delay leaves a poller to invent one; the refused
-	// POSTs carry the same second.
+	// POSTs carry the same second. The reason line spells it out too, the
+	// way the refused POST's does, so a probe reading the body alone (the
+	// way it reads `ok`) waits what the header carries.
 	if got := resp.Header.Get("Retry-After"); got != "1" {
 		t.Errorf("healthz Retry-After = %q, want 1", got)
+	}
+	if !strings.Contains(string(body), "retry in "+resp.Header.Get("Retry-After")+"s") {
+		t.Errorf("healthz body names no retry delay matching its header: %q (Retry-After %q)", body, resp.Header.Get("Retry-After"))
 	}
 
 	release()

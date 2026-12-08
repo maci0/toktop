@@ -529,7 +529,8 @@ the caller was answered with rather than a label for the class of it: the line
 names the endpoints the server does serve and the methods each takes, so an
 operator reading it can tell a misspelled path from a wrong method without
 asking the sender. A healthy `GET /healthz` is not logged. It
-answers `503` with `Retry-After: 1` and a one-line reason while all 64 event
+answers `503` with `Retry-After: 1` and a one-line reason naming the second
+(`degraded: 64/64 event streams in flight; events are being refused; retry in 1s`) while all 64 event
 slots are held, because the endpoint is refusing every POST then and `ok` would
 describe a service that accepts nothing. Crossing into that state logs one
 WARN line and crossing back logs one INFO line, each naming `req`, `method`,

@@ -2354,6 +2354,11 @@ test("the site OpenAPI declares every served path and its statuses", () => {
   }
   expect(spec).toContain("IfModifiedSince");
   expect(spec).toContain("Last-Modified");
+  // The page's 200 and HEAD carry the coding and the length of the body they
+  // send, so a client reading headers directly knows what decoding and
+  // byte count to expect; both are declared, with the coding tokens.
+  expect(spec).toContain("Content-Encoding:");
+  expect(spec).toContain("enum: [br, zstd, gzip]");
   expect(spec).toContain('const: "GET, HEAD"');
   expect(spec).toContain("max-age=86400");
   expect(spec).toContain("max-age=300");
