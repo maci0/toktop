@@ -178,6 +178,15 @@ func runMain() int {
 	if err != nil {
 		return usageFail(format, err.Error())
 	}
+	// A demo run's audit lines ride the simulated clock from the first
+	// record (the config line below), not only from the demo branch: a
+	// replay whose frames and later lines replay but whose first line reads
+	// whenever the process ran still cannot be diffed whole. Before the
+	// source exists the clock reads the pinned origin; the demo branch
+	// replaces it with the source's own Now.
+	if f.demo && !origin.IsZero() {
+		logcfg.SetNow(func() time.Time { return origin })
+	}
 	// agentusage is a package other programs embed, so it audits through the
 	// process logger until a host hands it one. Here that host is toktop:
 	// after this line a transcript walk that could not finish lands in the
@@ -364,6 +373,11 @@ func runMain() int {
 		if !origin.IsZero() {
 			demoSrc.SetOrigin(origin)
 		}
+		// Audit lines ride the simulated clock too: a demo run whose frames
+		// replay byte-for-byte but whose log stamps read whenever the
+		// process ran cannot be diffed whole, and the log is the record a
+		// failed replay is diagnosed from.
+		logcfg.SetNow(demoSrc.Now)
 		// Armed before Run, which the cadence can no longer be added to
 		// afterwards. A wall-clock ticker here instead would make how many
 		// waves ran, and the instant each is stamped, a function of how long

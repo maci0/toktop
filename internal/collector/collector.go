@@ -12,6 +12,7 @@ import (
 
 	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/logcfg"
+	"github.com/maci0/toktop/internal/probe"
 	"github.com/maci0/toktop/internal/procs"
 	"github.com/maci0/toktop/internal/provider"
 	"github.com/maci0/toktop/internal/sysmon"
@@ -227,6 +228,7 @@ func (c *Collector) SetNow(fn func() time.Time) {
 	}
 	sysmon.SetNow(fn)
 	provider.SetNow(fn)
+	probe.SetNow(fn)
 	// Stamped before the lock is taken, for the reason instant documents: the
 	// clock is caller-supplied, and calling it under clockMu is a
 	// self-deadlock the moment it reads the collector back. Both fields are
@@ -387,9 +389,14 @@ func (c *Collector) releaseRun() {
 }
 
 // result is one engine's poll outcome, paired so the fan-out can write each
-// engine's slot without a lock. took is wall time, not the collector clock:
-// a demo or test run pins now to a seeded timeline, and a poll measured
-// against that would report every engine as instant.
+// engine's slot without a lock. took is measured on the collector clock:
+// a demo or test run pins now to a seeded timeline, and a poll measured on
+// a second wall clock trips the slow latch by how long the process happened
+// to take, which is the one thing a replay cannot reproduce. On a live run
+// the collector clock is the wall clock, so the latch still trips on the
+// real duration. A driver that steps the clock between polls without
+// advancing it inside one poll measures took as zero; the latch then simply
+// never trips, which is the honest reading on a timeline that did not move.
 type result struct {
 	m    *provider.Metrics
 	err  error
@@ -406,9 +413,9 @@ func (c *Collector) emit(ctx context.Context, out chan<- core.Snapshot) {
 			// cancels in-flight generations.
 			pctx, cancel := context.WithTimeout(ctx, provider.PollTimeout)
 			defer cancel()
-			started := time.Now()
+			started := c.instant()
 			m, err := p.Poll(pctx)
-			results[i] = result{m, err, time.Since(started)}
+			results[i] = result{m, err, c.instant().Sub(started)}
 		})
 	}
 	wg.Wait()

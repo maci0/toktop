@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/maci0/toktop/internal/bearer"
@@ -116,6 +117,31 @@ const retryAfterMax = 5 * time.Minute
 // not caught up yet. The status stays exposed via Err, so a stale listing
 // still names why probes stopped.
 const retryAfterNotFound = retryAfterDefault
+
+// probeNowMu guards probeNowFn. The generation's own elapsed time stays on
+// the wall clock (real I/O); only the Retry-After date form is measured
+// against this clock, so a replay stepped on a seeded timeline computes
+// the same backoff instead of a wait from whenever the process ran.
+var probeNowMu sync.RWMutex
+var probeNowFn func() time.Time
+
+// SetNow overrides the clock the date-form Retry-After is measured
+// against, restoring the wall clock on a nil func. Safe before a wave.
+func SetNow(fn func() time.Time) {
+	probeNowMu.Lock()
+	probeNowFn = fn
+	probeNowMu.Unlock()
+}
+
+func probeInstant() time.Time {
+	probeNowMu.RLock()
+	fn := probeNowFn
+	probeNowMu.RUnlock()
+	if fn == nil {
+		return time.Now()
+	}
+	return fn()
+}
 
 // Request is one generation to measure: which engine dialect to speak, where
 // it lives, and the model to ask for. An empty Model is refused by Run.
@@ -417,7 +443,7 @@ func parseRetryAfter(resp *http.Response) time.Duration {
 		// delay-seconds form spelling the same intent, never less. A date
 		// with a fraction (the stdlib accepts one) keeps its sub-second
 		// reading, which the rounding leaves a hair long and nothing more.
-		d := time.Until(t)
+		d := t.Sub(probeInstant())
 		if rem := d % time.Second; rem > 0 {
 			d += time.Second - rem
 		}

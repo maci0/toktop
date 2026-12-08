@@ -1132,6 +1132,23 @@ func TestRetryAfterHTTPDateRoundsUp(t *testing.T) {
 	}
 }
 
+// A date-form Retry-After is measured against the injected probe clock, so
+// a replay stepped on a seeded timeline computes the same backoff at that
+// timeline's instant instead of a wait from whenever the process ran. The
+// wall clock would put the wait near the floor; the pinned instant puts it
+// exactly on the span the date names.
+func TestRetryAfterDateUsesInjectedClock(t *testing.T) {
+	origin := time.Date(2026, 1, 1, 0, 0, 0, 500_000_000, time.UTC)
+	SetNow(func() time.Time { return origin })
+	t.Cleanup(func() { SetNow(nil) })
+	target := origin.Add(30*time.Second).Truncate(time.Second).Add(time.Second)
+	resp := &http.Response{Header: make(http.Header)}
+	resp.Header.Set("Retry-After", target.Format(http.TimeFormat))
+	if got := parseRetryAfter(resp); got != 31*time.Second {
+		t.Fatalf("date-form Retry-After on injected clock = %s, want 31s", got)
+	}
+}
+
 func TestRunOpenAIRetryAfterFloorAndCap(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "2")

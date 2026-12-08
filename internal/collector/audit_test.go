@@ -142,8 +142,10 @@ func TestSlowEnginePollsAreAuditedOnce(t *testing.T) {
 	shrinkSlowPoll(t, 5*time.Millisecond)
 	fp := &fakeProvider{label: "engine", m: &provider.Metrics{OutTotal: 10}}
 	c := New([]provider.Provider{fp.asProvider()}, time.Second)
-	c.SetNow(func() time.Time { return time.Unix(1_700_000_000, 0).UTC() })
-	t.Cleanup(func() { c.SetNow(nil) })
+	// No SetNow: the slow latch measures poll duration on the collector
+	// clock, so a run that pins that clock to a seeded timeline and then
+	// sleeps in Poll would read every poll as instant. The latch is a live
+	// signal; the replay test drives it with a stepped clock instead.
 	c.procFn = nil
 	logs := captureAudit(t)
 	ch := make(chan core.Snapshot, 1)
@@ -180,8 +182,7 @@ func TestEngineOutageClearsTheSlowRun(t *testing.T) {
 	shrinkSlowPoll(t, 5*time.Millisecond)
 	fp := &fakeProvider{label: "engine", m: &provider.Metrics{OutTotal: 10}}
 	c := New([]provider.Provider{fp.asProvider()}, time.Second)
-	c.SetNow(func() time.Time { return time.Unix(1_700_000_000, 0).UTC() })
-	t.Cleanup(func() { c.SetNow(nil) })
+	// Live clock for the same reason as TestSlowEnginePollsAreAuditedOnce.
 	c.procFn = nil
 	logs := captureAudit(t)
 	ch := make(chan core.Snapshot, 1)

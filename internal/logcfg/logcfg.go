@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/maci0/toktop/internal/core"
 )
@@ -73,6 +74,22 @@ func LogLevelName(l slog.Level) string {
 // end of its own second, which is the one order a UTC stamp is chosen for.
 const utcStamp = "2006-01-02T15:04:05.000000000Z07:00"
 
+// nowMu guards nowFn, the clock Logger stamps records with. A nil seam
+// reads the wall clock (production). A simulated run installs its seeded
+// clock here, so its audit lines carry the run's own instants and two runs
+// of one seed diff clean, instead of every line stamped with whenever the
+// process happened to run. Guarded, because loggers are built per call.
+var nowMu sync.RWMutex
+var nowFn func() time.Time
+
+// SetNow overrides the clock records are stamped with, restoring the wall
+// clock on a nil func. Safe before a run.
+func SetNow(fn func() time.Time) {
+	nowMu.Lock()
+	nowFn = fn
+	nowMu.Unlock()
+}
+
 // Logger returns the process logger: a text handler on stderr at the floor
 // TOKTOP_LOG_LEVEL names, stamping every record in UTC so lines from several
 // machines sort against each other, and folding the home directory out of
@@ -98,10 +115,36 @@ func Logger() *slog.Logger {
 	// were lost from. The reason that matters is the call sites: every package
 	// that audits holds Logger as a func value and calls it per line, so a
 	// per-call counter was read by nothing after the line it counted.
-	return slog.New(HomeHandler{Handler: lossHandler{w: stderrLoss, inner: slog.NewTextHandler(stderrLoss, &slog.HandlerOptions{
+	return slog.New(HomeHandler{Handler: stampHandler{Handler: lossHandler{w: stderrLoss, inner: slog.NewTextHandler(stderrLoss, &slog.HandlerOptions{
 		Level:       lvl,
 		ReplaceAttr: utcTime,
-	})}})
+	})}}})
+}
+
+// stampHandler rewrites a record's time to the injected clock when one is
+// installed, leaving built records untouched otherwise. HomeHandler already
+// rebuilds records it folds; this one sits inside it so the stamp is fixed
+// before the fold and the loss notice inherits it. A zero record time (a
+// test-built record) is never rewritten.
+type stampHandler struct{ slog.Handler }
+
+func (h stampHandler) Handle(ctx context.Context, r slog.Record) error {
+	nowMu.RLock()
+	fn := nowFn
+	nowMu.RUnlock()
+	if fn == nil || r.Time.IsZero() {
+		return h.Handler.Handle(ctx, r)
+	}
+	r.Time = fn()
+	return h.Handler.Handle(ctx, r)
+}
+
+func (h stampHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return stampHandler{Handler: h.Handler.WithAttrs(attrs)}
+}
+
+func (h stampHandler) WithGroup(name string) slog.Handler {
+	return stampHandler{Handler: h.Handler.WithGroup(name)}
 }
 
 // lossWriter is the stderr the audit log is written to, counting the lines it
