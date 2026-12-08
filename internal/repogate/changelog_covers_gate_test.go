@@ -69,6 +69,11 @@ func changelogCoversRecipe(t *testing.T) string {
 		t.Fatalf("Makefile's %s target has no recipe", changelogCoversTarget)
 	}
 	body = strings.ReplaceAll(body, "$(CHANGELOG_WATCHED)", watched)
+	// $(ALLOW_SHALLOW) is a make variable the recipe reads; the shell the
+	// test drives has no make variables, so spell it as the environment it
+	// is set from in the Makefile. Without it the comparison ran a command
+	// named ALLOW_SHALLOW, failed, and read as "not 1" by accident.
+	body = strings.ReplaceAll(body, "$(ALLOW_SHALLOW)", "${ALLOW_SHALLOW:-}")
 	return strings.ReplaceAll(body, "$$", "$")
 }
 
@@ -115,13 +120,21 @@ func coversRepo(t *testing.T, files map[string]string, tag string) string {
 	return dir
 }
 
-// runCoversGate runs the gate in dir and reports whether it refused.
-func runCoversGate(t *testing.T, dir string) (string, error) {
+// runCoversGateEnv runs the gate in dir with extra environment and reports
+// whether it refused.
+func runCoversGateEnv(t *testing.T, dir string, env ...string) (string, error) {
 	t.Helper()
 	cmd := exec.Command("sh", "-c", changelogCoversRecipe(t))
 	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), env...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
+}
+
+// runCoversGate runs the gate in dir and reports whether it refused.
+func runCoversGate(t *testing.T, dir string) (string, error) {
+	t.Helper()
+	return runCoversGateEnv(t, dir)
 }
 
 // TestChangelogCoversGate pins the gate to the change it exists for: a surface
@@ -198,6 +211,39 @@ func TestChangelogCoversGate(t *testing.T) {
 		}
 		if !strings.Contains(out, "skipping") || !strings.Contains(out, "no released tag") {
 			t.Errorf("gate passed without saying it compared nothing, so a tagless run reads as a covered one:\n%s", out)
+		}
+	})
+
+	t.Run("a shallow checkout is refused rather than passing on nothing", func(t *testing.T) {
+		dir := coversRepo(t, base, "v0.1.0")
+		if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("what toktop is, and now more\n"), 0o644); err != nil {
+			t.Fatalf("write README.md: %v", err)
+		}
+		commitAll(t, dir, "edit the README")
+		// A clone without the history has the edit in HEAD and no release
+		// behind it, so `git describe HEAD^` fails and the gate used to
+		// report "skipping: no released tag" and exit 0 — the same
+		// fail-open check-api refuses since M48 (docs/THREAT_MODEL.md).
+		// actions/checkout defaults to fetch-depth: 1, so a job that ran
+		// this gate without widening the checkout passed every PR.
+		shallow := t.TempDir()
+		apiGit(t, dir, "clone", "--depth", "1", "file://"+dir, shallow)
+		out, err := runCoversGate(t, shallow)
+		if err == nil {
+			t.Fatalf("gate passed a shallow checkout that carries no release to compare against:\n%s", out)
+		}
+		if !strings.Contains(out, "shallow") {
+			t.Errorf("refusal does not name the shallow clone as the cause:\n%s", out)
+		}
+		// ALLOW_SHALLOW=1 is the named override check-api takes: it passes,
+		// and it says so, so an accepted-unchecked range never reads as a
+		// covered one.
+		out, err = runCoversGateEnv(t, shallow, "ALLOW_SHALLOW=1")
+		if err != nil {
+			t.Fatalf("gate refused a shallow checkout ALLOW_SHALLOW=1 accepts unchecked:\n%s", out)
+		}
+		if !strings.Contains(out, "ALLOW_SHALLOW=1") {
+			t.Errorf("accepted-unchecked pass does not name the override:\n%s", out)
 		}
 	})
 }

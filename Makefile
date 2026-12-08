@@ -2148,6 +2148,15 @@ check-api: ## verify VERSION removes nothing PUBLIC_PKGS exported at the last re
 check-changelog-covers: ## fail if a consumer-facing surface moved since the last release with no CHANGELOG.md entry
 	@if ! git rev-parse HEAD >/dev/null 2>&1; then echo "make check-changelog-covers: skipping: no git checkout, so no released tag to measure watched surfaces against" >&2; \
 	exit 0; fi; \
+	if [ "$$(git rev-parse --is-shallow-repository 2>/dev/null)" = "true" ]; then \
+		echo "make check-changelog-covers: measures watched surfaces against the last release, read from the commit before HEAD" >&2; \
+		echo "  this checkout is shallow and does not carry that history, so the diff would find nothing and pass." >&2; \
+		echo "  actions/checkout defaults to fetch-depth: 1; the ci.yml step widens the checkout for this reason." >&2; \
+		echo "  unshallow the clone (git fetch --unshallow --tags), or pass ALLOW_SHALLOW=1 to accept that this range is unchecked." >&2; \
+		if [ "$(ALLOW_SHALLOW)" != "1" ]; then exit 1; fi; \
+		echo "make check-changelog-covers: skipping: ALLOW_SHALLOW=1 accepts this range unchecked" >&2; \
+		exit 0; \
+	fi; \
 	base=$$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null); \
 	if [ -z "$$base" ]; then echo "make check-changelog-covers: skipping: no released tag before HEAD^, so no watched surface can be measured against a release" >&2; exit 0; fi; \
 	changed=$$(git diff --no-renames --name-only "$$base"..HEAD -- $(CHANGELOG_WATCHED)); \

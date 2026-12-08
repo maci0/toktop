@@ -77,6 +77,20 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      # The linux-only steps below are visible as skipped in the UI but
+      # print nothing on the legs they skip, so a log read on its own
+      # cannot tell where a check ran. One notice names them all: they
+      # run on the ubuntu leg (same bytes, same source) and this leg's
+      # pass does not include them.
+      - name: linux-only steps in this job run on the ubuntu leg, not here
+        if: runner.os != 'Linux'
+        env:
+          RUNNER_OS: ${{ runner.os }}
+        run: |
+          echo "ci.yml test job: the linux-only steps (gofmt, tidy-diff, the Makefile/CI guards,"
+          echo "check-shell, check-workflow-shell, govulncheck, the screenshot gate, test-asan)"
+          echo "are skipped on this $RUNNER_OS leg; they run on the ubuntu-24.04 leg over the same bytes"
+          echo "this leg still runs staticcheck, vet and both race test halves for its own platform"
       - name: gofmt -s (linux only; formatting is platform-independent)
         if: runner.os == 'Linux'
         run: |
