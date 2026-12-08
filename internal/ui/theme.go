@@ -267,7 +267,7 @@ func kindBadge(kind string) string {
 	if !ok {
 		st = styleDim
 	}
-	return st.Render(padTo(shorten(kind, kindBadgeCells), kindBadgeCells))
+	return st.Render(padTo(shorten(core.SingleLine(kind), kindBadgeCells), kindBadgeCells))
 }
 
 // heatColor maps 0..1 intensity onto a cool-to-hot ramp (cyan, green, amber,

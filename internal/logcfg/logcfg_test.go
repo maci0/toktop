@@ -129,11 +129,12 @@ func TestAddrRedactHandler(t *testing.T) {
 		t.Fatalf("WithGroup returned %T, want RedactHandler", hWithGroup)
 	}
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "connect from 192.168.1.1:8080 and 127.0.0.1:9090", 0)
+	record.AddAttrs(slog.String("err", "dial 10.0.0.2:5432 refused"), slog.Group("net", slog.String("peer", "10.0.0.3:1234")))
 	if err := h.Handle(context.Background(), record); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	if strings.Contains(out, "192.168.1.1:8080") {
+	if strings.Contains(out, "192.168.1.1:8080") || strings.Contains(out, "10.0.0.2") || strings.Contains(out, "10.0.0.3") {
 		t.Errorf("remote IP leaked: %q", out)
 	}
 	if !strings.Contains(out, "remote") || !strings.Contains(out, "loopback:9090") {

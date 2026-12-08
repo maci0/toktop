@@ -200,11 +200,17 @@ func TestKindBadgeIsFixedWidthInCells(t *testing.T) {
 		composed,
 		decomposed,
 		"\U0001F469\u200D\U0001F4BB", // ZWJ sequence, one cell
-		"unknown-kind-from-a-hostile-engine",
+		"unknown-kind-from-a hostile-engine",
 	} {
 		if w := lipgloss.Width(kindBadge(kind)); w != kindBadgeCells {
 			t.Errorf("kindBadge(%q) renders %d cells, want %d", kind, w, kindBadgeCells)
 		}
+	}
+	// A hostile kind carrying an OSC 52 clipboard payload or a CSI colour
+	// run must not reach the terminal through the badge: shorten cuts cells,
+	// it does not strip escapes.
+	if got := kindBadge("\x1b]52;c;QUJD\x07\x1b[31mEVIL"); strings.Contains(got, "QUJD") || strings.Contains(got, "\x1b]52") {
+		t.Errorf("kindBadge leaked an escape payload: %q", got)
 	}
 }
 

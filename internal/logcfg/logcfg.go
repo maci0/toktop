@@ -476,12 +476,36 @@ type RedactHandler struct {
 // Handle implements slog.Handler.
 func (h RedactHandler) Handle(ctx context.Context, r slog.Record) error {
 	r.Message = RedactAddrs(r.Message)
-	return h.Handler.Handle(ctx, r)
+	out := slog.NewRecord(r.Time, r.Level, r.Message, r.PC)
+	r.Attrs(func(a slog.Attr) bool {
+		out.AddAttrs(slog.Attr{Key: a.Key, Value: redactValue(a.Value)})
+		return true
+	})
+	return h.Handler.Handle(ctx, out)
+}
+
+func redactValue(v slog.Value) slog.Value {
+	switch v.Kind() {
+	case slog.KindString:
+		return slog.StringValue(RedactAddrs(v.String()))
+	case slog.KindGroup:
+		var out []slog.Attr
+		for _, a := range v.Group() {
+			out = append(out, slog.Attr{Key: a.Key, Value: redactValue(a.Value)})
+		}
+		return slog.GroupValue(out...)
+	default:
+		return v
+	}
 }
 
 // WithAttrs implements slog.Handler.
 func (h RedactHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return RedactHandler{h.Handler.WithAttrs(attrs)}
+	redacted := make([]slog.Attr, len(attrs))
+	for i, a := range attrs {
+		redacted[i] = slog.Attr{Key: a.Key, Value: redactValue(a.Value)}
+	}
+	return RedactHandler{h.Handler.WithAttrs(redacted)}
 }
 
 // WithGroup implements slog.Handler.
