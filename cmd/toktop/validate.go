@@ -394,15 +394,19 @@ const (
 // wall clock, and the operator replaying a captured frame would get a second
 // run that differs only in timestamps, which is exactly the difference they
 // pinned the origin to remove. The bare-integer branch is therefore bounded by
-// width alone: every Unix second the flag documents is accepted, from 0 to the
-// 19-digit forms, and only a digit string shaped like a date is refused.
+// width alone, apart from the year range below: a digit string shaped like a
+// date is refused, and every other Unix second in range is accepted.
 func parseOrigin(s string) (time.Time, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return time.Time{}, nil
 	}
 	if secs, ok := bareUnixSeconds(s); ok {
-		return time.Unix(secs, 0).UTC(), nil
+		at := time.Unix(secs, 0).UTC()
+		if y := at.Year(); y < 0 || y > 9999 {
+			return time.Time{}, fmt.Errorf("--origin must be an RFC3339 instant or Unix seconds, got %q", s)
+		}
+		return at, nil
 	}
 	// RFC 3339 section 5.6 permits a lowercase 't' separator and 'z' offset,
 	// and the ingest parser accepts both (its upperStampSeparators). The
@@ -420,6 +424,14 @@ func parseOrigin(s string) (time.Time, error) {
 	}
 	at, err := time.Parse(time.RFC3339, normalized)
 	if err != nil {
+		return time.Time{}, fmt.Errorf("--origin must be an RFC3339 instant or Unix seconds, got %q", s)
+	}
+	// An offset spelling can push the UTC instant past year 9999 or before
+	// year 0 (9999-12-31T23:59:59-02:00 is 10000 in UTC). time.Time marshals
+	// JSON only inside [0,9999], so accepting it here left text, plain, and
+	// live runs rendering a year no other mode could print, and the JSON
+	// report dying at render time with exit 1 instead of this usage error.
+	if y := at.UTC().Year(); y < 0 || y > 9999 {
 		return time.Time{}, fmt.Errorf("--origin must be an RFC3339 instant or Unix seconds, got %q", s)
 	}
 	return at, nil

@@ -91,6 +91,12 @@ func TestParseOrigin(t *testing.T) {
 		{name: "date alone", in: "2026-01-02", isErr: true},
 		{name: "not an instant", in: "nope", isErr: true},
 		{name: "trailing junk", in: "1767322245Z", isErr: true},
+		{name: "unix seconds past year 9999", in: "999999999999999999", isErr: true},
+		{name: "unix seconds before year 0", in: "-62167219201", isErr: true},
+		{name: "rfc3339 offset past year 9999 in utc", in: "9999-12-31T23:59:59-02:00", isErr: true},
+		{name: "rfc3339 offset before year 0 in utc", in: "0000-01-01T00:00:00+02:00", isErr: true},
+		{name: "last instant of year 9999", in: "9999-12-31T23:59:59Z", want: time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)},
+		{name: "first instant of year 0", in: "0000-01-01T00:00:00Z", want: time.Date(0, 1, 1, 0, 0, 0, 0, time.UTC)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := parseOrigin(tt.in)
