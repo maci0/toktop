@@ -33,27 +33,17 @@ const DrainCap = 64 << 10
 // has to finish the transfer here, and so does a status line that read a
 // bounded snippet of a body it then abandoned.
 func DrainAndClose(body io.ReadCloser) {
-	DrainAndCloseUpTo(body, DrainCap)
+	drainUpTo(body, DrainCap)
 }
 
-// DrainAndCloseUpTo is DrainAndClose with the caller's own bound instead of
-// DrainCap, for a caller whose read was itself bounded wider than DrainCap:
-// a stream the probe stopped at its token cap had up to its whole read bound
-// left unread, so a 64 KiB drain left most of it on the wire and the
-// connection went to TIME_WAIT anyway. The bound still caps the copy, so an
-// endpoint streaming forever costs the cap and not the client timeout.
-func DrainAndCloseUpTo(body io.ReadCloser, limit int64) {
-	drainUpTo(body, limit)
-}
-
-// DrainDeadline bounds how long a drain waits for a body whose peer has
+// drainDeadline bounds how long a drain waits for a body whose peer has
 // gone quiet. A probe hangs up on a live generation: the peer is still
 // producing, or has stopped producing and left the response open, and
 // either way a synchronous drain reads until the peer's next byte or the
 // client timeout. The deadline turns that into at most this wait, after
 // which the body is closed undrained and the connection is not reused,
 // which is what a bare Close did.
-const DrainDeadline = 1 * time.Second
+const drainDeadline = 1 * time.Second
 
 // drainUpTo copies up to limit bytes out of body and closes it. With a
 // deadline, the copy runs in the background and the body is closed when it
@@ -75,7 +65,7 @@ func drainCtx(body io.ReadCloser, limit int64, ctx context.Context) {
 		defer close(done)
 		_, _ = io.Copy(io.Discard, io.LimitReader(body, limit))
 	}()
-	timer := time.NewTimer(DrainDeadline)
+	timer := time.NewTimer(drainDeadline)
 	defer timer.Stop()
 	select {
 	case <-done:
@@ -89,9 +79,9 @@ func drainCtx(body io.ReadCloser, limit int64, ctx context.Context) {
 	body.Close()
 }
 
-// DrainAndCloseCtx is DrainAndCloseUpTo bounded in time as well as bytes:
+// DrainAndCloseCtx is DrainAndClose bounded in time as well as bytes:
 // bytes already on the wire drain to EOF promptly, while a peer paused
-// mid-body costs at most DrainDeadline (or ctx, whichever ends first)
+// mid-body costs at most drainDeadline (or ctx, whichever ends first)
 // rather than holding the caller on a read that answers nothing.
 func DrainAndCloseCtx(body io.ReadCloser, limit int64, ctx context.Context) {
 	drainCtx(body, limit, ctx)

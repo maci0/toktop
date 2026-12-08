@@ -47,18 +47,18 @@ func releaseAssetsJSON(pairs ...string) string {
 // release naming browser_download_url "https://user:pass@evil.example/..."
 // would move the fetch, and the GITHUB_TOKEN header with it, off GitHub.
 func FuzzReleaseJSON(f *testing.F) {
-	asset := "https://github.com/maci0/toktop/releases/download/v1.2.3/" + AssetName("1.2.3")
+	asset := "https://github.com/maci0/toktop/releases/download/v1.2.3/" + assetName("1.2.3")
 	sums := "https://github.com/maci0/toktop/releases/download/v1.2.3/" + checksumsName("1.2.3")
 
 	for _, seed := range []string{
-		`{"tag_name":"v1.2.3","assets":[` + releaseAssetsJSON(AssetName("1.2.3"), asset, checksumsName("1.2.3"), sums) + `]}`,
+		`{"tag_name":"v1.2.3","assets":[` + releaseAssetsJSON(assetName("1.2.3"), asset, checksumsName("1.2.3"), sums) + `]}`,
 		`{"tag_name":"v1.2.3","assets":[]}`,
-		`{"tag_name":"1.2.3","assets":[` + releaseAssetsJSON(AssetName("1.2.3"), asset, checksumsName("1.2.3"), sums) + `]}`,
-		`{"tag_name":"","assets":[` + releaseAssetsJSON(AssetName(""), asset) + `]}`,
-		`{"tag_name":"v1.2.3","assets":[` + releaseAssetsJSON(AssetName("1.2.3"), "https://user:pass@github.example/x", checksumsName("1.2.3"), "http://github.com/y") + `]}`,
-		`{"tag_name":"v1.2.3","assets":[` + releaseAssetsJSON(AssetName("1.2.3"), "", checksumsName("1.2.3"), sums) + `]}`,
-		`{"tag_name":"v1.2.3","assets":[` + releaseAssetsJSON(AssetName("1.2.3"), asset, AssetName("1.2.3"), sums, checksumsName("1.2.3"), "https://last.example/z") + `]}`,
-		`{"tag_name":"v1.2.3","assets":[` + releaseAssetsJSON(AssetName("1.2.3"), "https://github.com/a/../../../b", checksumsName("1.2.3"), "//github.com/c") + `]}`,
+		`{"tag_name":"1.2.3","assets":[` + releaseAssetsJSON(assetName("1.2.3"), asset, checksumsName("1.2.3"), sums) + `]}`,
+		`{"tag_name":"","assets":[` + releaseAssetsJSON(assetName(""), asset) + `]}`,
+		`{"tag_name":"v1.2.3","assets":[` + releaseAssetsJSON(assetName("1.2.3"), "https://user:pass@github.example/x", checksumsName("1.2.3"), "http://github.com/y") + `]}`,
+		`{"tag_name":"v1.2.3","assets":[` + releaseAssetsJSON(assetName("1.2.3"), "", checksumsName("1.2.3"), sums) + `]}`,
+		`{"tag_name":"v1.2.3","assets":[` + releaseAssetsJSON(assetName("1.2.3"), asset, assetName("1.2.3"), sums, checksumsName("1.2.3"), "https://last.example/z") + `]}`,
+		`{"tag_name":"v1.2.3","assets":[` + releaseAssetsJSON(assetName("1.2.3"), "https://github.com/a/../../../b", checksumsName("1.2.3"), "//github.com/c") + `]}`,
 		`{"tag_name":"v1.2.3","assets":null}`,
 		`{"tag_name":"v1.2.3","html_url":"https://github.com/x","draft":true,"prerelease":false}`,
 		`{"tag_name":null}`,

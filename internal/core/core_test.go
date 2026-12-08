@@ -13,24 +13,24 @@ func TestHasAgentID(t *testing.T) {
 		{ID: "b", Agent: "coder"},
 		{Agent: "no-id"},
 	}
-	if !HasAgentID(events, "a") || !HasAgentID(events, "b") {
+	if !hasAgentID(events, "a") || !hasAgentID(events, "b") {
 		t.Fatal("present ids must match")
 	}
-	if HasAgentID(events, "c") {
+	if hasAgentID(events, "c") {
 		t.Fatal("unknown id matched")
 	}
-	if HasAgentID(events, "") {
+	if hasAgentID(events, "") {
 		t.Fatal("empty id must never match")
 	}
-	if HasAgentID(nil, "a") {
+	if hasAgentID(nil, "a") {
 		t.Fatal("empty feed matched")
 	}
 	nfcEvent := []AgentEvent{{ID: "caf\u00e9", Agent: "coder"}}
-	if !HasAgentID(nfcEvent, "cafe\u0301") {
+	if !hasAgentID(nfcEvent, "cafe\u0301") {
 		t.Fatal("NFD id must match NFC event id")
 	}
 	nfdEvent := []AgentEvent{{ID: "cafe\u0301", Agent: "coder"}}
-	if !HasAgentID(nfdEvent, "caf\u00e9") {
+	if !hasAgentID(nfdEvent, "caf\u00e9") {
 		t.Fatal("NFC id must match NFD event id")
 	}
 }

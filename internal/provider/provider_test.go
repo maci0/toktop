@@ -499,11 +499,11 @@ func TestPollFetchesMetricsAndModelsTogether(t *testing.T) {
 }
 
 func TestProviderKind(t *testing.T) {
-	if k := NewOllama("http://127.0.0.1:11434").Kind; k != core.KindOllama {
-		t.Errorf("Ollama.Kind = %q, want %q", k, core.KindOllama)
+	if k := newOllama("http://127.0.0.1:11434").Kind; k != core.KindOllama {
+		t.Errorf("ollama.Kind = %q, want %q", k, core.KindOllama)
 	}
 	if k := NewOpenAICompat("http://127.0.0.1:8000", "vllm", core.KindVLLM).Kind; k != core.KindVLLM {
-		t.Errorf("OpenAICompat.Kind = %q, want %q", k, core.KindVLLM)
+		t.Errorf("openAICompat.Kind = %q, want %q", k, core.KindVLLM)
 	}
 }
 
@@ -531,7 +531,7 @@ func TestPollOllamaModels(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	p := NewOllama(srv.URL)
+	p := newOllama(srv.URL)
 	if p.Addr != srv.URL || p.Label != "ollama" || p.Kind != core.KindOllama {
 		t.Fatalf("identity = %s/%s/%s", p.Label, p.Addr, p.Kind)
 	}
@@ -576,7 +576,7 @@ func TestPollOllamaToleratesNonRFC3339ExpiresAt(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	m, err := NewOllama(srv.URL).Poll(context.Background())
+	m, err := newOllama(srv.URL).Poll(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -872,7 +872,7 @@ func TestPollVersionTrafficFollowsInjectedClock(t *testing.T) {
 	defer srv.Close()
 
 	now := fakeClock(t)
-	p := NewOllama(srv.URL)
+	p := newOllama(srv.URL)
 	ctx := context.Background()
 	for range 3 { // one resolving request, then silence for the window
 		if _, err := p.Poll(ctx); err != nil {
@@ -1065,7 +1065,7 @@ func TestPollBoundsEngineSuppliedModelNames(t *testing.T) {
 		t.Errorf("model[1] = %d chars, want %d", len(m.Models[1].Name), core.ModelNameMax)
 	}
 
-	o, err := NewOllama(srv.URL).Poll(context.Background())
+	o, err := newOllama(srv.URL).Poll(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

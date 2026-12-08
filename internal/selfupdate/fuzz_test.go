@@ -13,8 +13,8 @@ import (
 )
 
 // FuzzChecksumListing drives the self-update verification parsers:
-// ChecksumListing unpacks whatever GitHub served as the checksums tar.gz,
-// then ChecksumFor picks one file's hash from that listing. A hostile or
+// checksumListing unpacks whatever GitHub served as the checksums tar.gz,
+// then checksumFor picks one file's hash from that listing. A hostile or
 // truncated archive must not panic, hang, or return a sum that is not a
 // 64-character lowercase digest; a sum that is accepted must still be
 // accepted when written back as a sha256sum line.
@@ -68,36 +68,36 @@ func FuzzChecksumListing(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, data []byte, name string) {
-		listing, err := ChecksumListing(data)
+		listing, err := checksumListing(data)
 		if err != nil && listing != "" {
-			t.Fatalf("ChecksumListing returned a listing with an error: %q %v", listing, err)
+			t.Fatalf("checksumListing returned a listing with an error: %q %v", listing, err)
 		}
-		listing2, err2 := ChecksumListing(data)
+		listing2, err2 := checksumListing(data)
 		if listing2 != listing || (err2 == nil) != (err == nil) {
-			t.Fatal("ChecksumListing is not deterministic")
+			t.Fatal("checksumListing is not deterministic")
 		}
 
 		for _, text := range []string{string(data), listing} {
-			sum, ok := ChecksumFor(text, name)
+			sum, ok := checksumFor(text, name)
 			if ok {
 				if len(sum) != 64 || sum != strings.ToLower(sum) {
-					t.Fatalf("ChecksumFor(%q) = %q, want 64 lowercase characters", name, sum)
+					t.Fatalf("checksumFor(%q) = %q, want 64 lowercase characters", name, sum)
 				}
 				if _, err := hex.DecodeString(sum); err != nil {
-					t.Fatalf("ChecksumFor(%q) = %q, not hex: %v", name, sum, err)
+					t.Fatalf("checksumFor(%q) = %q, not hex: %v", name, sum, err)
 				}
 				if !strings.HasPrefix(name, "*") {
-					again, okAgain := ChecksumFor(sum+"  "+name+"\n", name)
+					again, okAgain := checksumFor(sum+"  "+name+"\n", name)
 					if !okAgain || again != sum {
-						t.Fatalf("ChecksumFor dropped a sum it accepted: name=%q sum=%q", name, sum)
+						t.Fatalf("checksumFor dropped a sum it accepted: name=%q sum=%q", name, sum)
 					}
 				}
 			} else if sum != "" {
-				t.Fatalf("ChecksumFor rejected but returned %q", sum)
+				t.Fatalf("checksumFor rejected but returned %q", sum)
 			}
-			sum2, ok2 := ChecksumFor(text, name)
+			sum2, ok2 := checksumFor(text, name)
 			if sum2 != sum || ok2 != ok {
-				t.Fatal("ChecksumFor is not deterministic")
+				t.Fatal("checksumFor is not deterministic")
 			}
 		}
 	})

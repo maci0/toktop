@@ -63,7 +63,7 @@ func applyTo(ctx context.Context, rel *Release, self string) (installed string, 
 	if err := lockInstall(self, func() error { return restoreDisplaced(self, self+displacedSuffix) }); err != nil {
 		return "", err
 	}
-	want := AssetName(rel.Version())
+	want := assetName(rel.Version())
 	sumsFile := checksumsName(rel.Version())
 	assetURL, sumsURL := releaseAssets(rel)
 	if assetURL == "" {
@@ -80,11 +80,11 @@ func applyTo(ctx context.Context, rel *Release, self string) (installed string, 
 	if _, err := fetch(ctx, sumsURL, &archive, maxChecksumsArchive); err != nil {
 		return "", fmt.Errorf("cannot fetch checksums: %w", err)
 	}
-	sums, err := ChecksumListing(archive.Bytes())
+	sums, err := checksumListing(archive.Bytes())
 	if err != nil {
 		return "", fmt.Errorf("cannot read %s: %w", sumsFile, err)
 	}
-	expect, ok := ChecksumFor(sums, want)
+	expect, ok := checksumFor(sums, want)
 	if !ok {
 		return "", fmt.Errorf("checksums.txt has no entry for %s", want)
 	}

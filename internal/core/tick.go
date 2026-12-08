@@ -47,8 +47,17 @@ func (w wallTicker) Stop()               { w.t.Stop() }
 // the SetNow each package already takes: a loop whose frames are stamped by
 // the driver and whose passes are fired by the driver replays exactly.
 type VirtualPacer struct {
+	// mu guards tickers; listed first so the lock a reader looks for is
+	// beside the slice it guards, before the methods below.
 	mu      sync.Mutex
 	tickers []*virtualTicker
+}
+
+type virtualTicker struct {
+	c       chan time.Time
+	mu      sync.Mutex
+	p       *VirtualPacer
+	stopped bool
 }
 
 // NewVirtualPacer returns a pacer whose tickers stay silent until the driver
@@ -86,13 +95,6 @@ func (p *VirtualPacer) Live() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return len(p.tickers)
-}
-
-type virtualTicker struct {
-	c       chan time.Time
-	mu      sync.Mutex
-	p       *VirtualPacer
-	stopped bool
 }
 
 func (t *virtualTicker) C() <-chan time.Time { return t.c }

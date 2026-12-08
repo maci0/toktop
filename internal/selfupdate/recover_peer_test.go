@@ -36,7 +36,7 @@ import (
 func TestApplyRecoveryWaitsForAPeerHoldingTheInstallLock(t *testing.T) {
 	payload := []byte("#!/bin/sh\necho new\n")
 	sum := sha256.Sum256(payload)
-	name := AssetName("9.9.9")
+	name := assetName("9.9.9")
 	sums := checksumsArchive(t, hex.EncodeToString(sum[:])+"  "+name+"\n")
 	allowTestAssetURLs(t)
 
@@ -146,7 +146,7 @@ func TestApplyRecoveryWaitsForAPeerHoldingTheInstallLock(t *testing.T) {
 func TestApplyRecoveryRestoresWithoutAPeer(t *testing.T) {
 	payload := []byte("#!/bin/sh\necho new\n")
 	sum := sha256.Sum256(payload)
-	name := AssetName("9.9.9")
+	name := assetName("9.9.9")
 	sums := checksumsArchive(t, hex.EncodeToString(sum[:])+"  "+name+"\n")
 	allowTestAssetURLs(t)
 
@@ -212,7 +212,7 @@ func TestRecoveryReleasesTheInstallLockOnRefusal(t *testing.T) {
 func TestApplyRecoveryAndInstallSerialize(t *testing.T) {
 	payload := []byte("#!/bin/sh\necho new\n")
 	sum := sha256.Sum256(payload)
-	name := AssetName("9.9.9")
+	name := assetName("9.9.9")
 	sums := checksumsArchive(t, hex.EncodeToString(sum[:])+"  "+name+"\n")
 	allowTestAssetURLs(t)
 

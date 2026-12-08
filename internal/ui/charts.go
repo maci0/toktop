@@ -21,7 +21,7 @@ func (m Model) renderCharts() string {
 	agg, inVals, grid := m.rateSeriesPair(w, cad)
 	out := panel(
 		m.throughputTitle(w, seriesPeak(agg)),
-		BrailleChart(agg, w, outH, ChartStyle{Heat: heatColor, Grid: grid}),
+		brailleChart(agg, w, outH, chartStyle{Heat: heatColor, Grid: grid}),
 		w, outH,
 	)
 	// The prompt plot reads the same timescale mode and the same boundaries as
@@ -34,8 +34,8 @@ func (m Model) renderCharts() string {
 		// row, so the current rate in the title is the only number on the frame
 		// and the peak is what says how high the window got.
 		promptTitle(w, seriesPeak(inVals), m.aggIn()),
-		BrailleChart(inVals, w, 1,
-			ChartStyle{Heat: func(float64) lipgloss.Color { return cCyan }, Grid: grid}),
+		brailleChart(inVals, w, 1,
+			chartStyle{Heat: func(float64) lipgloss.Color { return cCyan }, Grid: grid}),
 		w, 1,
 	)
 	return out + "\n" + in

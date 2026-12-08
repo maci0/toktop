@@ -26,7 +26,20 @@ import (
 
 	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/logcfg"
+	"golang.org/x/text/unicode/norm"
 )
+
+// hasAgentID reports whether events already contain this id, NFC-folded:
+// the same membership check core's own tests pin, repeated here so a test
+// does not widen core's exported surface for a membership question only
+// tests ask.
+func hasAgentID(events []core.AgentEvent, id string) bool {
+	if id == "" {
+		return false
+	}
+	id = norm.NFC.String(id)
+	return slices.ContainsFunc(events, func(e core.AgentEvent) bool { return norm.NFC.String(e.ID) == id })
+}
 
 // memRecorder collects the events the handler records. RecordAgent runs on
 // the serving goroutine, so the append and the signal that releases the test
@@ -48,7 +61,7 @@ type memRecorder struct {
 
 func (m *memRecorder) RecordAgent(ev core.AgentEvent) bool {
 	m.mu.Lock()
-	if core.HasAgentID(m.evs, ev.ID) {
+	if hasAgentID(m.evs, ev.ID) {
 		m.mu.Unlock()
 		return false
 	}
@@ -195,7 +208,7 @@ func TestIngestForwardsId(t *testing.T) {
 type onceRecorder struct{ evs []core.AgentEvent }
 
 func (m *onceRecorder) RecordAgent(ev core.AgentEvent) bool {
-	if core.HasAgentID(m.evs, ev.ID) {
+	if hasAgentID(m.evs, ev.ID) {
 		return false
 	}
 	m.evs = append(m.evs, ev)

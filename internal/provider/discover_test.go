@@ -403,13 +403,13 @@ func TestLabeledPicksTheConstructorAndKeepsTheCallersLabel(t *testing.T) {
 	// branch has to be that same constructor rather than a lookalike: a remote
 	// run labels its ollama provider "box:11434" and a local one "ollama",
 	// and both have to poll /api/ps.
-	if got, want := newProvider(core.KindOllama, base), NewOllama(base); got.Addr != want.Addr || got.Label != want.Label || got.Kind != want.Kind {
+	if got, want := newProvider(core.KindOllama, base), newOllama(base); got.Addr != want.Addr || got.Label != want.Label || got.Kind != want.Kind {
 		t.Errorf("newProvider(ollama) = %+v, want %+v", got, want)
 	}
-	if got := NewOllama(base); got.Label != "ollama" {
-		t.Errorf("NewOllama label = %q, want %q", got.Label, "ollama")
+	if got := newOllama(base); got.Label != "ollama" {
+		t.Errorf("newOllama label = %q, want %q", got.Label, "ollama")
 	}
-	if got := NewOllamaLabeled(base, "box:11434"); got.Label != "box:11434" || got.Kind != core.KindOllama || got.Addr != base {
-		t.Errorf("NewOllamaLabeled = %+v, want the ollama provider labeled box:11434", got)
+	if got := newOllamaLabeled(base, "box:11434"); got.Label != "box:11434" || got.Kind != core.KindOllama || got.Addr != base {
+		t.Errorf("newOllamaLabeled = %+v, want the ollama provider labeled box:11434", got)
 	}
 }

@@ -22,11 +22,13 @@ import (
 	"golang.org/x/text/language"
 )
 
-// LocaleEnvVars are the environment variables the display locale is read
-// from, in precedence order: LC_ALL wins over LANG, as POSIX requires.
-// Named here beside the reader, so --help, the README table and the
-// near-miss check cannot drift from the names this code actually reads.
-var LocaleEnvVars = []string{"LC_ALL", "LANG"}
+// LocaleEnvVars returns the environment variables the display locale is
+// read from, in precedence order: LC_ALL wins over LANG, as POSIX
+// requires. Named here beside the reader, so --help, the README table
+// and the near-miss check cannot drift from the names this code actually
+// reads. A func, not a var: a mutable exported slice let any caller
+// reorder or append to the precedence this package parses with.
+func LocaleEnvVars() []string { return []string{"LC_ALL", "LANG"} }
 
 // agentCollator is built once, lazily, from the process locale. Collation
 // is per comparison dear, so the built collator is shared; it is safe for
@@ -35,7 +37,6 @@ var agentCollator = sync.OnceValue(func() *collate.Collator {
 	return collate.New(displayTag())
 })
 
-var displayTagOnce = sync.OnceValue(displayTagFromEnv)
 var numericTagOnce = sync.OnceValue(func() language.Tag {
 	return displayTagFromEnvCategory("LC_NUMERIC")
 })
@@ -43,33 +44,20 @@ var collateTagOnce = sync.OnceValue(func() language.Tag {
 	return displayTagFromEnvCategory("LC_COLLATE")
 })
 
-// DisplayTag is the locale the dashboard orders names in: the operator's
-// LANG (LC_ALL wins, as POSIX requires), matched against the root so an
-// unknown language still collates by its script instead of failing.
-func DisplayTag() language.Tag { return displayTagOnce() }
-
 // NumericTag is the locale the dashboard renders numbers in. POSIX gives
 // LC_NUMERIC precedence over LC_ALL over LANG for this category alone, so
 // LC_NUMERIC=de_DE with LANG=en_US renders decimals with a comma while
 // names still collate as English.
 func NumericTag() language.Tag { return numericTagOnce() }
 
-// CollateTag is the locale the dashboard orders names in, by the same
-// category rule with LC_COLLATE in LC_NUMERIC's place.
-func CollateTag() language.Tag { return collateTagOnce() }
-
-func displayTag() language.Tag { return CollateTag() }
-
-func displayTagFromEnv() language.Tag {
-	return displayTagFromEnvCategory("")
-}
+func displayTag() language.Tag { return collateTagOnce() }
 
 func displayTagFromEnvCategory(category string) language.Tag {
 	return displayTagFromEnvLookup(category, os.Getenv)
 }
 
 func displayTagFromEnvLookup(category string, getenv func(string) string) language.Tag {
-	envs := append([]string(nil), LocaleEnvVars...)
+	envs := append([]string(nil), LocaleEnvVars()...)
 	if category != "" {
 		envs = append([]string{category}, envs...)
 	}
@@ -93,12 +81,12 @@ func displayTagFromEnvLookup(category string, getenv func(string) string) langua
 	return language.Und
 }
 
-// CompareNames orders two agent names as a reader of the display locale
+// compareNames orders two agent names as a reader of the display locale
 // would: case and accents are secondary, so "Éclair" sits beside "eclair"
 // instead of after every ASCII name, and "ß" collates with "ss" instead of
 // after "z". It is the tie-break sortRates uses, where the byte order it
 // replaced put every name outside ASCII behind "zebra".
-func CompareNames(a, b string) int {
+func compareNames(a, b string) int {
 	if c := agentCollator().CompareString(a, b); c != 0 {
 		return c
 	}

@@ -23,7 +23,20 @@ import (
 
 	"github.com/maci0/toktop/agentusage"
 	"github.com/maci0/toktop/internal/core"
+	"golang.org/x/text/unicode/norm"
 )
+
+// hasAgentID reports whether events already contain this id, NFC-folded:
+// the same membership check core's own tests pin, repeated here so a test
+// does not widen core's exported surface for a membership question only
+// tests ask.
+func hasAgentID(events []core.AgentEvent, id string) bool {
+	if id == "" {
+		return false
+	}
+	id = norm.NFC.String(id)
+	return slices.ContainsFunc(events, func(e core.AgentEvent) bool { return norm.NFC.String(e.ID) == id })
+}
 
 // waitCeiling bounds every poll in this file. It is a ceiling on a broken
 // watcher's runtime, not a budget for a working one: conditions are polled
@@ -779,7 +792,7 @@ func (r *idRecorder) RecordAgent(ev core.AgentEvent) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
-	if core.HasAgentID(r.events, ev.ID) {
+	if hasAgentID(r.events, ev.ID) {
 		return false
 	}
 	r.events = append(r.events, ev)

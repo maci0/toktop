@@ -167,10 +167,10 @@ func Clamp01(v float64) float64 {
 // simulated or already-validated values keep their own reading of one.
 func ClampFloat(v, lo, hi float64) float64 { return min(max(v, lo), hi) }
 
-// ClampPctMax is the ceiling on a derived CPU percentage. Many-core boxes
+// clampPctMax is the ceiling on a derived CPU percentage. Many-core boxes
 // legitimately exceed 100% of one core, so the cap is far above it; it exists
 // to bound a runaway multiplier, not to describe a real load.
-const ClampPctMax = 100 * 1024
+const clampPctMax = 100 * 1024
 
 // ClampPct bounds a derived CPU percentage. Counter resets must not read as
 // negative load, and a runaway multiplier must stay bounded; many-core boxes
@@ -179,5 +179,5 @@ func ClampPct(v float64) float64 {
 	if !(v > 0) { // also catches NaN: every comparison with it is false
 		return 0
 	}
-	return min(v, ClampPctMax)
+	return min(v, clampPctMax)
 }

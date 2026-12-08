@@ -139,7 +139,7 @@ func (b *pausedBody) Close() error {
 	return nil
 }
 
-// DrainAndCloseCtx must return within DrainDeadline on a paused peer, not
+// DrainAndCloseCtx must return within drainDeadline on a paused peer, not
 // hold the caller on a Read that answers nothing.
 func TestDrainAndCloseCtxStopsOnDeadline(t *testing.T) {
 	body := &pausedBody{unblock: make(chan struct{})}
@@ -147,8 +147,8 @@ func TestDrainAndCloseCtxStopsOnDeadline(t *testing.T) {
 	go func() { defer close(done); DrainAndCloseCtx(body, 1<<20, context.Background()) }()
 	select {
 	case <-done:
-	case <-time.After(DrainDeadline + 3*time.Second):
-		t.Fatal("DrainAndCloseCtx held past DrainDeadline on a paused body")
+	case <-time.After(drainDeadline + 3*time.Second):
+		t.Fatal("DrainAndCloseCtx held past drainDeadline on a paused body")
 	}
 	if !body.closed {
 		t.Error("DrainAndCloseCtx returned without closing the paused body")

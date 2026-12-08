@@ -7,28 +7,28 @@ import (
 	"github.com/maci0/toktop/internal/core"
 )
 
-// Ollama monitors an Ollama daemon via /api/ps. Ollama publishes no token
+// ollama monitors an Ollama daemon via /api/ps. Ollama publishes no token
 // counters over HTTP, so throughput comes from probes or agent events.
-type Ollama struct {
+type ollama struct {
 	base    string
 	version versionCache
 }
 
-// NewOllama monitors the daemon at base, reachable over plain HTTP without a
+// newOllama monitors the daemon at base, reachable over plain HTTP without a
 // token.
-func NewOllama(base string) Provider { return NewOllamaLabeled(base, "ollama") }
+func newOllama(base string) Provider { return newOllamaLabeled(base, "ollama") }
 
-// NewOllamaLabeled is [NewOllama] under a label the caller chose. Discovery
+// newOllamaLabeled is [newOllama] under a label the caller chose. Discovery
 // labels a local daemon "ollama" and cannot tell two of them apart, while a
 // remote one shares a host with every other engine forwarded out of it and
 // needs "host:port". Choosing the constructor by kind is this package's
 // decision; the label is the caller's.
-func NewOllamaLabeled(base, label string) Provider {
-	o := &Ollama{base: strings.TrimRight(base, "/")}
+func newOllamaLabeled(base, label string) Provider {
+	o := &ollama{base: strings.TrimRight(base, "/")}
 	return Provider{Label: label, Addr: o.base, Kind: core.KindOllama, Poll: o.poll}
 }
 
-func (o *Ollama) poll(ctx context.Context) (*Metrics, error) {
+func (o *ollama) poll(ctx context.Context) (*Metrics, error) {
 	m := &Metrics{}
 	// expires_at and size are not decoded: nothing reads either, and a field
 	// a daemon (or a proxy in front of one) spells its own way fails the whole

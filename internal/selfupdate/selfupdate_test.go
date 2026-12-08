@@ -129,11 +129,11 @@ func TestGitHubRedirectRefusesNonHTTPSPort(t *testing.T) {
 func TestChecksumForRejectsNonHex(t *testing.T) {
 	name := "toktop_1.2.3_linux_amd64"
 	okHex := "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-	if sum, ok := ChecksumFor(okHex+"  "+name+"\n", name); !ok || sum != okHex {
+	if sum, ok := checksumFor(okHex+"  "+name+"\n", name); !ok || sum != okHex {
 		t.Fatalf("valid hex rejected: %q %v", sum, ok)
 	}
 	junk := "e3b0c44298fc1c149afbf4c8996fb9\x7f\x00\x00\x00a\xee41e4649b934ca495991b7852b855"
-	if sum, ok := ChecksumFor(junk+" *"+name+"\n", name); ok {
+	if sum, ok := checksumFor(junk+" *"+name+"\n", name); ok {
 		t.Fatalf("non-hex 64-byte field accepted: %q", sum)
 	}
 }
@@ -153,13 +153,13 @@ func TestChecksumForNameHoldingUnicodeWhitespace(t *testing.T) {
 	} {
 		// The name a caller asks for is the release asset's own, so it carries
 		// the space too: filepath.Base of the listing field has to equal it.
-		if sum, ok := ChecksumFor(okHex+"  "+asset+"\n", asset); !ok || sum != okHex {
-			t.Errorf("asset %q: ChecksumFor = %q, %v; want the listed hash", asset, sum, ok)
+		if sum, ok := checksumFor(okHex+"  "+asset+"\n", asset); !ok || sum != okHex {
+			t.Errorf("asset %q: checksumFor = %q, %v; want the listed hash", asset, sum, ok)
 		}
-		if _, ok := ChecksumFor(okHex+" *"+asset+"\n", asset); !ok {
+		if _, ok := checksumFor(okHex+" *"+asset+"\n", asset); !ok {
 			t.Errorf("asset %q: binary-mode marker form rejected", asset)
 		}
-		if _, ok := ChecksumFor(okHex+"  "+asset+"\r\n", asset); !ok {
+		if _, ok := checksumFor(okHex+"  "+asset+"\r\n", asset); !ok {
 			t.Errorf("asset %q: CRLF listing rejected", asset)
 		}
 	}
@@ -171,8 +171,8 @@ func TestChecksumForNameHoldingUnicodeWhitespace(t *testing.T) {
 func TestChecksumForNameStartingWithAsterisk(t *testing.T) {
 	okHex := "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 	const asset = "*toktop_linux_amd64.tar.gz"
-	if sum, ok := ChecksumFor(okHex+" *"+asset+"\n", asset); !ok || sum != okHex {
-		t.Errorf("ChecksumFor = %q, %v; want the listed hash", sum, ok)
+	if sum, ok := checksumFor(okHex+" *"+asset+"\n", asset); !ok || sum != okHex {
+		t.Errorf("checksumFor = %q, %v; want the listed hash", sum, ok)
 	}
 }
 
@@ -242,7 +242,7 @@ func TestApplyRejectsNonGitHubAssetURL(t *testing.T) {
 		struct {
 			Name string `json:"name"`
 			URL  string `json:"browser_download_url"`
-		}{Name: AssetName("9.9.9"), URL: "https://evil.example/asset"},
+		}{Name: assetName("9.9.9"), URL: "https://evil.example/asset"},
 		struct {
 			Name string `json:"name"`
 			URL  string `json:"browser_download_url"`

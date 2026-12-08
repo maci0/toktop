@@ -56,8 +56,8 @@ const brailleGuideDot = 0x40
 // it, so it is named once here rather than assumed at the reservation.
 const brailleRuneBytes = 3
 
-// ChartStyle tunes BrailleChart rendering.
-type ChartStyle struct {
+// chartStyle tunes brailleChart rendering.
+type chartStyle struct {
 	Heat func(float64) lipgloss.Color
 	Grid map[int]bool // columns marked true get a faint baseline tick where the data leaves the bottom row empty
 }
@@ -246,12 +246,12 @@ func fadeClamped(c lipgloss.Color, f, min float64) lipgloss.Color {
 	return lipgloss.Color(formatHexRGB(rHi, gHi, bHi))
 }
 
-// BrailleChart renders an area chart as braille dot-matrix, btop-style: every
+// brailleChart renders an area chart as braille dot-matrix, btop-style: every
 // terminal cell is a 2x4 dot grid, so a w*h chart resolves w*2 by h*4 dots -
 // far finer than the block ramp. Values fill upward from the baseline. Older
 // columns fade toward black; Grid columns draw a faint dotted guide on the
 // bottom row wherever the data leaves it empty (marking timescale boundaries).
-func BrailleChart(vals []float64, w, h int, st ChartStyle) string {
+func brailleChart(vals []float64, w, h int, st chartStyle) string {
 	if w <= 0 || h <= 0 {
 		return ""
 	}
@@ -328,9 +328,9 @@ func BrailleChart(vals []float64, w, h int, st ChartStyle) string {
 	return strings.Join(out, "\n")
 }
 
-// GaugeBar renders "━━━━── 62%": a heavy rule for the filled part, a dim one
+// gaugeBar renders "━━━━── 62%": a heavy rule for the filled part, a dim one
 // for the rest, then the percentage. No label, no brackets.
-func GaugeBar(pct float64, w int, heat func(float64) lipgloss.Color) string {
+func gaugeBar(pct float64, w int, heat func(float64) lipgloss.Color) string {
 	if w < 3 {
 		w = 3
 	}

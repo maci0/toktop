@@ -12,10 +12,10 @@ import (
 // accent to secondary weights, so the order is the reader's.
 func TestCompareNamesCollatesByLocale(t *testing.T) {
 	names := []string{"zebra", "Éclair", "eclair", "claude", "alpha"}
-	slices.SortFunc(names, CompareNames)
+	slices.SortFunc(names, compareNames)
 	want := []string{"alpha", "claude", "eclair", "Éclair", "zebra"}
 	if !slices.Equal(names, want) {
-		t.Fatalf("CompareNames order = %q, want %q", names, want)
+		t.Fatalf("compareNames order = %q, want %q", names, want)
 	}
 }
 

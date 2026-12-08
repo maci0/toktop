@@ -136,7 +136,7 @@ func providerBlock(p core.ProviderSnapshot, w int) []string {
 	// The stats get first claim on the width and the kv bar takes what is
 	// left: sizing the bar from the pane alone pushed "wait 12" off the right
 	// edge of a default-width pane, so a queue backing up read as a missing
-	// value. GaugeBar spends w cells of bar plus " NN%", behind the "kv " label.
+	// value. gaugeBar spends w cells of bar plus " NN%", behind the "kv " label.
 	// The severity word rides the percentage only while the row still fits:
 	// the bar's color is the one channel a monochrome reader loses, and the
 	// word is what the plain report already spells for the same reading
@@ -145,7 +145,7 @@ func providerBlock(p core.ProviderSnapshot, w int) []string {
 	stats := styleDim.Render(engineStats(p, w-2))
 	if p.HasKV {
 		if bar := min(w-2-widthOf(stats)-1-3-4, maxGaugeBar); bar >= minGaugeBar {
-			line := "  kv " + GaugeBar(p.KVPct, bar, kvHeat)
+			line := "  kv " + gaugeBar(p.KVPct, bar, kvHeat)
 			if word := severityWord(kvBand(p.KVPct)); word != "" && widthOf(line)+widthOf(word)+1+widthOf(stats) <= w {
 				line += word
 			}
@@ -224,7 +224,7 @@ func (m Model) gaugesBody(w, rows int) (string, int) {
 		name := styleDim.Render(clip(shorten(core.SingleLine(p.Label), w-6), w-6))
 		block := []string{name}
 		if p.HasKV {
-			kv := "kv  " + GaugeBar(p.KVPct, min(max(w-10, 4), 20), kvHeat)
+			kv := "kv  " + gaugeBar(p.KVPct, min(max(w-10, 4), 20), kvHeat)
 			// Same word the ENGINES row spells when it fits (WCAG 1.4.1): same
 			// fitting rule, so neither panel says what the other dropped.
 			if word := severityWord(kvBand(p.KVPct)); word != "" && widthOf(kv)+widthOf(word) <= w {
@@ -396,7 +396,7 @@ func (m Model) probesBody(w, h int) string {
 	vals := probeSeries(m.snap, w, m.chartCadence())
 	chartH := min(max(h-3-len(m.snap.Providers), 2), 8)
 	var out strings.Builder
-	out.WriteString(BrailleChart(vals, w, chartH, ChartStyle{Heat: heatColor}) + "\n")
+	out.WriteString(brailleChart(vals, w, chartH, chartStyle{Heat: heatColor}) + "\n")
 	shown := 0
 	for i := len(m.snap.Probes) - 1; i >= 0 && shown < maxProbeRows; i-- {
 		p := m.snap.Probes[i]

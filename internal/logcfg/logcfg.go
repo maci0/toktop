@@ -78,7 +78,7 @@ const utcStamp = "2006-01-02T15:04:05.000000000Z07:00"
 // machines sort against each other, and folding the home directory out of
 // every line through [HomeHandler].
 //
-// The handler writes through a [LossHandler], so a line that stderr refused is
+// The handler writes through a lossHandler, so a line that stderr refused is
 // counted rather than dropped in silence: slog's own API discards whatever
 // Handle returns, and an audit line is the only record that a store backup
 // failed, a store was read back from its copy, or a rename could not be made
@@ -98,7 +98,7 @@ func Logger() *slog.Logger {
 	// were lost from. The reason that matters is the call sites: every package
 	// that audits holds Logger as a func value and calls it per line, so a
 	// per-call counter was read by nothing after the line it counted.
-	return slog.New(HomeHandler{Handler: LossHandler{w: stderrLoss, inner: slog.NewTextHandler(stderrLoss, &slog.HandlerOptions{
+	return slog.New(HomeHandler{Handler: lossHandler{w: stderrLoss, inner: slog.NewTextHandler(stderrLoss, &slog.HandlerOptions{
 		Level:       lvl,
 		ReplaceAttr: utcTime,
 	})}})
@@ -210,7 +210,7 @@ func (l *lossWriter) takeLoss() (uint64, error, bool) {
 	return lost, why, true
 }
 
-// LossHandler reports the audit lines stderr refused, on the next line stderr
+// lossHandler reports the audit lines stderr refused, on the next line stderr
 // accepts. It wraps the text handler rather than replacing it, so the level
 // floor, the UTC stamp and the folding are the inner handler's and unchanged.
 //
@@ -224,13 +224,13 @@ func (l *lossWriter) takeLoss() (uint64, error, bool) {
 // directly is what keeps the home-directory fold applied to it, and a count
 // that carried a home directory would be the one line of the log that leaked
 // it.
-type LossHandler struct {
+type lossHandler struct {
 	inner slog.Handler
 	w     *lossWriter
 }
 
 // Handle implements slog.Handler.
-func (h LossHandler) Handle(ctx context.Context, r slog.Record) error {
+func (h lossHandler) Handle(ctx context.Context, r slog.Record) error {
 	err := h.inner.Handle(ctx, r)
 	if err == nil {
 		if lost, lerr, ok := h.w.takeLoss(); ok {
@@ -247,17 +247,17 @@ func (h LossHandler) Handle(ctx context.Context, r slog.Record) error {
 // WithAttrs implements slog.Handler. The loss is reported through h.inner, so
 // the attributes bound here are the ones a later notice carries rather than
 // none, and WithGroup is passed through for the same reason.
-func (h LossHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return LossHandler{inner: h.inner.WithAttrs(attrs), w: h.w}
+func (h lossHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return lossHandler{inner: h.inner.WithAttrs(attrs), w: h.w}
 }
 
 // WithGroup implements slog.Handler.
-func (h LossHandler) WithGroup(name string) slog.Handler {
-	return LossHandler{inner: h.inner.WithGroup(name), w: h.w}
+func (h lossHandler) WithGroup(name string) slog.Handler {
+	return lossHandler{inner: h.inner.WithGroup(name), w: h.w}
 }
 
 // Enabled implements slog.Handler.
-func (h LossHandler) Enabled(ctx context.Context, l slog.Level) bool { return h.inner.Enabled(ctx, l) }
+func (h lossHandler) Enabled(ctx context.Context, l slog.Level) bool { return h.inner.Enabled(ctx, l) }
 
 // lostNotice is the one line that says audit lines were lost. It names the
 // count and the reason, and nothing about the lines themselves: they are

@@ -50,7 +50,7 @@ func init() {
 	platformMemory = sampleMemoryLinux
 	platformLoad = func(s *core.SysSample) {
 		if b, ok := readProc(procLoadavg); ok {
-			s.Load1, s.Load5, s.Load15 = ParseLoadavgBytes(b)
+			s.Load1, s.Load5, s.Load15 = parseLoadavgBytes(b)
 		}
 	}
 	platformTemps = func() []core.TempReading { return scanTemps(sysHwmon, sysThermal) }
@@ -271,7 +271,7 @@ func linuxUptime() time.Duration {
 	if !ok {
 		return 0
 	}
-	return ParseUptimeBytes(b)
+	return parseUptimeBytes(b)
 }
 
 // parseNvidiaVersion extracts "Driver Version: 550.54.14" and

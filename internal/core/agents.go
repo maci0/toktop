@@ -69,18 +69,18 @@ const (
 	AgentKindMax  = 24
 )
 
-// AgentAnonymous is the name an event carries when its agent field arrives
+// agentAnonymous is the name an event carries when its agent field arrives
 // empty or unusable.
-const AgentAnonymous = "anonymous"
+const agentAnonymous = "anonymous"
 
 // AgentNameField normalizes an event's agent name: sanitize, fold to one
 // line, cap, then collapse a mixed-script spoof ("сlaude" for "claude") and an empty result
-// to AgentAnonymous. Both producers run it, so the feed cannot hold a name
+// to agentAnonymous. Both producers run it, so the feed cannot hold a name
 // only one of them approved.
 func AgentNameField(s string) string {
 	s = ClampField(SingleLine(s), AgentNameMax)
 	if s == "" || mixedScriptIdentity(s) {
-		return AgentAnonymous
+		return agentAnonymous
 	}
 	return s
 }
@@ -261,6 +261,6 @@ func sortRates(r []AgentRate) {
 		if c := cmp.Compare(b.TokPS, a.TokPS); c != 0 {
 			return c
 		}
-		return CompareNames(a.Agent, b.Agent)
+		return compareNames(a.Agent, b.Agent)
 	})
 }

@@ -408,31 +408,31 @@ func TestGaugeBar(t *testing.T) {
 	// The percent sign's side and spacing are the locale's (de: "50 %"), so
 	// the label is checked by its digits and width, not an invariant fmtPct(50).
 	pct50 := fmtPct(50)
-	g := GaugeBar(50, 10, kvHeat)
+	g := gaugeBar(50, 10, kvHeat)
 	if !strings.Contains(g, pct50) {
 		t.Errorf("missing label: %q, want %q in it", g, pct50)
 	}
-	if w := lipgloss.Width(GaugeBar(50, 10, kvHeat)); w != 10+1+lipgloss.Width(pct50) {
+	if w := lipgloss.Width(gaugeBar(50, 10, kvHeat)); w != 10+1+lipgloss.Width(pct50) {
 		t.Errorf("width = %d, want %d", w, 10+1+lipgloss.Width(pct50))
 	}
-	if w := lipgloss.Width(GaugeBar(120, 10, kvHeat)); w != 10+1+lipgloss.Width(fmtPct(100)) {
+	if w := lipgloss.Width(gaugeBar(120, 10, kvHeat)); w != 10+1+lipgloss.Width(fmtPct(100)) {
 		t.Errorf("overflow width = %d, want %d", w, 10+1+lipgloss.Width(fmtPct(100)))
 	}
-	if lipgloss.Width(GaugeBar(-5, 10, kvHeat)) != 10+1+lipgloss.Width(fmtPct(0)) {
+	if lipgloss.Width(gaugeBar(-5, 10, kvHeat)) != 10+1+lipgloss.Width(fmtPct(0)) {
 		t.Error("negative pct not clamped")
 	}
 	// A NaN gauge (a 0/0 upstream, or a sensor that slipped past the parse
 	// filters) must render as an empty bar: int(NaN) is implementation-
 	// defined and fed strings.Repeat a huge negative count on amd64.
-	if got := GaugeBar(math.NaN(), 10, kvHeat); !strings.Contains(got, fmtPct(0)) {
+	if got := gaugeBar(math.NaN(), 10, kvHeat); !strings.Contains(got, fmtPct(0)) {
 		t.Errorf("NaN pct = %q, want it clamped to 0%%", strip(got))
 	}
 	// The fill rounds to the nearest cell: 99.9% prints "100%" and must
 	// draw a full bar, not nine of ten cells beside it.
-	if got := strip(GaugeBar(99.9, 10, kvHeat)); !strings.HasPrefix(got, strings.Repeat("━", 10)) {
+	if got := strip(gaugeBar(99.9, 10, kvHeat)); !strings.HasPrefix(got, strings.Repeat("━", 10)) {
 		t.Errorf("99.9%% bar = %q, want all 10 cells filled beside its 100%% label", got)
 	}
-	if got := strip(GaugeBar(94.9, 10, kvHeat)); strings.HasPrefix(got, strings.Repeat("━", 10)) {
+	if got := strip(gaugeBar(94.9, 10, kvHeat)); strings.HasPrefix(got, strings.Repeat("━", 10)) {
 		t.Errorf("94.9%% bar = %q, want 9 of 10 cells filled", got)
 	}
 }
@@ -476,17 +476,17 @@ func TestProcLineCtxCountFitsInt64(t *testing.T) {
 	}
 }
 
-// BrailleChart fills a fixed pane: a degenerate size is empty, and a real
+// brailleChart fills a fixed pane: a degenerate size is empty, and a real
 // size occupies exactly h rows of w cells even when the series is all zeros.
 func TestBrailleChartPane(t *testing.T) {
-	st := ChartStyle{Heat: kvHeat}
-	if BrailleChart([]float64{1, 2, 3}, 0, 4, st) != "" {
+	st := chartStyle{Heat: kvHeat}
+	if brailleChart([]float64{1, 2, 3}, 0, 4, st) != "" {
 		t.Fatal("zero width must render nothing")
 	}
-	if BrailleChart([]float64{1, 2, 3}, 8, 0, st) != "" {
+	if brailleChart([]float64{1, 2, 3}, 8, 0, st) != "" {
 		t.Fatal("zero height must render nothing")
 	}
-	out := BrailleChart([]float64{0, 1, 2, 3}, 8, 3, st)
+	out := brailleChart([]float64{0, 1, 2, 3}, 8, 3, st)
 	lines := strings.Split(out, "\n")
 	if len(lines) != 3 {
 		t.Fatalf("rows = %d, want 3", len(lines))
@@ -496,7 +496,7 @@ func TestBrailleChartPane(t *testing.T) {
 			t.Errorf("row %d width = %d, want 8", i, w)
 		}
 	}
-	z := BrailleChart([]float64{0, 0, 0}, 4, 2, st)
+	z := brailleChart([]float64{0, 0, 0}, 4, 2, st)
 	zlines := strings.Split(z, "\n")
 	if z == "" || len(zlines) != 2 {
 		t.Fatalf("zero series = %q, want a 2-row pane", z)

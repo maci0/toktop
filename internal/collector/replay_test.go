@@ -213,7 +213,7 @@ func TestCollectorClockDrivesProviderVersionRetryWindow(t *testing.T) {
 
 	origin := time.Unix(1_700_000_000, 0).UTC()
 	now := origin
-	c := New([]provider.Provider{provider.NewOllama(srv.URL)}, time.Second)
+	c := New([]provider.Provider{provider.Labeled(core.KindOllama, srv.URL, "ollama")}, time.Second)
 	c.SetSysFn(nil)
 	c.SetNow(func() time.Time { return now })
 	defer c.SetNow(nil)

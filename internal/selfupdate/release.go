@@ -89,9 +89,9 @@ type Release struct {
 // Version is the release version without a leading "v".
 func (r *Release) Version() string { return strings.TrimPrefix(r.TagName, "v") }
 
-// AssetName is the binary this platform needs from a release. It must match
+// assetName is the binary this platform needs from a release. It must match
 // the names `make release` writes into dist/, or self-update finds nothing.
-func AssetName(version string) string {
+func assetName(version string) string {
 	name := fmt.Sprintf("toktop_%s_%s_%s", version, runtime.GOOS, runtime.GOARCH)
 	if runtime.GOOS == "windows" {
 		name += ".exe"
@@ -332,9 +332,9 @@ func (r *Release) NewerThan(current string) bool {
 // will ever match and the install stops before fetching anything.
 //
 // The last asset of a given name wins, so a release carrying two entries
-// named AssetName is decided by the order GitHub listed them in.
+// named assetName is decided by the order GitHub listed them in.
 func releaseAssets(rel *Release) (assetURL, sumsURL string) {
-	want := AssetName(rel.Version())
+	want := assetName(rel.Version())
 	sumsFile := checksumsName(rel.Version())
 	for _, a := range rel.Assets {
 		switch a.Name {
@@ -351,7 +351,7 @@ func releaseAssets(rel *Release) (assetURL, sumsURL string) {
 // the hex SHA-256 of what it wrote. It asks for identity bytes: the asset is a
 // tar.gz whose gzip framing belongs to the file, and a host that also labels
 // the body Content-Encoding: gzip would otherwise have the transport
-// decompress it, handing ChecksumListing a plain tar it cannot read and
+// decompress it, handing checksumListing a plain tar it cannot read and
 // hashing bytes nobody else hashed.
 func fetch(ctx context.Context, url string, w io.Writer, limit int64) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)

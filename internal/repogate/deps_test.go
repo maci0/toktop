@@ -5,6 +5,7 @@ package repogate
 
 import (
 	"fmt"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
@@ -1054,6 +1055,194 @@ func TestFetchedToolsAreDocumented(t *testing.T) {
 			t.Errorf("%s fetches %s and it has no row in %s; record why it is here", f.source, module, dependencyTable)
 		}
 	}
+}
+
+// internalOnlyExports are the exported declarations under internal/ that no
+// production file outside their own package names. Each is either a type a
+// constructor returns (cmd obtains a *collector.Collector, never writes the
+// type literal), a type whose methods carry the surface, or a value only
+// tests read across packages. New members join this list with the reason
+// spelled beside them, or they earn a production caller: an export nobody
+// in production names is a second public surface nobody reviews.
+var internalOnlyExports = map[string]string{
+	"internal/agentwatch.Watcher":   "returned by New; cmd steps it without naming the type",
+	"internal/collector.Collector":  "returned by New; cmd holds it without naming the type",
+	"internal/core.AgentRateWindow": "read by collector, ui and fuzz tests; production windows on the unexported spelling inside core",
+	"internal/core.CappedWriter":    "returned by NewCappedWriter; call sites hold it without naming the type",
+	"internal/core.FoldCase":        "used by agentusage (published) path folds; counted here because agentusage files do not earn internal exports",
+	"internal/core.LocaleEnvVars":   "read by cmd's env-name test beside the names this package parses",
+	"internal/core.MaxEventTokens":  "used by agentusage samples; counted here because agentusage files do not earn internal exports",
+	"internal/core.ModelNameMax":    "read by provider and remote tests; production clamps on the unexported spelling inside core",
+	"internal/core.NewVirtualPacer": "wrapped by agentusage.NewVirtualPacer for the published surface",
+	"internal/core.ReplaceFold":     "used by agentusage redact; counted here because agentusage files do not earn internal exports",
+	"internal/core.SatAddSpan":      "used by agentusage samples; counted here because agentusage files do not earn internal exports",
+	"internal/core.StaleTempAge":    "read by core fs tests; production sweeps on the unexported spelling inside core",
+	"internal/core.Ticker":          "aliased as agentusage.Ticker on the published surface",
+	"internal/core.VirtualPacer":    "aliased as agentusage.VirtualPacer on the published surface",
+	"internal/logcfg.HomeHandler":   "wrapped by logcfg.New; no production file outside logcfg names it",
+	"internal/logcfg.SwapLogger":    "returned by NewSwapLogger; holders keep the value without naming the type",
+	"internal/procs.Sampler":        "returned by NewSampler; callers hold it as the value NewSampler built",
+	"internal/remote.Discovery":     "returned by Discover; cmd ranges the result without naming the type",
+	"internal/remote.ParseTarget":   "ParseTargets is the production entry; this singular helper is its per-target step",
+}
+
+// TestInternalExportsAreUsedOrAllowlisted fails when an exported declaration
+// under internal/ is named by no production file outside its own package
+// and is not on the allowlist above. Export is this tree's only module
+// boundary inside internal/: a symbol only its own package and tests name
+// widens the surface every other package compiles against for no gain, and
+// the fix is the narrower spelling (unexport, hide behind a constructor, or
+// give the value a production reader), not a longer list.
+func TestInternalExportsAreUsedOrAllowlisted(t *testing.T) {
+	decls := internalExportedDecls(t)
+	used := prodNamesOutsideDefiningPackage(t, decls)
+	for _, d := range decls {
+		key := d.pkg + "." + d.name
+		if _, ok := internalOnlyExports[key]; ok {
+			continue
+		}
+		if !used[d] {
+			t.Errorf("%s is exported under internal/ but named by no production file outside %s; unexport it, hide it behind a constructor, or allowlist it in internalOnlyExports with the reason",
+				key, d.pkg)
+		}
+	}
+	for key := range internalOnlyExports {
+		found := slices.ContainsFunc(decls, func(d exportDecl) bool {
+			return d.pkg+"."+d.name == key
+		})
+		if !found {
+			t.Errorf("internalOnlyExports allows %s, which no internal package declares exported any more; drop the row or restore the declaration", key)
+		}
+	}
+}
+
+type exportDecl struct {
+	pkg  string
+	name string
+}
+
+// internalExportedDecls lists every top-level exported func, type, var and
+// const declared in a non-test file under internal/. Methods are out: a
+// method's reach is its receiver type's, and the receiver is checked here.
+func internalExportedDecls(t *testing.T) []exportDecl {
+	t.Helper()
+	var decls []exportDecl
+	root := filepath.Join(moduleRoot, "internal")
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
+			return nil
+		}
+		rel, rerr := filepath.Rel(moduleRoot, path)
+		if rerr != nil {
+			t.Fatalf("relativize %s: %v", path, rerr)
+		}
+		pkgDir := filepath.ToSlash(filepath.Dir(rel))
+		fset := token.NewFileSet()
+		file, perr := parser.ParseFile(fset, path, nil, 0)
+		if perr != nil {
+			t.Fatalf("parse %s: %v", path, perr)
+		}
+		for _, decl := range file.Decls {
+			switch g := decl.(type) {
+			case *ast.FuncDecl:
+				if g.Recv == nil && g.Name.IsExported() {
+					decls = append(decls, exportDecl{pkgDir, g.Name.Name})
+				}
+			case *ast.GenDecl:
+				for _, spec := range g.Specs {
+					switch s := spec.(type) {
+					case *ast.TypeSpec:
+						if s.Name.IsExported() {
+							decls = append(decls, exportDecl{pkgDir, s.Name.Name})
+						}
+					case *ast.ValueSpec:
+						for _, n := range s.Names {
+							if n.IsExported() {
+								decls = append(decls, exportDecl{pkgDir, n.Name})
+							}
+						}
+					}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk internal: %v", err)
+	}
+	if len(decls) == 0 {
+		t.Fatal("no exported declarations found under internal/; the walk no longer understands the tree")
+	}
+	return decls
+}
+
+// prodNamesOutsideDefiningPackage returns the set of internal exports whose
+// name appears as an identifier in some non-test file outside the declaring
+// package's directory. Identifier presence, not selector shape: a name the
+// tree spells in production outside its home package is used, whatever
+// syntax carries it. agentusage is published, not internal: a file there
+// naming an internal export is a leak the published-surface test already
+// fails, so it does not count as the use that earns an export.
+func prodNamesOutsideDefiningPackage(t *testing.T, decls []exportDecl) map[exportDecl]bool {
+	t.Helper()
+	byPkg := map[string]map[string]bool{}
+	for _, d := range decls {
+		if byPkg[d.pkg] == nil {
+			byPkg[d.pkg] = map[string]bool{}
+		}
+		byPkg[d.pkg][d.name] = true
+	}
+	used := map[string]bool{}
+	walk := func(base string) error {
+		return filepath.WalkDir(base, func(path string, d os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
+				return nil
+			}
+			rel, rerr := filepath.Rel(moduleRoot, path)
+			if rerr != nil {
+				t.Fatalf("relativize %s: %v", path, rerr)
+			}
+			dir := filepath.ToSlash(filepath.Dir(rel))
+			fset := token.NewFileSet()
+			file, perr := parser.ParseFile(fset, path, nil, 0)
+			if perr != nil {
+				t.Fatalf("parse %s: %v", path, perr)
+			}
+			ast.Inspect(file, func(n ast.Node) bool {
+				id, ok := n.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				for pkgDir, set := range byPkg {
+					if dir == pkgDir || !set[id.Name] {
+						continue
+					}
+					used[pkgDir+"."+id.Name] = true
+				}
+				return true
+			})
+			return nil
+		})
+	}
+	if err := walk(filepath.Join(moduleRoot, "internal")); err != nil {
+		t.Fatalf("walk internal for uses: %v", err)
+	}
+	if err := walk(filepath.Join(moduleRoot, "cmd")); err != nil {
+		t.Fatalf("walk cmd for uses: %v", err)
+	}
+	out := map[exportDecl]bool{}
+	for _, d := range decls {
+		if used[d.pkg+"."+d.name] {
+			out[d] = true
+		}
+	}
+	return out
 }
 
 // isCommitSHA reports whether ref is a full 40-character lowercase hex commit

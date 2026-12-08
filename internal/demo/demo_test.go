@@ -9,7 +9,21 @@ import (
 	"time"
 
 	"github.com/maci0/toktop/internal/core"
+	"golang.org/x/text/unicode/norm"
+	"slices"
 )
+
+// hasAgentID reports whether events already contain this id, NFC-folded:
+// the same membership check core's own tests pin, repeated here so a test
+// does not widen core's exported surface for a membership question only
+// tests ask.
+func hasAgentID(events []core.AgentEvent, id string) bool {
+	if id == "" {
+		return false
+	}
+	id = norm.NFC.String(id)
+	return slices.ContainsFunc(events, func(e core.AgentEvent) bool { return norm.NFC.String(e.ID) == id })
+}
 
 func collectOne(t *testing.T, s *Source) core.Snapshot {
 	t.Helper()
@@ -668,7 +682,7 @@ func TestRecordAgentReplaySurvivesTheFeedTurningOver(t *testing.T) {
 		at = at.Add(time.Second)
 		s.RecordAgent(core.AgentEvent{At: at, Agent: "coder", OutputTokens: 1})
 	}
-	if core.HasAgentID(s.agents, "turn-1") {
+	if hasAgentID(s.agents, "turn-1") {
 		t.Fatal("turn-1 is still in the retained feed; the test proves nothing")
 	}
 	s.mu.Lock()

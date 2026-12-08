@@ -66,7 +66,7 @@ func FuzzPollModelListings(f *testing.F) {
 			NewOpenAICompat(srv.URL, "fuzz-vllm", core.KindVLLM),
 			NewOpenAICompat(srv.URL, "fuzz-lmstudio", core.KindLMStudio),
 			NewOpenAICompat(srv.URL, "fuzz-lemonade", core.KindLemonade),
-			NewOllama(srv.URL),
+			newOllama(srv.URL),
 		}
 		for _, p := range polls {
 			m, err := p.Poll(ctx)

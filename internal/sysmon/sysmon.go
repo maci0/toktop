@@ -273,15 +273,15 @@ func cutMeminfoLine(line []byte) ([]byte, uint64, bool) {
 // NaN, ±Inf and negatives (ParseFloat accepts all of them) collapse to
 // zero rather than reaching the load readout.
 func ParseLoadavg(s string) (l1, l5, l15 float64) {
-	return ParseLoadavgBytes([]byte(s))
+	return parseLoadavgBytes([]byte(s))
 }
 
-// ParseLoadavgBytes is ParseLoadavg on the file bytes, so the per-poll
+// parseLoadavgBytes is ParseLoadavg on the file bytes, so the per-poll
 // /proc/loadavg read pays no string conversion and no Fields slice: the
 // fields are scanned in place, and only the three the readout shows are
 // converted. The same non-finite and negative rejection as ParseLoadavg
 // applies, so a hostile file cannot reach the load readout either way.
-func ParseLoadavgBytes(b []byte) (l1, l5, l15 float64) {
+func parseLoadavgBytes(b []byte) (l1, l5, l15 float64) {
 	var out [3]float64
 	for i := range out {
 		b = bytes.TrimLeft(b, " \t\r\n")
@@ -313,10 +313,10 @@ func ParseUptimeSecs(s string) time.Duration {
 	return durationFromSecs(secs)
 }
 
-// ParseUptimeBytes is ParseUptimeSecs on the file bytes, so the per-poll
+// parseUptimeBytes is ParseUptimeSecs on the file bytes, so the per-poll
 // /proc/uptime read pays no string conversion and no Fields slice: the first
 // field is scanned in place. The same non-finite rejection applies.
-func ParseUptimeBytes(b []byte) time.Duration {
+func parseUptimeBytes(b []byte) time.Duration {
 	b = bytes.TrimLeft(b, " \t\r\n")
 	end := bytes.IndexAny(b, " \t\r\n")
 	if end < 0 {

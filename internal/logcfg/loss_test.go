@@ -23,7 +23,7 @@ import (
 func TestALostAuditLineIsReportedOnTheNextOneThatLands(t *testing.T) {
 	w := &stubWriter{refuse: 3}
 	lw := &lossWriter{fixed: w}
-	lg := slog.New(LossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)})
+	lg := slog.New(lossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)})
 
 	for i := range 3 {
 		lg.Warn("toktop: host key store backup not rewritten", "attempt", i)
@@ -56,7 +56,7 @@ func TestALostAuditLineIsReportedOnTheNextOneThatLands(t *testing.T) {
 func TestTheLossIsReportedOnceAndNotRepeated(t *testing.T) {
 	w := &stubWriter{refuse: 2}
 	lw := &lossWriter{fixed: w}
-	lg := slog.New(LossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)})
+	lg := slog.New(lossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)})
 
 	lg.Warn("first")
 	lg.Warn("second")
@@ -80,7 +80,7 @@ func TestTheLossIsReportedOnceAndNotRepeated(t *testing.T) {
 func TestTheFirstReasonIsTheOneKeptForTheNextReport(t *testing.T) {
 	w := &stubWriter{refuse: 2, firstErr: errors.New("no space left on device"), thenErr: errors.New("broken pipe")}
 	lw := &lossWriter{fixed: w}
-	lg := slog.New(LossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)})
+	lg := slog.New(lossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)})
 
 	lg.Warn("lost one")
 	lg.Warn("lost two")
@@ -106,7 +106,7 @@ func TestTheLossNoticeIsFoldedLikeEveryOtherLine(t *testing.T) {
 	t.Setenv("USERPROFILE", home) // windows
 	w := &stubWriter{refuse: 1}
 	lw := &lossWriter{fixed: w}
-	lg := slog.New(HomeHandler{Handler: LossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)}})
+	lg := slog.New(HomeHandler{Handler: lossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)}})
 
 	lg.Warn("cannot read " + filepath.Join(home, "toktop", "known_hosts"))
 	lg.Warn("ingest listening")
@@ -123,7 +123,7 @@ func TestTheLossNoticeIsFoldedLikeEveryOtherLine(t *testing.T) {
 func TestAShortWriteIsCountedAsALostLine(t *testing.T) {
 	w := &stubWriter{short: 1}
 	lw := &lossWriter{fixed: w}
-	lg := slog.New(LossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)})
+	lg := slog.New(lossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)})
 
 	lg.Warn("truncated line")
 	lg.Warn("next line")
@@ -139,7 +139,7 @@ func TestAShortWriteIsCountedAsALostLine(t *testing.T) {
 func TestAHealthyRunReportsNothing(t *testing.T) {
 	w := &stubWriter{}
 	lw := &lossWriter{fixed: w}
-	lg := slog.New(LossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)})
+	lg := slog.New(lossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)})
 
 	lg.Info("toktop: ingest listening", "addr", "127.0.0.1:0")
 	lg.Warn("toktop: engine went down", "target", "local")
@@ -305,7 +305,7 @@ func TestSwapLoggerSetNilRestoresProcessLogger(t *testing.T) {
 	}
 }
 
-// LossHandler.WithAttrs/WithGroup must keep the loss wrapper: attrs bound
+// lossHandler.WithAttrs/WithGroup must keep the loss wrapper: attrs bound
 // through With() carry the loss count, so a notice still fires. If With*
 // dropped w, a lost line via a With logger would be counted but never
 // reported (inner would be a bare handler still writing through lossWriter
@@ -314,7 +314,7 @@ func TestSwapLoggerSetNilRestoresProcessLogger(t *testing.T) {
 func TestLossHandlerWithAttrsPreservesLossReporting(t *testing.T) {
 	w := &stubWriter{refuse: 1}
 	lw := &lossWriter{fixed: w}
-	base := LossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)}
+	base := lossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)}
 	lg := slog.New(base.WithAttrs([]slog.Attr{slog.String("k", "bound")}))
 	lg.Warn("lost bound line")
 	lg.Warn("lands bound line")
@@ -330,7 +330,7 @@ func TestLossHandlerWithAttrsPreservesLossReporting(t *testing.T) {
 func TestLossHandlerWithGroupPreservesLossReporting(t *testing.T) {
 	w := &stubWriter{refuse: 1}
 	lw := &lossWriter{fixed: w}
-	base := LossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)}
+	base := lossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)}
 	lg := slog.New(base.WithGroup("g"))
 	lg.Warn("lost grouped line", "k", "v")
 	lg.Warn("lands grouped line")

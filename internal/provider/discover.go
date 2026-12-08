@@ -156,7 +156,7 @@ func Attach(ctx context.Context, base string) Provider {
 func Labeled(kind, base, label string) Provider {
 	switch kind {
 	case core.KindOllama:
-		return NewOllamaLabeled(base, label)
+		return newOllamaLabeled(base, label)
 	case "":
 		return Provider{}
 	default:

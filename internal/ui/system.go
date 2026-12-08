@@ -41,7 +41,7 @@ func (m Model) renderSystem() string {
 	default:
 		memPct := core.UsedPct(sy.MemUsed, sy.MemTotal)
 		vitals = append(vitals,
-			"mem "+GaugeBar(memPct, min(max(w/6, 8), 18), memHeat)+
+			"mem "+gaugeBar(memPct, min(max(w/6, 8), 18), memHeat)+
 				" "+dim(humanBytesShort(sy.MemUsed)+"/"+humanBytesShort(sy.MemTotal)))
 		if sy.SwapTotal > 0 {
 			swPct := core.UsedPct(sy.SwapUsed, sy.SwapTotal)

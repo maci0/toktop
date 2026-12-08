@@ -24,7 +24,21 @@ import (
 	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/procs"
 	"github.com/maci0/toktop/internal/provider"
+	"golang.org/x/text/unicode/norm"
+	"slices"
 )
+
+// hasAgentID reports whether events already contain this id, NFC-folded:
+// the same membership check core's own tests pin, repeated here so a test
+// does not widen core's exported surface for a membership question only
+// tests ask.
+func hasAgentID(events []core.AgentEvent, id string) bool {
+	if id == "" {
+		return false
+	}
+	id = norm.NFC.String(id)
+	return slices.ContainsFunc(events, func(e core.AgentEvent) bool { return norm.NFC.String(e.ID) == id })
+}
 
 type fakeProvider struct {
 	label string
@@ -1300,7 +1314,7 @@ func TestRecordAgentRefusesEventBehindRetainedWindow(t *testing.T) {
 	if !c.agents[0].At.Equal(oldest) {
 		t.Fatal("the refused event displaced the oldest retained one")
 	}
-	if core.HasAgentID(c.agents, "stale") {
+	if hasAgentID(c.agents, "stale") {
 		t.Fatal("the refused event is in the feed")
 	}
 	if c.agentIDs.Held("stale") {
@@ -1386,7 +1400,7 @@ func TestRecordAgentIgnoresReplayAfterRingEviction(t *testing.T) {
 			Agent: "a",
 		})
 	}
-	if core.HasAgentID(c.agents, "turn-1") {
+	if hasAgentID(c.agents, "turn-1") {
 		t.Fatal("turn-1 still in the display ring; the test proves nothing")
 	}
 	// The sender never got its 202 and retries the same POST, seconds later.
@@ -1415,7 +1429,7 @@ func TestRecordAgentReusesIDPastHorizon(t *testing.T) {
 	if !c.RecordAgent(core.AgentEvent{At: now, ID: "old", Agent: "a", OutputTokens: 7}) {
 		t.Fatal("id older than the dedup horizon must be reusable")
 	}
-	if !core.HasAgentID(c.agents, "old") {
+	if !hasAgentID(c.agents, "old") {
 		t.Fatal("reused id missing from the feed")
 	}
 	// The same id, still inside the horizon, is still a duplicate.

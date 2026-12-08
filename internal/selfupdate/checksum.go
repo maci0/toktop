@@ -48,10 +48,10 @@ func fileChecksum(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// ChecksumListing pulls checksums.txt out of the tar.gz the release ships it
+// checksumListing pulls checksums.txt out of the tar.gz the release ships it
 // in. Entries are matched by base name, so a wrapper directory around the
 // file does not matter; everything else in the archive is skipped.
-func ChecksumListing(archive []byte) (string, error) {
+func checksumListing(archive []byte) (string, error) {
 	gz, err := gzip.NewReader(bytes.NewReader(archive))
 	if err != nil {
 		return "", err
@@ -77,9 +77,9 @@ func ChecksumListing(archive []byte) (string, error) {
 	}
 }
 
-// ChecksumFor finds one file's expected hash in a `sha256sum` style listing
+// checksumFor finds one file's expected hash in a `sha256sum` style listing
 // ("<hex>  <name>", with an optional binary-mode asterisk).
-func ChecksumFor(listing, name string) (string, bool) {
+func checksumFor(listing, name string) (string, bool) {
 	for line := range strings.SplitSeq(listing, "\n") {
 		// The line ending goes with the line. A listing written on Windows, or
 		// by any tool that emits CRLF, carries the carriage return as the last
@@ -111,7 +111,7 @@ func ChecksumFor(listing, name string) (string, bool) {
 // Splitting the line on whitespace instead, as strings.Fields does, breaks on
 // every rune Unicode calls whitespace and treats the line as two fields either
 // way: a release asset called "toktop 1.2.3_linux_amd64.tar.gz" produced
-// three fields, the line was skipped, and ChecksumFor reported no hash for an
+// three fields, the line was skipped, and checksumFor reported no hash for an
 // asset the listing names in full. The update was then refused as a checksum
 // mismatch against a hash that was sitting in the file. An asset name carrying
 // a no-break space or an ideographic space failed the same way.

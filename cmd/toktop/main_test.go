@@ -861,7 +861,7 @@ func documentedEnvVars() []string {
 		screenshotFontEnv,
 		"NO_COLOR",
 	}
-	names = append(names, core.LocaleEnvVars...)
+	names = append(names, core.LocaleEnvVars()...)
 	names = append(names, bearerEnvVars[:]...)
 	for _, e := range frameEnvVars {
 		names = append(names, e.name)

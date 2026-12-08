@@ -23,9 +23,9 @@ func TestAgentNameField(t *testing.T) {
 		{"a non-latin name", "модель", "модель"},
 		{"a version suffix", "claude-4.5", "claude-4.5"},
 		// Everything that sanitizing removes and leaves nothing behind.
-		{"empty", "", AgentAnonymous},
-		{"only control characters", "\x00\x1b\x7f", AgentAnonymous},
-		{"only a bidi override", "\u202e", AgentAnonymous},
+		{"empty", "", agentAnonymous},
+		{"only control characters", "\x00\x1b\x7f", agentAnonymous},
+		{"only a bidi override", "\u202e", agentAnonymous},
 		// Stripped, not replaced: the clean part of the name survives, so a
 		// display-name escape cannot erase a real agent from the feed.
 		{"a CSI wrapper", "\x1b[1mclaude\x1b[0m", "claude"},
@@ -34,19 +34,19 @@ func TestAgentNameField(t *testing.T) {
 		// folded to one line here: "clau\nde" would print as two lines,
 		// the second of which the dashboard reads as its own output. A
 		// name of blanks is no name at all.
-		{"whitespace only", "   ", AgentAnonymous},
+		{"whitespace only", "   ", agentAnonymous},
 		{"an embedded newline", "clau\nde", "clau de"},
 		// A spoof: a name that is byte-for-byte one agent and reads as
 		// another. There is no honest version of this string.
-		{"a cyrillic es", "сlaude", AgentAnonymous},
-		{"a greek omicron", "cοdex", AgentAnonymous},
+		{"a cyrillic es", "сlaude", agentAnonymous},
+		{"a greek omicron", "cοdex", agentAnonymous},
 		// Two words, each in one script, is a bilingual name, not a spoof.
 		{"a cyrillic word and a latin word", "привет-world", "привет-world"},
 		{"a greek word and a latin word", "αλφα-agent", "αλφα-agent"},
 		// Clamped, then judged: the cap is applied before the script check,
 		// so a spoof padded past AgentNameMax is still caught.
 		{"a long ordinary name", strings.Repeat("a", AgentNameMax+20), strings.Repeat("a", AgentNameMax)},
-		{"a long spoofed name", "с" + strings.Repeat("a", AgentNameMax+20), AgentAnonymous},
+		{"a long spoofed name", "с" + strings.Repeat("a", AgentNameMax+20), agentAnonymous},
 		{"a name exactly at the cap", strings.Repeat("a", AgentNameMax), strings.Repeat("a", AgentNameMax)},
 		{"a name one past the cap", strings.Repeat("a", AgentNameMax+1), strings.Repeat("a", AgentNameMax)},
 	}

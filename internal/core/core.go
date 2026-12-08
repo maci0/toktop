@@ -182,10 +182,10 @@ type AgentEvent struct {
 	Span time.Duration
 }
 
-// HasAgentID reports whether events already contain this id. The empty string
+// hasAgentID reports whether events already contain this id. The empty string
 // never matches, so events without an id are not treated as duplicates of
 // each other. IDs are compared under NFC normalization.
-func HasAgentID(events []AgentEvent, id string) bool {
+func hasAgentID(events []AgentEvent, id string) bool {
 	if id == "" {
 		return false
 	}

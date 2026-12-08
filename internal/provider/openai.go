@@ -11,10 +11,10 @@ import (
 	"github.com/maci0/toktop/internal/core"
 )
 
-// OpenAICompat scrapes any server exposing Prometheus /metrics plus
+// openAICompat scrapes any server exposing Prometheus /metrics plus
 // /v1/models: vLLM, SGLang, llama.cpp-server, TGI, LocalAI, LiteLLM,
 // GPUStack, Lemonade and anything else OpenAI-shaped.
-type OpenAICompat struct {
+type openAICompat struct {
 	base    string
 	label   string
 	kind    string
@@ -26,11 +26,11 @@ type OpenAICompat struct {
 // attached with --add names itself) and kind is the fingerprint the rest of
 // the dashboard keys behavior off.
 func NewOpenAICompat(base, label, kind string) Provider {
-	o := &OpenAICompat{base: strings.TrimRight(base, "/"), label: label, kind: kind}
+	o := &openAICompat{base: strings.TrimRight(base, "/"), label: label, kind: kind}
 	return Provider{Label: o.label, Addr: o.base, Kind: o.kind, Poll: o.poll}
 }
 
-func (o *OpenAICompat) poll(ctx context.Context) (*Metrics, error) {
+func (o *openAICompat) poll(ctx context.Context) (*Metrics, error) {
 	m := &Metrics{}
 	var lm struct {
 		Data []struct {
