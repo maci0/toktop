@@ -235,6 +235,12 @@ func parseEventTime(raw json.RawMessage) (time.Time, error) {
 	if v == "" {
 		return time.Time{}, nil
 	}
+	// RFC 3339 section 5.6 permits a lowercase 't' separator and 'z' offset,
+	// and a sender formatting one (a Go time.Format("2006-01-02t15:04:05z")
+	// layout, say) is naming an instant the spec spells. time.Parse accepts
+	// neither, so uppercase the two letters in place: the date, digits and
+	// offset sign are untouched either way.
+	v = upperStampSeparators(v)
 	t, err := time.Parse(time.RFC3339, v)
 	if err == nil {
 		return t, nil
@@ -270,6 +276,23 @@ func parseLeapSecond(v string) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return t.Add(time.Second), true
+}
+
+// upperStampSeparators uppercases the RFC 3339 separator and offset letters
+// at their fixed positions: the 't' at the date/time boundary (byte 10 of a
+// YYYY-MM-DD stamp) and a trailing 'z'. Positions are constrained by the
+// parse that follows -- a 't' anywhere else is not a separator and a stamp
+// with one there is still refused -- so this widens acceptance by exactly the
+// two spellings the grammar allows and nothing else.
+func upperStampSeparators(v string) string {
+	b := []byte(v)
+	if len(b) > 10 && b[10] == 't' {
+		b[10] = 'T'
+	}
+	if n := len(b); n > 0 && b[n-1] == 'z' {
+		b[n-1] = 'Z'
+	}
+	return string(b)
 }
 
 var errBadTS = errors.New("must be an RFC 3339 string")

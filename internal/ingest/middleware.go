@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -164,7 +165,15 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 			s.logRequest(r, id, http.StatusForbidden, 0, 0, time.Since(start), "host refused")
 			return
 		}
-		e, known := lookupEndpoint(r.URL.Path)
+		// The guard resolves the escaped path the mux matches on, not r.URL.Path
+		// alone: an escaped spelling of a served path ("/v1%2fevents") decodes to
+		// the served path for the mux but stays escaped in a hand-built URL.Path
+		// (only RawPath carries the escape), and over the wire URL.Path is
+		// already decoded while RawPath keeps the escape -- so guarding on either
+		// one alone answers the mux's bare "404 page not found", no endpoint
+		// list and a second error envelope, where the plain spelling answers the
+		// one-line reason. escapedPath agrees with the mux on both shapes.
+		e, known := lookupEndpoint(escapedPath(r))
 		if !known {
 			msg := notFoundMessage()
 			http.Error(w, msg, http.StatusNotFound)
@@ -190,6 +199,56 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// escapedPath is the path the guard looks a request up by, resolved the way
+// the mux resolves it: per segment. The mux decodes each segment, so
+// "/v1/%65vents" is the served path and "/v1%2fevents" -- one segment whose
+// escape decodes to a slash -- is not, and guarding on the whole decoded path
+// lets the second spelling past the guard to the mux's bare "404 page not
+// found" while the first is refused. Resolving segment by segment makes the
+// guard and the mux agree on every spelling: known iff a served path's
+// segments decode to the request's segments. A request built by hand with no
+// RawPath (Path already decoded, the over-the-wire shape) resolves per
+// segment the same way, so both shapes take the one-line answer.
+func escapedPath(r *http.Request) string {
+	raw := r.URL.EscapedPath()
+	if raw == "" {
+		raw = r.URL.Path
+	}
+	if raw == "" {
+		return ""
+	}
+	parts := strings.Split(raw, "/")
+	for i, seg := range parts {
+		if p, err := url.PathUnescape(seg); err == nil {
+			parts[i] = p
+		}
+	}
+	joined := strings.Join(parts, "/")
+	// A segment whose escape decodes to a slash ("v1%2fevents" -> "v1/events")
+	// rejoins into a served spelling the mux never matches on, one segment
+	// against two: returning the raw spelling keeps the lookup unknown, so
+	// the guard answers the one-line 404 instead of passing the request to
+	// the mux's bare one. Only a spelling whose decoded segments are a served
+	// path's segments, count for count, is one the mux serves.
+	for _, e := range ingestEndpoints {
+		want := strings.Split(e.path, "/")
+		if len(parts) != len(want) {
+			continue
+		}
+		match := true
+		for i := range want {
+			if parts[i] != want[i] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return joined
+		}
+	}
+	return raw
 }
 
 // traceParentID returns the trace id a sender's W3C traceparent names, or

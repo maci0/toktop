@@ -480,6 +480,25 @@ func TestIngestAcceptsLeapSecondTimestamp(t *testing.T) {
 			t.Errorf("parseEventTime(%q) = %s, want %s", v, got, want)
 		}
 	}
+	// RFC 3339 section 5.6 spells the separator and offset lowercase as well
+	// ("t" and "z"); time.Parse accepts neither, so a sender formatting the
+	// lowercase spelling was refused over bytes the grammar allows. The same
+	// instant in either case parses to the same time, leap second included.
+	for _, v := range []string{"2016-12-31t23:59:60z", "2016-12-31T23:59:60z"} {
+		got, err := parseEventTime(json.RawMessage(strconv.Quote(v)))
+		if err != nil {
+			t.Errorf("parseEventTime(%q) = %v", v, err)
+			continue
+		}
+		if !got.Equal(want) {
+			t.Errorf("parseEventTime(%q) = %s, want %s", v, got, want)
+		}
+	}
+	now := time.Now().UTC().Format("2006-01-02t15:04:05z")
+	if code, _ := postBody(t, base, `{"agent":"a","ts":"`+now+`"}`); code != http.StatusAccepted {
+		t.Errorf("lowercase t/z ts %q status = %d, want 202", now, code)
+	}
+
 	for _, bad := range []string{`"2016-12-31T23:59:61Z"`, `"2016-12-31T23:59:6Z"`, `"23:59:60"`} {
 		code, body := postBody(t, base, `{"agent":"a","ts":`+bad+`}`)
 		if code != http.StatusBadRequest {
@@ -690,6 +709,55 @@ func TestIngestRejectionsNameTheServedEndpoints(t *testing.T) {
 // out, so a payload assembled from optional values can carry the key either
 // way. Every field, not just the string ones: a null token count and a null id
 // have to reach the same stored event an absent key does.
+// An escaped spelling of a served path answers in the same envelope as the
+// plain one. A request built by hand the way httptest builds it -- decoded
+// path in URL.Path, escape only in RawPath -- reached the mux under the
+// decoded path while the guard read the raw Path field of a URL the builder
+// had filled differently, and the mux's bare "404 page not found" (no endpoint
+// list, a second envelope) answered where the plain spelling answers the
+// one-line reason. Over the wire the shapes line up either way; both are
+// asserted here.
+func TestIngestEscapedPathsAnswerInTheSameEnvelope(t *testing.T) {
+	rec := &memRecorder{}
+	s := startIngest(t, rec)
+
+	for _, tc := range []struct {
+		method, path string
+		want         int
+	}{
+		{http.MethodGet, "/health%7a", http.StatusOK},
+		{http.MethodPost, "/v1/%65vents", http.StatusAccepted},
+		// "/v1%2fevents" is one segment with an escaped slash in it: the mux
+		// never serves it, so both methods read the one-line 404 -- neither the
+		// bare mux answer, which names no endpoint.
+		{http.MethodGet, "/v1%2fevents", http.StatusNotFound},
+		{http.MethodPost, "/v1%2fevents", http.StatusNotFound},
+		{http.MethodGet, "/v1%252fevents", http.StatusNotFound},
+	} {
+		req, err := http.NewRequest(tc.method, "http://"+s.Addr()+tc.path, strings.NewReader(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != tc.want {
+			t.Errorf("%s %s status = %d, want %d (body %q)", tc.method, tc.path, resp.StatusCode, tc.want, body)
+			continue
+		}
+		if tc.want == http.StatusNotFound {
+			for _, e := range ingestEndpoints {
+				if want := e.path + " (" + e.allow() + ")"; !strings.Contains(string(body), want) {
+					t.Errorf("%s %s 404 body %q missing %q", tc.method, tc.path, body, want)
+				}
+			}
+		}
+	}
+}
+
 func TestIngestTreatsNullFieldsAsOmitted(t *testing.T) {
 	rec := &memRecorder{}
 	s := startIngest(t, rec)
