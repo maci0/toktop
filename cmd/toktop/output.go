@@ -311,8 +311,11 @@ func mergeOutput(spec outputSpec, f *cliFlags, explicit map[string]bool, args ..
 	// Effective --json is its last value: the scan's fold over the peeled
 	// leading spec, or the FlagSet's parse of a spelling the scan does
 	// not fold. Presence alone meant '--json=false' forced JSON and
-	// conflicted with -o text.
-	if merged.json || f.jsonOut {
+	// conflicted with -o text, so the FlagSet half reads its value too.
+	// A caller with no args to scan (a direct call) hands the set alone:
+	// there the visit is the last word, as it was before the fold landed.
+	jsonSeen := explicit["json"] && (f.jsonOut || len(args) == 0)
+	if merged.json || jsonSeen {
 		if set && mode != "auto" && mode != "json" {
 			return "json", fmt.Errorf("--json conflicts with --output %s", mode)
 		}

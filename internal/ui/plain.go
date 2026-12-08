@@ -223,7 +223,10 @@ func writeEnginesPlain(b *strings.Builder, s core.Snapshot) {
 		if p.OK {
 			b.WriteString("up   " + head + "\n")
 		} else {
-			b.WriteString("down " + head + "\n")
+			// The drawn frame's ✗ rides the word here: up/down alone leaves
+			// a failed engine one glyph from a healthy line, and the glyph
+			// is what a greyscale reader keeps (WCAG 1.4.1).
+			b.WriteString("✗ down " + head + "\n")
 		}
 		var detail []string
 		if model := core.SanitizeText(primaryModel(p)); model != "" && model != "-" {

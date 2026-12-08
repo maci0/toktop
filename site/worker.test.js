@@ -374,7 +374,7 @@ test("implicit identity does not outweigh an accepted compressed representation"
   for (const ae of ["gzip;q=0.5", "br;q=0.1, gzip;q=0.5", "gzip;q=0.001"]) {
     const res = await call({ "accept-encoding": ae });
     const bytes = new Uint8Array(await res.arrayBuffer());
-    expect(bytes.byteLength).toBe(4848);
+    expect(bytes.byteLength).toBe(4874);
     expect(res.headers.get("content-encoding")).toBe("gzip");
     expect(await decompress(bytes, "gzip")).toBe(identityBody);
   }
@@ -1501,6 +1501,17 @@ test("the section list wraps at every width, not only on a phone", () => {
   }
 });
 
+// The bar's links are the footer's size at the footer's line-height, so the
+// 24px floor the footer buys with padding is owed here too (WCAG 2.2 AA
+// SC 2.5.8): half a rem short, a motor-impaired reader's tap lands on the
+// section above the one they meant. Selected text keeps the system pair,
+// which clears 4.5:1 in both schemes and under forced colors (SC 1.4.3).
+test("nav targets clear 24px, and selection keeps system contrast", () => {
+  const navLink = identityBody.match(/nav a \{[^}]*\}/)?.[0] ?? "";
+  expect(navLink).toContain("min-height: 24px");
+  expect(identityBody).toContain("::selection { background: Highlight; color: HighlightText; }");
+});
+
 // 320 CSS px is the narrowest a reflowable page has to survive, and 400% zoom
 // on a 1280 screen lands on it. The footer's repository URL is one unbroken
 // token, and a flex item will not shrink below its content, so at that width
@@ -1531,9 +1542,9 @@ test("recorded transfer sizes stay inside the initial congestion window", async 
     .byteLength;
   const brotli = new Uint8Array(await (await call({ "accept-encoding": "br" })).arrayBuffer())
     .byteLength;
-  expect(identity).toBe(13796);
-  expect(gzipped).toBe(4848);
-  expect(brotli).toBe(4082);
+  expect(identity).toBe(13912);
+  expect(gzipped).toBe(4874);
+  expect(brotli).toBe(4111);
   expect(identity).toBeLessThan(budget);
   expect(gzipped).toBeLessThan(budget);
   expect(brotli).toBeLessThan(budget);
@@ -1569,7 +1580,7 @@ test("the READMEs record the transfer sizes the page actually ships", async () =
   }
   // The same pair the phone test bounds above, stated as the whole visit.
   expect(visit).toEqual([[stated[2], stated[2] + assetBytes("dashboard-768.avif")]]);
-  expect(visit[0][1]).toBe(14_682);
+  expect(visit[0][1]).toBe(14_711);
   for (const name of ["CONTRIBUTING.md", "Makefile"]) {
     const quoted = readFileSync(join(import.meta.dir, "..", name), "utf8").match(VISIT_TOTAL_RE);
     expect(`${name} quotes ${quoted?.[1]}`).toBe(
@@ -1631,7 +1642,7 @@ test("a phone's visit is the document and the 768w capture, and fits in 25 KB", 
   const brotli = new Uint8Array(await (await call({ "accept-encoding": "br" })).arrayBuffer())
     .byteLength;
   const visit = brotli + assetBytes("dashboard-768.avif");
-  expect(visit).toBe(14_682);
+  expect(visit).toBe(14_711);
   expect(visit).toBeLessThan(25_000);
 });
 

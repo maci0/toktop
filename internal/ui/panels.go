@@ -137,10 +137,19 @@ func providerBlock(p core.ProviderSnapshot, w int) []string {
 	// left: sizing the bar from the pane alone pushed "wait 12" off the right
 	// edge of a default-width pane, so a queue backing up read as a missing
 	// value. GaugeBar spends w cells of bar plus " NN%", behind the "kv " label.
+	// The severity word rides the percentage only while the row still fits:
+	// the bar's color is the one channel a monochrome reader loses, and the
+	// word is what the plain report already spells for the same reading
+	// (WCAG 1.4.1). It yields before the queue counts do, for the same
+	// reason the in-rate does below.
 	stats := styleDim.Render(engineStats(p, w-2))
 	if p.HasKV {
 		if bar := min(w-2-widthOf(stats)-1-3-4, maxGaugeBar); bar >= minGaugeBar {
-			return append(block, clip("  kv "+GaugeBar(p.KVPct, bar, kvHeat)+" "+stats, w))
+			line := "  kv " + GaugeBar(p.KVPct, bar, kvHeat)
+			if word := severityWord(kvBand(p.KVPct)); word != "" && widthOf(line)+widthOf(word)+1+widthOf(stats) <= w {
+				line += word
+			}
+			return append(block, clip(line+" "+stats, w))
 		}
 	}
 	return append(block, clip("  "+stats, w))
@@ -215,7 +224,13 @@ func (m Model) gaugesBody(w, rows int) (string, int) {
 		name := styleDim.Render(clip(shorten(core.SingleLine(p.Label), w-6), w-6))
 		block := []string{name}
 		if p.HasKV {
-			block = append(block, "kv  "+GaugeBar(p.KVPct, min(max(w-10, 4), 20), kvHeat))
+			kv := "kv  " + GaugeBar(p.KVPct, min(max(w-10, 4), 20), kvHeat)
+			// Same word the ENGINES row spells when it fits (WCAG 1.4.1): same
+			// fitting rule, so neither panel says what the other dropped.
+			if word := severityWord(kvBand(p.KVPct)); word != "" && widthOf(kv)+widthOf(word) <= w {
+				kv += word
+			}
+			block = append(block, kv)
 		}
 		if third != "" {
 			block = append(block, third)

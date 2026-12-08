@@ -2655,6 +2655,16 @@ func TestHelpPagesAndJumpsToItsEnds(t *testing.T) {
 	if out := strip(m.View()); !strings.Contains(out, "end") {
 		t.Errorf("scrolled help does not name the key that reaches its end:\n%s", out)
 	}
+	// left/right are up/down's pair on a keyboard whose arrows the
+	// terminal may not name as pgup/pgdown in this box (WCAG 2.1.1).
+	pressKey(&m, "right")
+	if m.helpScroll != 1 {
+		t.Errorf("right moved to row %d, want 1", m.helpScroll)
+	}
+	pressKey(&m, "left")
+	if m.helpScroll != 0 {
+		t.Errorf("left moved to row %d, want 0", m.helpScroll)
+	}
 	assertFitsPane(t, "paged help", m.View(), 40, 10)
 }
 

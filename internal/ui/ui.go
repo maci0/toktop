@@ -527,9 +527,12 @@ func (m Model) updateHelpKey(key string) (Model, tea.Cmd) {
 		// change the title's own segments track: a screen reader that was
 		// pointed at the reference has to be told the dashboard is back.
 		return m, m.titleCmd()
-	case "up", "ctrl+p":
+	case "up", "ctrl+p", "left":
+		// left is up's partner on a keyboard with no arrow-as-page: the
+		// reference is a list read top to bottom, so the horizontal pair
+		// pages it the way the vertical pair walks it (WCAG 2.1.1).
 		m.helpScroll = max(m.helpScroll-1, 0)
-	case "down", "ctrl+n":
+	case "down", "ctrl+n", "right":
 		m.helpScroll = min(m.helpScroll+1, m.helpScrollMax())
 	// Page keys move a window, not a row: on the pane that needs
 	// scrolling at all, a row at a time is dozens of presses to reach

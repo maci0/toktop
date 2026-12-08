@@ -289,12 +289,15 @@ func (m Model) renderPlainHelp() string {
 // press per row.
 func helpScrollLabel(above, below int) string {
 	switch {
+	// The scroll affordance names the keys that move the list, so a reader
+	// who has only ever used enter/esc to leave a box knows the rows below
+	// are reachable, not a second screen to quit into (WCAG 2.1.1).
 	case above > 0 && below > 0:
-		return fmt.Sprintf("↑ %d above · ↓ %d more · end", above, below)
+		return fmt.Sprintf("↑ %d above · ↓ %d more · ↑↓←→ · home/end", above, below)
 	case above > 0:
-		return fmt.Sprintf("↑ %d above · end", above)
+		return fmt.Sprintf("↑ %d above · ↑↓←→ · home/end", above)
 	case below > 0:
-		return fmt.Sprintf("↓ %d more · end", below)
+		return fmt.Sprintf("↓ %d more · ↑↓←→ · home/end", below)
 	default:
 		return ""
 	}
@@ -324,8 +327,12 @@ func (m Model) helpRows() [][2]string {
 			// does once the box is closed. The spelling is the short one, at
 			// the width the rows above already hold.
 			{"esc", "close, or quit here"},
-			{"? / h", "close help"},
+			// space leads the scrollable tail: on a pane this short the first
+			// window is three rows, and a rows-below row ahead of it would
+			// push the pause key off the first screen a reader sees.
 			{"space", "pause / resume"},
+			{"? / h", "close help"},
+			{"↑↓ ←→", "scroll this list"},
 		}
 		// p belongs here too: the compact strip renders the probe outcome
 		// (renderMinimal prints probeReadout), so the key has a visible effect
@@ -351,6 +358,7 @@ func (m Model) helpRows() [][2]string {
 		// documented nowhere in the app.
 		{"esc", "close this; back or quit from the dashboard"},
 		{"space", "pause / resume streaming"},
+		{"↑↓ / ←→", "scroll this list"},
 	}
 	if m.canProbe() {
 		rows = append(rows, [2]string{"p", "probe every engine with a real generation"})

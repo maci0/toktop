@@ -50,9 +50,11 @@ var (
 	// ✗, not a red ●: down must read without color (WCAG 1.4.1), and it
 	// matches the ✓/✗ convention the probe rows already use.
 	dotBad = styleBad.Render("✗")
-	// Partial-up keeps the dot shape: the header spells the count out
-	// numerically right beside it ("2/3 engines"), so color is redundant.
-	dotWarn = styleWarn.Render("●")
+	// Partial-up is a check with a cross beside it, not a dot: "2/3 engines"
+	// spells the count, but the dot alone said only that something was
+	// amber, and amber is the channel a monochrome reader loses (WCAG
+	// 1.4.1). ✓ vs ✗ vs ✓✗ is three states in glyphs, no color needed.
+	dotWarn = styleWarn.Render("✓✗")
 
 	// The strip separator, rendered once. Every SYS, header and agent row
 	// joins on it, and the joiner re-rendered the same three cells from a

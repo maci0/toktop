@@ -262,7 +262,11 @@ const HTML = htmlForWire(`<!doctype html>
      with enlarged text is as tight as a 360px phone with the default. */
   nav { display: flex; gap: 1.1rem; flex-wrap: wrap; font-size: var(--fs-small);
     margin-inline-start: auto; }
-  nav a { color: var(--dim); white-space: nowrap; padding: .3rem 0; }
+  nav a { color: var(--dim); white-space: nowrap; padding: .3rem 0;
+    /* The footer already buys its 24px floor this way (below); the bar's
+       links are the same size at the same line-height, half a rem short,
+       against the same SC 2.5.8 floor. */
+    min-height: 24px; align-content: center; }
   .hero { padding-top: 2.6rem; }
   /* The h1 is bold for the same reason the wordmark above it is: the dashboard
      draws its title in a bold face (internal/ui/theme.go, wordmark), and the
@@ -393,6 +397,11 @@ const HTML = htmlForWire(`<!doctype html>
      given, and overflow-wrap breaks the token inside that space; the
      underlined link is still one target, still named by its text. */
   footer > * { padding: .3rem 0; min-width: 0; overflow-wrap: anywhere; }
+  /* Selected text keeps the reader's ink on the reader's paper: the
+     browser default (Highlight/HighlightText) already clears 4.5:1 in
+     both schemes and in forced colors, so the page names it rather than
+     leaving a custom palette to fall below the floor by accident. */
+  ::selection { background: Highlight; color: HighlightText; }
   /* The screenshot is the product, not a decoration: a dark terminal
      frame so the capture never sits on the light-scheme paper. The frame
      re-points the page tokens at the dark scheme, so it is a terminal in
