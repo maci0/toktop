@@ -54,15 +54,44 @@ BG: RGB = (13, 17, 23)  # #0d1117, matches internal/ui/theme.go cBase
 FG_DEFAULT: RGB = (215, 221, 229)  # #d7dde5
 
 # Font roots cover the common layouts; exact subdirectories vary by distro.
-FONT_ROOTS: tuple[str, ...] = (
-    "/usr/share/fonts",
-    "/usr/local/share/fonts",
-    str(Path.home() / ".local/share/fonts"),
-    "/Library/Fonts",
-    str(Path.home() / "Library/Fonts"),
-    str(Path(os.environ.get("WINDIR", "C:\\Windows")) / "Fonts"),
-    str(Path.home() / "AppData/Local/Microsoft/Windows/Fonts"),
-)
+# Each root is offered only on the platform that installs there: an ungated
+# "/usr/share/fonts" on Windows (or a "C:\Windows\Fonts" on Linux) is a
+# glob over a path that cannot exist, useless at best and, on a
+# case-insensitive filesystem, a hit on an unrelated directory that merely
+# shares the name. Path.home() is resolved with the same gating, so a home
+# that resolves to a non-user path contributes no root rather than a
+# filesystem-root-relative one.
+def _font_roots() -> tuple[str, ...]:
+    roots: list[str] = []
+    if sys.platform.startswith("linux"):
+        roots += ["/usr/share/fonts", "/usr/local/share/fonts"]
+        try:
+            roots.append(str(Path.home() / ".local" / "share" / "fonts"))
+        except (RuntimeError, OSError):
+            pass
+    elif sys.platform == "darwin":
+        roots += ["/Library/Fonts"]
+        try:
+            roots.append(str(Path.home() / "Library" / "Fonts"))
+        except (RuntimeError, OSError):
+            pass
+    elif sys.platform == "win32":
+        windir = os.environ.get("WINDIR", "").strip() or "C:\\Windows"
+        roots.append(str(Path(windir) / "Fonts"))
+        local = os.environ.get("LOCALAPPDATA", "").strip()
+        if local:
+            roots.append(str(Path(local) / "Microsoft" / "Windows" / "Fonts"))
+        else:
+            try:
+                roots.append(
+                    str(Path.home() / "AppData" / "Local" / "Microsoft" / "Windows" / "Fonts")
+                )
+            except (RuntimeError, OSError):
+                pass
+    return tuple(roots)
+
+
+FONT_ROOTS: tuple[str, ...] = _font_roots()
 
 # The 16 ANSI colors as SGR 30-37/90-97, tuned to the dashboard's palette.
 ANSI16: dict[int, RGB] = {

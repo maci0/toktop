@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // Every caller here runs on a dashboard timer, so a command that outlives its
@@ -28,9 +30,12 @@ func TestGroupKillPutsTheCommandInItsOwnGroup(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("sh unavailable")
 	}
-	// `sh -c exit` returns at once, but Getpgid is read while the process is
-	// still there: a reaped child has no pgid left to read, which would turn
-	// a wrong group into a skip.
+	// `sh -c exit` returns at once, but unix.Getpgid is read while the process
+	// is still there: a reaped child has no pgid left to read, which would
+	// turn a wrong group into a skip. unix.Getpgid rather than
+	// syscall.Getpgid: the stdlib one is absent on solaris, illumos and aix,
+	// which the `unix` build tag still covers, so this file would not vet
+	// there while the code under test compiles.
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "sh", "-c", "sleep 5")
@@ -43,11 +48,11 @@ func TestGroupKillPutsTheCommandInItsOwnGroup(t *testing.T) {
 		_ = cmd.Wait()
 	}()
 
-	got, err := syscall.Getpgid(cmd.Process.Pid)
+	got, err := unix.Getpgid(cmd.Process.Pid)
 	if err != nil {
 		t.Fatalf("Getpgid on the started command: %v", err)
 	}
-	if mine, err := syscall.Getpgid(os.Getpid()); err != nil {
+	if mine, err := unix.Getpgid(os.Getpid()); err != nil {
 		t.Fatalf("Getpgid on this process: %v", err)
 	} else if got == mine {
 		t.Errorf("the command shares toktop's process group %d, so the group kill would signal the dashboard too", got)
