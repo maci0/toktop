@@ -253,6 +253,21 @@ func (l *lossWriter) takeLoss() (uint64, error, bool) {
 	return lost, why, true
 }
 
+// restoreLoss puts a taken loss back, for a notice write that itself failed:
+// takeLoss cleared the count before the notice was even attempted, so without
+// this the lines stay lost and unreported, exactly the silence the count
+// exists to prevent. Lines lost since the take ride along, and the earlier
+// reason stays first, the same rule Write applies to a refusal that follows
+// an older one.
+func (l *lossWriter) restoreLoss(lost uint64, why error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lost += lost
+	if !l.opened {
+		l.opened, l.lastErr = true, why
+	}
+}
+
 // lossHandler reports the audit lines stderr refused, on the next line stderr
 // accepts. It wraps the text handler rather than replacing it, so the level
 // floor, the UTC stamp and the folding are the inner handler's and unchanged.
@@ -279,8 +294,13 @@ func (h lossHandler) Handle(ctx context.Context, r slog.Record) error {
 		if lost, lerr, ok := h.w.takeLoss(); ok {
 			// The notice is its own record, so the loss reads on a line of
 			// its own rather than being a prefix an operator's log parser
-			// attributes to the audit line that happened to follow it.
-			_ = h.inner.Handle(ctx, slog.NewRecord(r.Time, slog.LevelError, lostNotice(lost, lerr), 0))
+			// attributes to the audit line that happened to follow it. A
+			// notice stderr refuses again has not reported anything, so the
+			// count goes back rather than vanishing with the line that
+			// carried it.
+			if nerr := h.inner.Handle(ctx, slog.NewRecord(r.Time, slog.LevelError, lostNotice(lost, lerr), 0)); nerr != nil {
+				h.w.restoreLoss(lost, lerr)
+			}
 		}
 		return nil
 	}

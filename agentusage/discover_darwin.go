@@ -19,12 +19,16 @@ import (
 // macOS exposes no /proc-style cwd symlink to readlink. Only processes that
 // name a known agent pay for the second call. A nil result is not an error:
 // ps failing and nothing matched both return nil, and callers should surface
-// either as no local agents.
+// either as no local agents. The ps-failing case is
+// audited (auditDiscoverFailure), so a broken ps does not read as no
+// agents running.
 func Discover() []Process {
 	out, err := psTable()
 	if err != nil {
+		auditDiscoverFailure(err)
 		return nil
 	}
+	noteDiscoverOK()
 	known := knownNames()
 
 	var found []Process

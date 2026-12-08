@@ -27,12 +27,16 @@ import (
 // starttime for matches; no subprocess. Every other user's processes simply
 // fail the permission check. A nil result is not an error: /proc unreadable
 // and nothing matched both return nil, and callers should surface either as
-// no local agents.
+// no local agents. The unreadable case is
+// audited (auditDiscoverFailure), so a vanished /proc does not read as a
+// host with no agents running.
 func Discover() []Process {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
+		auditDiscoverFailure(err)
 		return nil
 	}
+	noteDiscoverOK()
 	known := knownNames()
 	r := procReader{path: make([]byte, 0, 64)}
 

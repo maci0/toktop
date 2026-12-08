@@ -7,7 +7,10 @@ import (
 	"cmp"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
+
+	"github.com/maci0/toktop/internal/core"
 )
 
 // Process is one running agent CLI.
@@ -54,6 +57,67 @@ func dshHosts(argv []string) bool {
 // report nothing at all. None of those shells out to a helper binary to
 // enumerate processes: only ps(1) and lsof(8), and only on macOS, where
 // there is no procfs to read.
+
+// discoverFailures latches the process-table read failure the platform
+// Discover impls hit, so one line per outage names it: a /proc mount that
+// vanished or a ps that cannot run otherwise reads exactly like a machine
+// with no agents running, on every poll, for the life of the run. The latch
+// is package state rather than a Watcher's, because Discover is the exported
+// listing embedders call directly too, and its failure is the same fact
+// either way.
+var discoverFailures sync.Map // error text -> *discoverFailure
+
+type discoverFailure struct {
+	mu    sync.Mutex
+	since time.Time
+}
+
+// auditDiscoverFailure records a process-table read that failed, once per
+// distinct error until a read succeeds again (noteDiscoverOK). Repeats of
+// the same failure add nothing, the way auditWalkFailure latches.
+func auditDiscoverFailure(err error) {
+	key := err.Error()
+	v, loaded := discoverFailures.LoadOrStore(key, &discoverFailure{})
+	f := v.(*discoverFailure)
+	f.mu.Lock()
+	first := f.since.IsZero()
+	if first {
+		f.since = time.Now()
+	}
+	f.mu.Unlock()
+	if loaded && !first {
+		return
+	}
+	auditLogger().Warn("agent usage: process table unreadable; no agents can be discovered until it reads again",
+		"error", redactStorePath(core.Snippet([]byte(err.Error()))))
+}
+
+// noteDiscoverOK closes a latched discovery outage, naming how long the
+// table was unreadable the way the other latches in this tree do. A read
+// that succeeds with nothing latched stays silent.
+func noteDiscoverOK() {
+	var downFor time.Duration
+	found := false
+	discoverFailures.Range(func(k, v any) bool {
+		f := v.(*discoverFailure)
+		f.mu.Lock()
+		if age := core.Age(time.Now(), f.since); age > downFor {
+			downFor = age
+		}
+		f.mu.Unlock()
+		discoverFailures.Delete(k)
+		found = true
+		return true
+	})
+	if !found {
+		return
+	}
+	attrs := []any{}
+	if d := downFor.Round(time.Second); d > 0 {
+		attrs = append(attrs, "down_for", d)
+	}
+	auditLogger().Info("agent usage: process table readable again; agent discovery resumed", attrs...)
+}
 
 // sortByPID orders a discovery result by process id, which is the order
 // [Discover] documents on every platform. Each reader hands its matches back
