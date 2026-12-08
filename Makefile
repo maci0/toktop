@@ -1749,7 +1749,12 @@ check-shell: ## analyze the bash, zsh and fish completion scripts 'toktop comple
 #
 # SC2154 is excluded, and only here: GITHUB_OUTPUT, RELEASE_REPO and the rest
 # are set by the job's env block, not by the step that reads them, so a block
-# that never assigns one is correct. Every other default check applies, and
+# that never assigns one is correct. check-set-e-suppressed is on: a step
+# that calls a function in a condition masks the set -e failure inside it,
+# and the workflows' helpers are all called bare. check-unassigned-uppercase
+# is on for the same reason SC2154 is off: it warns on a read of an uppercase
+# name nothing assigned, which is a typo (GITHUB_OUTPU) even when the correct
+# spelling arrives from env. Every other default check applies, and
 # `make check` and CI run this the same way they run check-shell.
 .PHONY: check-workflow-shell
 check-workflow-shell: ## run shellcheck over the bash in every workflow 'run:' block
@@ -1773,11 +1778,11 @@ check-workflow-shell: ## run shellcheck over the bash in every workflow 'run:' b
 		echo "make check-workflow-shell: no 'run:' block extracted from $(WORKFLOWS); the extractor is not reading what CI runs" >&2; \
 		exit 1; \
 	fi; \
-	$(SHELLCHECK) -e SC2154 "$$@"
+	$(SHELLCHECK) -e SC2154 --enable=check-set-e-suppressed,check-unassigned-uppercase "$$@"
 	@rm -rf $(WF_SHELL_DIR)
 
 .PHONY: check-yaml
-check-yaml: ## fail if a workflow, .github/dependabot.yml or docs/openapi.yaml is invalid YAML or breaks the .yamllint rule set
+check-yaml: ## fail if a workflow, .github/dependabot.yml, docs/openapi.yaml or docs/openapi-site.yaml is invalid YAML or breaks the .yamllint rule set
 	@$(MAKE) --no-print-directory scripts-env
 	@$(SCRIPTS_BIN)/yamllint --strict --config-file .yamllint $(YAML_FILES)
 

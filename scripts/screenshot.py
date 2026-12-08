@@ -33,6 +33,7 @@ goes to stderr.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import string
@@ -53,6 +54,7 @@ ANSI_RE = re.compile(
 BG: RGB = (13, 17, 23)  # #0d1117, matches internal/ui/theme.go cBase
 FG_DEFAULT: RGB = (215, 221, 229)  # #d7dde5
 
+
 # Font roots cover the common layouts; exact subdirectories vary by distro.
 # Each root is offered only on the platform that installs there: an ungated
 # "/usr/share/fonts" on Windows (or a "C:\Windows\Fonts" on Linux) is a
@@ -61,20 +63,19 @@ FG_DEFAULT: RGB = (215, 221, 229)  # #d7dde5
 # shares the name. Path.home() is resolved with the same gating, so a home
 # that resolves to a non-user path contributes no root rather than a
 # filesystem-root-relative one.
+def _append_home_root(roots: list[str], *parts: str) -> None:
+    with contextlib.suppress(RuntimeError, OSError):
+        roots.append(str(Path.home().joinpath(*parts)))
+
+
 def _font_roots() -> tuple[str, ...]:
     roots: list[str] = []
     if sys.platform.startswith("linux"):
         roots += ["/usr/share/fonts", "/usr/local/share/fonts"]
-        try:
-            roots.append(str(Path.home() / ".local" / "share" / "fonts"))
-        except (RuntimeError, OSError):
-            pass
+        _append_home_root(roots, ".local", "share", "fonts")
     elif sys.platform == "darwin":
         roots += ["/Library/Fonts"]
-        try:
-            roots.append(str(Path.home() / "Library" / "Fonts"))
-        except (RuntimeError, OSError):
-            pass
+        _append_home_root(roots, "Library", "Fonts")
     elif sys.platform == "win32":
         windir = os.environ.get("WINDIR", "").strip() or "C:\\Windows"
         roots.append(str(Path(windir) / "Fonts"))
@@ -82,12 +83,9 @@ def _font_roots() -> tuple[str, ...]:
         if local:
             roots.append(str(Path(local) / "Microsoft" / "Windows" / "Fonts"))
         else:
-            try:
-                roots.append(
-                    str(Path.home() / "AppData" / "Local" / "Microsoft" / "Windows" / "Fonts")
-                )
-            except (RuntimeError, OSError):
-                pass
+            _append_home_root(
+                roots, "AppData", "Local", "Microsoft", "Windows", "Fonts"
+            )
     return tuple(roots)
 
 
