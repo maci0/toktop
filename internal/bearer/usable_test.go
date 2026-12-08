@@ -25,9 +25,9 @@ func TestUsableAndSetAgreeOnTrimBoundary(t *testing.T) {
 		{" sk-test ", true},
 		{"sk-test\n", true}, // trailing newline is trimmed away
 		{"sk-test\r\n", true},
-		{"\nsk-test", true},        // leading newline trimmed away
-		{"\ufeffsk-test", true},     // BOM from a Windows editor is folded away
-		{"\ufeff", true},            // BOM alone is empty: sends nothing
+		{"\nsk-test", true},     // leading newline trimmed away
+		{"\ufeffsk-test", true}, // BOM from a Windows editor is folded away
+		{"\ufeff", true},        // BOM alone is empty: sends nothing
 		{"a\rb", false},
 		{"a\nb", false},
 		{"a\r\nb", false},

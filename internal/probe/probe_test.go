@@ -1141,7 +1141,7 @@ func TestRetryAfterDateUsesInjectedClock(t *testing.T) {
 	origin := time.Date(2026, 1, 1, 0, 0, 0, 500_000_000, time.UTC)
 	SetNow(func() time.Time { return origin })
 	t.Cleanup(func() { SetNow(nil) })
-	target := origin.Add(30*time.Second).Truncate(time.Second).Add(time.Second)
+	target := origin.Add(30 * time.Second).Truncate(time.Second).Add(time.Second)
 	resp := &http.Response{Header: make(http.Header)}
 	resp.Header.Set("Retry-After", target.Format(http.TimeFormat))
 	if got := parseRetryAfter(resp); got != 31*time.Second {
