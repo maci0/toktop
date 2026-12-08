@@ -1891,6 +1891,11 @@ test("an asset-store failure answers with the worker's own error envelope", asyn
           ),
       },
     };
+    const gone = {
+      ASSETS: {
+        fetch: () => Promise.resolve(new Response("gone", { status: 410 })),
+      },
+    };
     const failed = {
       ASSETS: {
         fetch: () => Promise.resolve(new Response("boom", { status: 502 })),
@@ -1898,6 +1903,7 @@ test("an asset-store failure answers with the worker's own error envelope", asyn
     };
     for (const [env, status, body] of [
       [missing, 404, "not found\n"],
+      [gone, 410, "not found\n"],
       [failed, 502, "asset store error\n"],
     ]) {
       const res = await call({}, { path: "/dashboard.png", env });
@@ -1962,6 +1968,43 @@ test("image revalidation forwards If-None-Match without Accept-Encoding", async 
   expect(res.headers.get("etag")).toBe('"abc"');
   expect(res.headers.get("cache-control")).toBe(IMAGE_CACHE);
   expect(await res.text()).toBe("");
+});
+
+test("image revalidation forwards If-Modified-Since and returns Last-Modified", async () => {
+  const stamp = "Wed, 01 Jan 2026 00:00:00 GMT";
+  const env = {
+    ASSETS: {
+      fetch(request) {
+        expect(request.headers.get("accept-encoding")).toBeNull();
+        if (request.headers.get("if-modified-since") === stamp) {
+          return Promise.resolve(
+            new Response(null, {
+              status: 304,
+              headers: { etag: '"abc"', "last-modified": stamp },
+            }),
+          );
+        }
+        return Promise.resolve(
+          new Response("full", {
+            status: 200,
+            headers: { etag: '"abc"', "last-modified": stamp },
+          }),
+        );
+      },
+    },
+  };
+  const res = await call(
+    { "if-modified-since": stamp, "accept-encoding": "gzip" },
+    { path: "/dashboard.png", env },
+  );
+  expect(res.status).toBe(304);
+  expect(res.headers.get("etag")).toBe('"abc"');
+  expect(res.headers.get("last-modified")).toBe(stamp);
+  expect(res.headers.get("cache-control")).toBe(IMAGE_CACHE);
+  expect(await res.text()).toBe("");
+  const full = await call({}, { path: "/dashboard.png", env });
+  expect(full.status).toBe(200);
+  expect(full.headers.get("last-modified")).toBe(stamp);
 });
 
 test("image HEAD matches GET headers with no body, POST is 405", async () => {
@@ -2255,10 +2298,26 @@ test("the site OpenAPI declares every served path and its statuses", () => {
     expect(spec).toContain(`\n  ${path}:`);
   }
   // The page: 200, 304, 405, 406, 500. The probe: 200, 503 with no body on
-  // HEAD. Captures: 200, 304, 404, 405, 500 and the pass-through default.
-  for (const code of ['"200"', '"304"', '"405"', '"406"', '"500"', '"503"', '"404"', "default:"]) {
+  // HEAD. Captures: 200, 304, 404, 410, 405, 500 and the pass-through default.
+  // The 410 is declared on its own rather than left to the default, the way
+  // the ingest spec declares every status its handlers give: the store
+  // answers it for a capture that was once there, and a generated client
+  // that only knows the default cannot tell gone from failed.
+  for (const code of [
+    '"200"',
+    '"304"',
+    '"405"',
+    '"406"',
+    '"500"',
+    '"503"',
+    '"404"',
+    '"410"',
+    "default:",
+  ]) {
     expect(spec).toContain(code);
   }
+  expect(spec).toContain("IfModifiedSince");
+  expect(spec).toContain("Last-Modified");
   expect(spec).toContain('const: "GET, HEAD"');
   expect(spec).toContain("max-age=86400");
   expect(spec).toContain("max-age=300");

@@ -250,6 +250,17 @@ components:
         `W/` prefix is ignored, and `*` matches whatever is held.
       schema:
         type: string
+    IfModifiedSince:
+      name: If-Modified-Since
+      in: header
+      required: false
+      description: |
+        Forwarded to the asset store on capture paths only, alongside
+        `If-None-Match`; the store's 304 rides back with its `Last-Modified`.
+        The page and icon answer `If-None-Match` alone.
+      schema:
+        type: string
+        format: date-time
   responses:
     MethodNotAllowed:
       description: The path takes GET and HEAD only.
@@ -281,6 +292,7 @@ components:
         operationId: getImage
         parameters:
           - $ref: "#/components/parameters/IfNoneMatch"
+          - $ref: "#/components/parameters/IfModifiedSince"
         responses:
           "200":
             description: The capture.
@@ -288,6 +300,10 @@ components:
               ETag:
                 schema:
                   type: string
+              Last-Modified:
+                schema:
+                  type: string
+                  format: date-time
               Cache-Control:
                 schema:
                   type: string
@@ -298,12 +314,22 @@ components:
               ETag:
                 schema:
                   type: string
+              Last-Modified:
+                schema:
+                  type: string
+                  format: date-time
               Cache-Control:
                 schema:
                   type: string
                   const: "public, max-age=86400, stale-while-revalidate=3600"
           "404":
             description: No capture behind that name (`not found`).
+            content:
+              text/plain:
+                schema:
+                  $ref: "#/components/schemas/Reason"
+          "410":
+            description: The store reports the capture gone (`not found`).
             content:
               text/plain:
                 schema:
@@ -316,7 +342,7 @@ components:
             description: |
               The asset store answered another error status; it passes
               through unchanged, with the body rewritten to `asset store
-              error`. (404 and 410 both read `not found`.)
+              error`.
             content:
               text/plain:
                 schema:
@@ -326,6 +352,7 @@ components:
         operationId: headImage
         parameters:
           - $ref: "#/components/parameters/IfNoneMatch"
+          - $ref: "#/components/parameters/IfModifiedSince"
         responses:
           "200":
             description: The GET's headers, no body.
@@ -333,6 +360,10 @@ components:
               ETag:
                 schema:
                   type: string
+              Last-Modified:
+                schema:
+                  type: string
+                  format: date-time
               Cache-Control:
                 schema:
                   type: string
@@ -343,8 +374,18 @@ components:
               ETag:
                 schema:
                   type: string
+              Last-Modified:
+                schema:
+                  type: string
+                  format: date-time
           "404":
             description: No capture behind that name; headers only.
+            headers:
+              Content-Length:
+                schema:
+                  type: integer
+          "410":
+            description: The store reports the capture gone; headers only.
             headers:
               Content-Length:
                 schema:
