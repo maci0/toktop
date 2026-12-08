@@ -599,5 +599,10 @@ func (c *Collector) pruneStaleKeys() {
 			delete(c.probePend, k)
 		}
 	}
+	for k := range c.probeInflight {
+		if !names[k] {
+			delete(c.probeInflight, k)
+		}
+	}
 	c.probeMu.Unlock()
 }

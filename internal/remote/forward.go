@@ -291,6 +291,20 @@ func (c *Client) auditForwardFailure(rport int, err error, fails int) {
 	if c.forwardWarnAt == nil {
 		c.forwardWarnAt = make(map[int]time.Time)
 	}
+	// A port outside forwards has no live listener: relay entered with a
+	// port Forward never bound, or forwards was rebuilt by a later Forward
+	// call. Latching its instant would pin an entry for every such port the
+	// process ever sees. Bound the latch by the live forward set.
+	c.mu.Lock()
+	forwarded := c.forwards != nil
+	if forwarded {
+		_, forwarded = c.forwards[rport]
+	}
+	c.mu.Unlock()
+	if !forwarded {
+		c.forwardWarnMu.Unlock()
+		return
+	}
 	c.forwardWarnAt[rport] = now
 	c.forwardWarnMu.Unlock()
 	fields := []any{

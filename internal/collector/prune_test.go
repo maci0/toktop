@@ -24,6 +24,8 @@ func TestPruneStaleKeysOnClaimRun(t *testing.T) {
 	c.probeBackoff["stale"] = time.Now().Add(time.Minute)
 	c.probeLast["stale"] = time.Now()
 	c.probeDown["stale"] = &probeDownState{}
+	c.probeInflight["stale"] = true
+	c.probePend["stale"] = true
 	if !c.claimRun(context.Background()) {
 		t.Fatal("claimRun failed")
 	}
@@ -47,6 +49,12 @@ func TestPruneStaleKeysOnClaimRun(t *testing.T) {
 	}
 	if _, ok := c.probeDown["stale"]; ok {
 		t.Fatal("probeDown stale kept")
+	}
+	if _, ok := c.probeInflight["stale"]; ok {
+		t.Fatal("probeInflight stale kept")
+	}
+	if _, ok := c.probePend["stale"]; ok {
+		t.Fatal("probePend stale kept")
 	}
 	if _, ok := c.histIn["stale"]; ok {
 		t.Fatal("histIn stale kept")
