@@ -25,7 +25,9 @@ func TestUsableAndSetAgreeOnTrimBoundary(t *testing.T) {
 		{" sk-test ", true},
 		{"sk-test\n", true}, // trailing newline is trimmed away
 		{"sk-test\r\n", true},
-		{"\nsk-test", true}, // leading newline trimmed away
+		{"\nsk-test", true},        // leading newline trimmed away
+		{"\ufeffsk-test", true},     // BOM from a Windows editor is folded away
+		{"\ufeff", true},            // BOM alone is empty: sends nothing
 		{"a\rb", false},
 		{"a\nb", false},
 		{"a\r\nb", false},
@@ -67,5 +69,15 @@ func TestUsableAndSetAgreeOnTrimBoundary(t *testing.T) {
 	Apply(req2)
 	if got := req2.Header.Get("Authorization"); got != "Bearer sk-good" {
 		t.Errorf("Authorization = %q for trimmed token, want %q", got, "Bearer sk-good")
+	}
+	// A BOM-prefixed token is stored without the mark, so the header is
+	// the credential the operator wrote, not "Bearer \ufeffsk-...".
+	if err := Set("\ufeffsk-good"); err != nil {
+		t.Fatal(err)
+	}
+	req3, _ := http.NewRequest("GET", "http://x/metrics", nil)
+	Apply(req3)
+	if got := req3.Header.Get("Authorization"); got != "Bearer sk-good" {
+		t.Errorf("Authorization = %q for BOM token, want %q", got, "Bearer sk-good")
 	}
 }

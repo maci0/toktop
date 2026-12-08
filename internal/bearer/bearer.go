@@ -39,8 +39,22 @@ var (
 // credential as refused without having attempted to send it, so a record
 // written before the token is installed cannot claim a token that Set would
 // have turned down.
+//
+// tokenText is the one fold both sides apply: surrounding whitespace comes
+// off, and a leading U+FEFF with it. TrimSpace does not remove the BOM
+// (unicode.IsSpace reports false for it), so a token pasted from a Windows
+// editor or saved by one starts with \ufeffsk-... and every request sent
+// "Bearer \ufeffsk-..." and answered 401, with the startup line still
+// reading bearer=set: nothing anywhere names the invisible prefix. The
+// rest of the tree strips the same mark at every other text boundary
+// (utf8BOM for transcript lines, SanitizeText for agent names); a token is
+// no different, and a BOM-only token folds to empty, which sends nothing.
+func tokenText(token string) string {
+	return strings.TrimSpace(strings.TrimPrefix(token, "\ufeff"))
+}
+
 func Usable(token string) bool {
-	return !strings.ContainsAny(strings.TrimSpace(token), "\r\n")
+	return !strings.ContainsAny(tokenText(token), "\r\n")
 }
 
 // Set stores the token applied to allowed engine requests. Tokens containing
@@ -49,7 +63,7 @@ func Usable(token string) bool {
 // who supplied a credential must not watch every request come back 401
 // without being told the credential was refused.
 func Set(token string) error {
-	token = strings.TrimSpace(token)
+	token = tokenText(token)
 	if !Usable(token) {
 		return errors.New("bearer token contains CR or LF, refusing to send it as a header")
 	}
