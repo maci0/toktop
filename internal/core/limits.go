@@ -137,7 +137,7 @@ func UsedPct(used, total uint64) float64 {
 // boundary already caps a single span at MaxEventSpan.
 func SatAddSpan(a, b time.Duration) time.Duration {
 	if a <= 0 || b <= 0 {
-		return max(a, b, 0)
+		return min(max(a, b, 0), MaxEventSpan)
 	}
 	if a > MaxEventSpan-b {
 		return MaxEventSpan

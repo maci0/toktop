@@ -309,6 +309,10 @@ func floorTotal(total, output int) int {
 // record, so a total never reaches a magnitude this package would refuse to
 // parse back.
 func satAdd(a, b int) int {
+	// A negative leg is not a counter and is dropped, the way
+	// SatAddSpan drops a non-positive span: subtracting it would
+	// let one corrupt record pull an accumulated total back down.
+	a, b = max(a, 0), max(b, 0)
 	s := a + b
 	if s < 0 || int64(s) > maxSaneTokens {
 		return maxSaneTokensInt()
@@ -323,6 +327,7 @@ func satAdd(a, b int) int {
 // every poll while the offending rows stand, since the store is re-read from
 // the attach instant each time and the same total comes back each time.
 func satAdd64(a, b int64) int64 {
+	a, b = max(a, 0), max(b, 0)
 	if a > int64(maxSaneTokens)-b {
 		return int64(maxSaneTokens)
 	}
