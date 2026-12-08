@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -290,12 +291,7 @@ func closeStore(path string) {
 // maxOpenStores entries, so the linear scan costs nothing against the open it
 // saves.
 func removeKey(order []string, key string) []string {
-	for i, k := range order {
-		if k == key {
-			return append(order[:i], order[i+1:]...)
-		}
-	}
-	return order
+	return slices.DeleteFunc(order, func(k string) bool { return k == key })
 }
 
 // statFile stats path, reporting a nil FileInfo for a failure. A store that is

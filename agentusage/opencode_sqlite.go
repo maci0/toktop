@@ -452,12 +452,11 @@ func openCodeDBPath() string {
 		// --opencode-db was on. Probe the platform data dir first
 		// when it differs, then the POSIX spelling, so a store a
 		// POSIX tool wrote under a Windows home is still found.
-		if d, err := userDataDir(); err == nil && filepath.IsAbs(d) && d != "" {
-			data = d
-		} else if dir := HomeDir(); dir != "" {
-			data = filepath.Join(dir, ".local", "share")
-		} else {
-			data = ""
+		data = platformDataDir()
+		if data == "" {
+			if dir := HomeDir(); dir != "" {
+				data = filepath.Join(dir, ".local", "share")
+			}
 		}
 	}
 	name := strings.TrimSpace(os.Getenv(OpenCodeDBEnv))

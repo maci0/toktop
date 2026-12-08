@@ -7,17 +7,18 @@ package agentusage
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 )
 
-// userDataDir is the Windows data directory opencode uses: %LOCALAPPDATA%,
-// falling back to %APPDATA%. A blank or relative value names nothing, the
-// same absolute-only rule the other XDG readers apply.
-func userDataDir() (string, error) {
+// platformDataDir is the Windows data directory opencode uses:
+// %LOCALAPPDATA%, falling back to %APPDATA%. A blank or relative value
+// names nothing, the same absolute-only rule the other XDG readers apply.
+func platformDataDir() string {
 	for _, name := range []string{"LOCALAPPDATA", "APPDATA"} {
-		if v := strings.TrimSpace(os.Getenv(name)); v != "" {
-			return v, nil
+		if v := strings.TrimSpace(os.Getenv(name)); v != "" && filepath.IsAbs(v) {
+			return v
 		}
 	}
-	return "", nil
+	return ""
 }

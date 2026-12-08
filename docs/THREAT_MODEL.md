@@ -27,7 +27,7 @@ they live and what already stands in their way.
   `mergeOutput` honors the FlagSet `--json` value when called with no
   scan args (`jsonFromFlags` in cmd/toktop/output.go; `f2c2aa8`; M56, and
   the post-merge `jsonFlag` fold in main.go is unchanged); Windows
-  opencode data dir probes `%LOCALAPPDATA%`/`%APPDATA%` first (`userDataDir`
+  opencode data dir probes `%LOCALAPPDATA%`/`%APPDATA%` first (`platformDataDir`
   in agentusage/userdatadir_windows.go, `openCodeDBPath`; `4f4ee89`;
   entry point 3); the export-narrowing refactor (`fdc840f`) unexported
   `CollateTag`/`DisplayTag`/`CompareNames` (now `displayTag`/
@@ -409,7 +409,7 @@ What is worth stealing, corrupting, or denying:
   (agentusage/crush_sqlite.go, gated by the `sqlite` build tag and
   no extra flag), and opencode's `~/.local/share/opencode/opencode.db` or
   `$XDG_DATA_HOME/opencode/opencode.db` (on Windows the platform data dir
-  `%LOCALAPPDATA%`/`%APPDATA%` is probed first, `userDataDir` in
+  `%LOCALAPPDATA%`/`%APPDATA%` is probed first, `platformDataDir` in
   agentusage/userdatadir_windows.go, `4f4ee89`; agentusage/opencode_sqlite.go,
   gated by `--opencode-db`, on by default with `--agents` and disabled with
   `--opencode-db=false`); `OPENCODE_DB` may name another database. OpenCode 2
@@ -630,9 +630,9 @@ Every externally reachable input, with its code location:
    relative value resolves from each watched agent's working directory and is
    named at startup; with no value set, `openCodeDBPath` probes the Windows
    platform data dir first -- `%LOCALAPPDATA%`, falling back to `%APPDATA%`,
-   via `userDataDir` in agentusage/userdatadir_windows.go, `4f4ee89` -- then
+   via `platformDataDir` in agentusage/userdatadir_windows.go, `4f4ee89` -- then
    the POSIX `~/.local/share` spelling via `HomeDir`, so a POSIX-written
-   store under a Windows home is still found; on non-Windows `userDataDir`
+   store under a Windows home is still found; on non-Windows `platformDataDir`
    is empty and the POSIX spelling stands, agentusage/userdatadir_unix.go),
    `KIMI_CODE_HOME` (agentusage/kimi.go, `kimiStore` 88; relocates the
    kimi session store off `~/.kimi-code/sessions` for every kimi watcher,
