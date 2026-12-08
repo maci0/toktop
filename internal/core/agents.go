@@ -127,11 +127,15 @@ func (t *tokenAcc) add(ev AgentEvent) {
 	if ev.At.After(t.last) {
 		t.last = ev.At
 	}
-	t.tokens = satAddPos(t.tokens, ev.OutputTokens)
-	t.prompt = satAddPos(t.prompt, ev.PromptTokens)
-	t.thinking = satAddPos(t.thinking, ev.ThinkingTokens)
-	if ev.Span > 0 {
-		t.span = SatAddSpan(t.span, ev.Span)
+	t.tokens = satAddPos(t.tokens, ClampEventTokens(ev.OutputTokens))
+	t.prompt = satAddPos(t.prompt, ClampEventTokens(ev.PromptTokens))
+	t.thinking = satAddPos(t.thinking, ClampEventTokens(ev.ThinkingTokens))
+	// Clamp the leg the way the event boundary does: a span past
+	// MaxEventSpan is dropped, not folded, so Summarize must not
+	// publish a rate from a leg no producer may carry. SatAddSpan
+	// would saturate that leg to the ceiling instead.
+	if span := ClampEventSpan(ev.Span); span > 0 {
+		t.span = SatAddSpan(t.span, span)
 		t.spanned++
 	}
 	t.n++
