@@ -552,9 +552,17 @@ help: ## show available targets
 prereqs: ## check every tool the merge gates need, naming all gaps at once
 	@fail=0; \
 	ok() { printf '  ok       %s\n' "$$1"; }; \
+	note() { printf '  note     %s\n' "$$1" >&2; }; \
 	gap() { printf '  MISSING  %s\n' "$$1" >&2; fail=1; }; \
 	$(UV_TOO_OLD); \
 	$(VERSION_OLD); \
+	if [ -z "$(MAKE_VERSION)" ]; then \
+		note "make version unknown; recipes need GNU Make >= 3.82 (.SHELLFLAGS carries errexit/pipefail)"; \
+	elif version_too_old "3.82" "$(MAKE_VERSION)"; then \
+		gap "GNU Make $(MAKE_VERSION) on PATH, recipes need >= 3.82 (.SHELLFLAGS carries errexit/pipefail; macOS ships 3.81 -- brew install make)"; \
+	else \
+		ok "GNU Make $(MAKE_VERSION) (>= 3.82; .SHELLFLAGS errexit/pipefail applies)"; \
+	fi; \
 	if have=$$($(GO) env GOVERSION 2>/dev/null) && [ -n "$$have" ]; then \
 		if [ "$$have" = "$(GOTOOLCHAIN)" ]; then \
 			ok "go $$have (the exact version go.mod pins; every recipe selects it)"; \
@@ -627,6 +635,18 @@ prereqs: ## check every tool the merge gates need, naming all gaps at once
 		fi; \
 	else \
 		gap "$(FISH) is not on PATH (make check-shell parses the fish completion script)"; \
+	fi; \
+	shot_py=""; \
+	for cand in dist/scripts-env/bin/python dist/scripts-env/Scripts/python.exe; do \
+		if [ -x "$$cand" ]; then shot_py="$$cand"; break; fi; \
+	done; \
+	if [ -z "$$shot_py" ] && command -v python3 >/dev/null 2>&1; then shot_py=python3; fi; \
+	if [ -n "$$shot_py" ] && "$$shot_py" -c 'import sys; sys.path.insert(0, "scripts"); import screenshot as s; s.resolve_fonts()' >/dev/null 2>&1; then \
+		ok "Meslo Nerd Font for scripts/screenshot.py (make test screenshot gate)"; \
+	elif [ -n "$$shot_py" ] && "$$shot_py" -c 'import sys; sys.path.insert(0, "scripts"); import screenshot as s; sys.exit(0 if s.resolve_fallback_fonts() else 1)' >/dev/null 2>&1; then \
+		ok "monospace fallback face for scripts/screenshot.py (no Meslo; measurements still run)"; \
+	else \
+		note "no Meslo Nerd Font and no monospace fallback: the scripts/screenshot.py tests in 'make test' skip their render; set TOKTOP_SCREENSHOT_FONT to a regular-weight .ttf or install a Meslo Nerd Font"; \
 	fi; \
 	if [ "$$fail" != "0" ]; then \
 		echo "make prereqs: install the MISSING tools above; CONTRIBUTING.md 'Prerequisites' explains each" >&2; \

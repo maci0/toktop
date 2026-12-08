@@ -39,13 +39,55 @@ func screenshotPython(t *testing.T) string {
 	return ""
 }
 
+// screenshotEnv returns the environment a render runs under. The renderer
+// refuses to draw without a Meslo Nerd Font, but the row measurements these
+// tests assert come from pyte/wcwidth, not from glyphs, so any monospace
+// face measures the same cells: when no Meslo is installed the first fallback
+// face the renderer itself found is pinned through TOKTOP_SCREENSHOT_FONT
+// instead of failing a clean clone that has a perfectly good DejaVu Sans Mono
+// on it. A machine with no monospace face at all skips, naming the fix,
+// rather than failing on a font it was never told to install.
+func screenshotEnv(t *testing.T, py string) []string {
+	t.Helper()
+	if os.Getenv("TOKTOP_SCREENSHOT_FONT") != "" {
+		return os.Environ()
+	}
+	probe := `
+import sys
+sys.path.insert(0, sys.argv[1])
+import screenshot as s
+try:
+    s.resolve_fonts()
+    print("PRIMARY")
+except SystemExit:
+    fb = s.resolve_fallback_fonts()
+    print("FB:" + fb[0] if fb else "NONE")
+`
+	out, err := exec.Command(py, "-c", probe, filepath.Join(moduleRoot, "scripts")).CombinedOutput()
+	if err != nil {
+		t.Skipf("screenshot font probe failed (%v): %s; install a Meslo Nerd Font or set TOKTOP_SCREENSHOT_FONT", err, out)
+	}
+	got := strings.TrimSpace(string(out))
+	switch {
+	case got == "PRIMARY":
+		return os.Environ()
+	case strings.HasPrefix(got, "FB:"):
+		return append(os.Environ(), "TOKTOP_SCREENSHOT_FONT="+strings.TrimPrefix(got, "FB:"))
+	default:
+		t.Skip("no monospace font found for scripts/screenshot.py; install a Meslo Nerd Font or set TOKTOP_SCREENSHOT_FONT to a regular-weight .ttf")
+		return nil
+	}
+}
+
 // runScreenshot renders one capture through scripts/screenshot.py at scale 1
 // and returns the "<out>: <w>x<h> from <cols>x<rows> cells" line it wrote.
-func runScreenshot(t *testing.T, py, capture, out string) string {
+func runScreenshot(t *testing.T, py string, env []string, capture, out string) string {
 	t.Helper()
 	script := filepath.Join(moduleRoot, "scripts", "screenshot.py")
 	// The script and the paths come from this test and t.TempDir.
-	got, err := exec.Command(py, script, capture, out, "1").CombinedOutput()
+	cmd := exec.Command(py, script, capture, out, "1")
+	cmd.Env = env
+	got, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("screenshot.py %s: %v\n%s", capture, err, got)
 	}
@@ -65,6 +107,7 @@ func runScreenshot(t *testing.T, py, capture, out string) string {
 // asserted as the baselines they are measured against.
 func TestScreenshotMeasuresRowsInDisplayColumns(t *testing.T) {
 	py := screenshotPython(t)
+	env := screenshotEnv(t, py)
 	dir := t.TempDir()
 	for _, tc := range []struct {
 		name string
@@ -86,7 +129,7 @@ func TestScreenshotMeasuresRowsInDisplayColumns(t *testing.T) {
 				t.Fatalf("write capture: %v", err)
 			}
 			out := filepath.Join(dir, tc.name+".png")
-			line := runScreenshot(t, py, capture, out)
+			line := runScreenshot(t, py, env, capture, out)
 			want := "from " + strconv.Itoa(tc.cols) + "x1 cells"
 			if !strings.Contains(line, want) {
 				t.Errorf("row %q: %s, want %q", tc.row, strings.TrimSpace(line), want)
@@ -104,6 +147,7 @@ func TestScreenshotMeasuresRowsInDisplayColumns(t *testing.T) {
 // terminal than its content needed.
 func TestScreenshotHonorsAnExplicitColumnCount(t *testing.T) {
 	py := screenshotPython(t)
+	env := screenshotEnv(t, py)
 	dir := t.TempDir()
 	capture := filepath.Join(dir, "wide.txt")
 	if err := os.WriteFile(capture, []byte("日本語 model\n"), 0o600); err != nil {
@@ -111,7 +155,9 @@ func TestScreenshotHonorsAnExplicitColumnCount(t *testing.T) {
 	}
 	out := filepath.Join(dir, "wide.png")
 	script := filepath.Join(moduleRoot, "scripts", "screenshot.py")
-	got, err := exec.Command(py, script, capture, out, "1", "40").CombinedOutput()
+	cmd := exec.Command(py, script, capture, out, "1", "40")
+	cmd.Env = env
+	got, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("screenshot.py: %v\n%s", err, got)
 	}
@@ -136,6 +182,7 @@ func TestScreenshotHonorsAnExplicitColumnCount(t *testing.T) {
 // so presence alone is not coverage.
 func TestScreenshotFallsBackPerCharacter(t *testing.T) {
 	py := screenshotPython(t)
+	env := screenshotEnv(t, py)
 	probe := `
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -152,7 +199,9 @@ else:
         print("yes" if any(s._covers(f, ch) for f in faces) else "no")
 `
 	for _, ch := range []string{"日", "語", "에", "Б", "ا", "ن", "文", "A", "│"} {
-		out, err := exec.Command(py, "-c", probe, filepath.Join(moduleRoot, "scripts"), ch).CombinedOutput()
+		cmd := exec.Command(py, "-c", probe, filepath.Join(moduleRoot, "scripts"), ch)
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("coverage probe for %q: %v\n%s", ch, err, out)
 		}

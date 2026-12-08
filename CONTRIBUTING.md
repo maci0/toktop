@@ -13,7 +13,8 @@
   newer: `.SHELLFLAGS` carries `errexit` and `pipefail` into every recipe, and
   the stock macOS make is 3.81, where that variable is an unknown name and
   the recipes run without either, so a gate whose first command fails
-  reports the last one's status. `brew install make` supplies a newer one. On
+  reports the last one's status. `brew install make` supplies a newer one.
+  `make prereqs` reports the version it found and refuses below 3.82. On
   Windows, Git Bash plus `make`, or WSL.
 - A C compiler (`gcc` or `clang`) for `go test -race`. `make test`,
   `make test-pkg` and `make cover` default to `-race` and `CGO_ENABLED=1`,
@@ -46,6 +47,13 @@
   completion that does not parse is a script the shell rejects outright. Both
   are ordinary distribution packages, and the Linux CI leg installs them rather
   than trusting the runner image to carry them.
+- A Meslo Nerd Font (or any monospace face) for the `scripts/screenshot.py`
+  tests inside `make test`. The renderer refuses to draw without a Meslo
+  build, but the measurements those tests assert are glyph-independent, so
+  the gate pins whatever monospace fallback the renderer itself finds through
+  `TOKTOP_SCREENSHOT_FONT` when no Meslo is installed, and skips only when no
+  monospace face exists at all. `make prereqs` reports which state the machine
+  is in; regenerating the README screenshot still needs a real Meslo.
 - The Python in `.python-version`, exact like the other toolchains. `make
   scripts-env` passes it to `uv venv` as `--python`, so uv downloads that
   build when the host does not have it; nothing reads whatever `python3` the
@@ -102,7 +110,7 @@
 
 ```
 git clone https://github.com/maci0/toktop && cd toktop
-make prereqs     # check go, a C compiler, bun, uv, shellcheck, zsh and fish against the pins above
+make prereqs     # check GNU Make, go, a C compiler, bun, uv, shellcheck, zsh, fish and the screenshot font against the pins above
 make test        # all tests, race detector, shuffled order
 make demo        # build and run against a simulated fleet
 ```
@@ -257,7 +265,7 @@ in day-to-day work:
 | target | what it does |
 |---|---|
 | `make build` | host binary with version stamping |
-| `make prereqs` | check go, a C compiler, bun, uv, shellcheck, zsh and fish against the pins, naming every gap at once |
+| `make prereqs` | check GNU Make (>= 3.82), go, a C compiler, bun, uv, shellcheck, zsh, fish and the screenshot font against the pins, naming every gap at once |
 | `make demo` / `make run` | build, then launch |
 | `make test` | all tests, `-race -shuffle=on` (same flags as CI); `RACE=0` skips `-race` |
 | `make test-asan` | all tests again under `-asan` (both sqlite tag halves); the go command refuses `-race -asan` together, so this is a second run and not a flag on `make test`. Allocation-budget tests (`TestStaticFrameAllocBudget` and kin) skip themselves there with the reason named, because an instrumented allocator makes an exact allocation count meaningless; `make test` and `make test-pkg RACE=0` still assert every budget. Linux CI and `make ci` run it; it needs a C compiler and does not enter the edit-test loop |
