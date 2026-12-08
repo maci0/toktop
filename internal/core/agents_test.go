@@ -376,6 +376,7 @@ func TestSummarizeAccountsEveryAgentInOnePass(t *testing.T) {
 // events, so the whole accounting has to be one walk. Two walks of the same
 // slice cost two maps and two sorts; the UI reuses a single summary.
 func TestSummarizeAllocBudget(t *testing.T) {
+	skipIfInstrumentedAllocBudget(t)
 	now := time.Unix(1_700_000_100, 0)
 	events := make([]AgentEvent, AgentHistoryLen)
 	for i := range events {

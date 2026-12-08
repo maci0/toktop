@@ -260,7 +260,7 @@ in day-to-day work:
 | `make prereqs` | check go, a C compiler, bun, uv, shellcheck, zsh and fish against the pins, naming every gap at once |
 | `make demo` / `make run` | build, then launch |
 | `make test` | all tests, `-race -shuffle=on` (same flags as CI); `RACE=0` skips `-race` |
-| `make test-asan` | all tests again under `-asan` (both sqlite tag halves); the go command refuses `-race -asan` together, so this is a second run and not a flag on `make test`. It skips `TestStaticFrameAllocBudget` by name, because an instrumented allocator makes an exact allocation count meaningless; `make test` still asserts that budget. Linux CI and `make ci` run it; it needs a C compiler and does not enter the edit-test loop |
+| `make test-asan` | all tests again under `-asan` (both sqlite tag halves); the go command refuses `-race -asan` together, so this is a second run and not a flag on `make test`. Allocation-budget tests (`TestStaticFrameAllocBudget` and kin) skip themselves there with the reason named, because an instrumented allocator makes an exact allocation count meaningless; `make test` and `make test-pkg RACE=0` still assert every budget. Linux CI and `make ci` run it; it needs a C compiler and does not enter the edit-test loop |
 | `make test-pkg` | one package or test: `PKG=./internal/ui` `[RUN=TestName]` `[TESTTAGS=sqlite]` `[RACE=0]` |
 | `make bench` | benchmarks in the shipped mode (optimized, no `-race`, no `-shuffle=on`): `PKG=./internal/ui` `[BENCH=Name]` `[BENCHTIME=1s]` `[BENCHMEM=1]`; `./agentusage` without `TESTTAGS` runs both sqlite halves |
 | `make cover` | coverage summary per package into `dist/` |

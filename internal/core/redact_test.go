@@ -304,6 +304,7 @@ func TestRedactAnyUserHomeNoCopyWithoutAHome(t *testing.T) {
 // the builder and the string it returns, and the prefixes that did not match
 // allocate nothing.
 func TestRedactAnyUserHomeCopiesOnceForAMatch(t *testing.T) {
+	skipIfInstrumentedAllocBudget(t)
 	const budget = 4
 	msg := "/home/asmith/proj and /Users/asmith/other"
 	if got := testing.AllocsPerRun(50, func() { _ = RedactAnyUserHome(msg) }); got > budget {

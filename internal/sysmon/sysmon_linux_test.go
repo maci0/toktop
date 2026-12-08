@@ -630,6 +630,7 @@ func TestReadMilliCBufMatchesReadMilliC(t *testing.T) {
 // remainder is what os.Open and strconv.Atoi cost per sensor, which the
 // buffer cannot remove.
 func TestReadSensorsCheaperThanAReadFilePerSensor(t *testing.T) {
+	skipIfInstrumentedAllocBudget(t)
 	dir := t.TempDir()
 	perSensorFileRead := func(inputs []sensorInput) []core.TempReading {
 		var out []core.TempReading

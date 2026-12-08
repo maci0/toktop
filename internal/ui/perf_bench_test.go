@@ -141,6 +141,7 @@ var allocBudget = map[[2]int]float64{
 //	before  129.0M instructions, 26.4M branches, 1365 allocs (~396us)
 //	after   116.9M instructions, 24.0M branches, 1328 allocs (~323us)
 func TestStaticFrameAllocBudget(t *testing.T) {
+	skipIfInstrumentedAllocBudget(t)
 	// The budget pins the invariant-locale fast path (root/English "%.Nf").
 	// Under any other display locale the numbers render through x/text's
 	// locale patterns, which allocate per number by design; the budget

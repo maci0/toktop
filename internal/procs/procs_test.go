@@ -277,6 +277,7 @@ func TestFoldScratchDoesNotCarryOneProcessIntoTheNext(t *testing.T) {
 // allocate per process once the buffers have grown to the widest command line
 // seen. The ratchet: the first match may grow the buffer, the rest must not.
 func TestFoldScratchReuseStopsAllocatingPerProcess(t *testing.T) {
+	skipIfInstrumentedAllocBudget(t)
 	scratch := &foldScratch{}
 	long := Info{Name: "firefox", Args: []string{"/usr/lib/firefox/firefox", strings.Repeat("x", 512), "-Profile", "/home/u/p"}}
 	matchEngine(scratch, long)

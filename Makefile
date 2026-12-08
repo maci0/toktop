@@ -695,26 +695,24 @@ test: ## run all tests shuffled (both sqlite tag halves); RACE=0 skips -race
 # and `make ci` runs it, so the local gate and the merge gate are the same
 # list.
 #
-# ASAN_SKIP lists the tests that cannot run here, skipped by name and not by
-# package: TestStaticFrameAllocBudget and TestRedactAnyUserHomeCopiesOnceForAMatch
-# assert exact allocation counts, and -asan swaps Go's allocator for the
-# runtime's own, so the number the assertion reads is the sanitizer's, not the
-# code path's. The budget is a performance ratchet, and the plain loop above
+# Allocation-budget tests skip themselves under an instrumented build (see
+# the skipIfInstrumentedAllocBudget helper in each package's testutil_test.go):
+# -asan swaps Go's allocator for the runtime's own, so the number the
+# assertion reads is the sanitizer's, not the code path's. The budget is a
+# performance ratchet, and the plain loop above
 # still asserts it on the uninstrumented allocator, where the count means what
 # it says. Everything else runs, so an out-of-bounds access anywhere in the
-# tree still fails here.
-# The echo names the skip and why: `go test -skip` filters the names out
-# without printing them, so an -asan run that reports ok reads as every test
-# ran when two did not. `make test` above still asserts them on the
-# uninstrumented allocator.
-ASAN_SKIP := TestStaticFrameAllocBudget|TestRedactAnyUserHomeCopiesOnceForAMatch
+# tree still fails here. Naming the tests here instead let a new budget test
+# fail under -asan for the instrumentation alone, and a budget test named
+# only here never said why it was absent; the in-test skip names the mode.
+# `make test` above still asserts every budget on the uninstrumented allocator.
 .PHONY: test-asan
 test-asan: ## run all tests under the address sanitizer (needs cgo; not combinable with -race)
 	@$(call NEED_CC,go test -asan,)
-	@echo "make test-asan: skipping $(ASAN_SKIP): exact allocation counts read the sanitizer's allocator, not the code path's; make test still asserts them"
+	@echo "make test-asan: allocation-budget tests skip themselves under -asan (their counts read the sanitizer's allocator); make test and make test-pkg RACE=0 still assert them"
 	@$(MAKE) --no-print-directory scripts-env
-	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS_BARE) -asan -shuffle=on -skip '$(ASAN_SKIP)' ./...
-	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS) -asan -shuffle=on -skip '$(ASAN_SKIP)' ./agentusage/...
+	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS_BARE) -asan -shuffle=on ./...
+	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS) -asan -shuffle=on ./agentusage/...
 
 # Same flags and toolchain as `make test`. PKG is required; RUN (or TEST) and
 # TESTTAGS are optional. Unset TESTTAGS on ./agentusage runs both halves of the
@@ -1315,20 +1313,27 @@ check-test-flags: ## fail if a Makefile go test line lost the zone tag, glued a 
 # unguarded spelling). The one allowed bench line is `make bench`'s, which
 # spells `-bench` with no race switch and a `-list` check ahead of it.
 #
-# `-cpuprofile`/`-memprofile`/`-trace` on a `go test` line are the same shape:
-# a profile taken in a race or asan build names instrumented frames the
-# shipped binary does not have. No such line exists today; the guard is here
-# so the first one lands in the mode `make bench` uses or not at all.
+# `-cpuprofile`/`-memprofile`/`-blockprofile`/`-mutexprofile`/`-trace` on a
+# `go test` line are the same shape: a profile taken in a race or asan build
+# names instrumented frames the shipped binary does not have. No such line
+# exists today; the guard is here so the first one lands in the mode
+# `make bench` uses or not at all.
+#
+# The flag spellings cover both forms the go command accepts: `-bench Name`
+# and `-bench=Name` (likewise `-race=true`, `-cpuprofile=x`, `-race_flag`,
+# and a bench line whose first flag is `-benchmem`). Matching only
+# `-bench ` let `-bench=BenchmarkX -race=true` take an instrumented figure
+# past this guard unchecked.
 .PHONY: check-benchmark-modes
 check-benchmark-modes: ## fail if a benchmark/profile command in the Makefile or workflows runs in an instrumented mode, or outside make bench
-	@bad=$$(awk '/^[[:space:]]*#/ || /awk/ { next } (index($$0, "go test") || index($$0, "$$(GO) test")) && (index($$0, "-bench ") || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-trace")) && (index($$0, "-race") || index($$0, "-asan") || index($$0, "race_flag")) { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
+	@bad=$$(awk '/^[[:space:]]*#/ || /awk/ { next } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-blockprofile") || index($$0, "-mutexprofile") || index($$0, "-trace")) && (index($$0, "-race") || index($$0, "-asan") || index($$0, "race_flag") || $$0 ~ /(^|[[:space:]])-msan([[:space:]=]|$$)/) { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
 	if [ -n "$$bad" ]; then \
 		echo "make check-benchmark-modes: these commands take a timing or profile figure in an instrumented build (-race/-asan), so the figure reads against optimized runs as if it were the code slowing down:" >&2; \
 		echo "$$bad" >&2; \
 		echo "  take the figure with 'make bench' (optimized, no -race), which is the only bench line this tree allows" >&2; \
 		exit 1; \
 	fi
-	@stray=$$(awk '/^[[:space:]]*#/ || /awk/ { next } /^bench:/ { inbench=1; next } /^[a-zA-Z_-]+:/ { inbench=0 } (index($$0, "go test") || index($$0, "$$(GO) test")) && index($$0, "-bench ") && !inbench { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
+	@stray=$$(awk '/^[[:space:]]*#/ || /awk/ { next } /^bench:/ { inbench=1; next } /^[a-zA-Z_-]+:/ { inbench=0 } (index($$0, "go test") || index($$0, "$$(GO) test")) && $$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ && !inbench { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
 	if [ -n "$$stray" ]; then \
 		echo "make check-benchmark-modes: these -bench lines take figures outside 'make bench', so nothing checks the regexp matched a benchmark before the run measured nothing:" >&2; \
 		echo "$$stray" >&2; \
