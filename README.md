@@ -17,14 +17,14 @@ toktop ssh://user@box    # watch engines on another host
 ## Install
 
 ```
-CGO_ENABLED=0 go install -tags "sqlite timetzdata" github.com/maci0/toktop/cmd/toktop@latest
+CGO_ENABLED=0 go install -trimpath -buildvcs=false -buildmode=pie -ldflags "-s -w -buildid= -bindnow" -tags "sqlite timetzdata" github.com/maci0/toktop/cmd/toktop@latest
 ```
 
 On Windows the leading assignment is POSIX shell syntax and does not run in
 `cmd.exe`; PowerShell spells the same command:
 
 ```
-$env:CGO_ENABLED=0; go install -tags "sqlite timetzdata" github.com/maci0/toktop/cmd/toktop@latest
+$env:CGO_ENABLED=0; go install -trimpath -buildvcs=false -buildmode=pie -ldflags "-s -w -buildid= -bindnow" -tags "sqlite timetzdata" github.com/maci0/toktop/cmd/toktop@latest
 ```
 
 Building from source needs Go 1.27, the version `go.mod` pins. A
@@ -37,7 +37,11 @@ so the header clock, the feed timestamps and the text report render
 against the same zones a released binary does instead of falling back to
 UTC on a host with no zone files. `CGO_ENABLED=0`
 matches those artifacts too (pure-Go net resolver, no libc); a host with
-gcc would otherwise produce a cgo-linked binary. Or download a binary
+gcc would otherwise produce a cgo-linked binary. The `-trimpath`,
+`-buildvcs=false`, `-buildmode=pie` and `-ldflags` flags in the install
+commands above are the rest of `make build`'s flags (`GO_BUILDFLAGS` and
+`LDFLAGS` in the Makefile): without them `go install` ships a non-PIE binary
+with debug info and a build ID. Or download a binary
 for linux, macOS, and Windows (amd64 + arm64) from the
 [releases](https://github.com/maci0/toktop/releases); each release publishes a
 `checksums.tar.gz` to verify the download against, a provenance attestation

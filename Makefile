@@ -1925,9 +1925,11 @@ require-uv: ## fail unless uv is on PATH at or above UV_MIN
 		exit 1; \
 	fi
 
-# Rebuilds the env when either requirements file moves, or when the pinned
-# interpreter moves, so an edited pin, a corrected hash or a Python bump is
-# picked up without `make clean`. Missing .python-version from the
+# Rebuilds the env when either requirements file moves, when the pinned
+# interpreter moves, when the uv pin in .tool-versions moves, or when this
+# recipe moves, so an edited pin, a corrected hash, a Python or uv bump is
+# picked up without `make clean`. Without .tool-versions/Makefile here a uv
+# bump left a venv the old uv laid out answering every later gate. Missing .python-version from the
 # prerequisites would leave a venv built on the old interpreter in place under
 # a new pin, and every later `make scripts-check` or `make check-yaml` would
 # answer from it. `make test`, `test-pkg` and `test-asan` invoke this first so
@@ -1938,7 +1940,7 @@ require-uv: ## fail unless uv is on PATH at or above UV_MIN
 .PHONY: scripts-env
 scripts-env: $(SCRIPTS_BIN)/.stamp ## Python tool env under dist/, hashes verified
 
-$(SCRIPTS_BIN)/.stamp: scripts/requirements-dev.txt scripts/requirements.txt .python-version
+$(SCRIPTS_BIN)/.stamp: scripts/requirements-dev.txt scripts/requirements.txt .python-version .tool-versions Makefile
 	@$(MAKE) --no-print-directory require-uv
 	@mkdir -p $(DIST)
 	@uv venv --quiet --clear --python $(PY_PIN) $(SCRIPTS_ENV)
