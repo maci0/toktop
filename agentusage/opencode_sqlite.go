@@ -443,7 +443,18 @@ func (o openCodeUntimedSource) sessionsTxMessages(ctx context.Context, tx *sql.T
 func openCodeDBPath() string {
 	data := strings.TrimSpace(os.Getenv(XDGDataHomeEnv))
 	if data == "" {
-		if dir := HomeDir(); dir != "" {
+		// os.UserHomeDir().local/share is the XDG default on Linux and
+		// the spelling opencode documents on POSIX, but on Windows
+		// opencode follows the XDG spec's Windows override and puts
+		// its data under %LOCALAPPDATA% (falling back to %APPDATA%).
+		// The ~/.local/share probe read nothing there on a claimed
+		// platform, so opencode reported no tokens on Windows while
+		// --opencode-db was on. Probe the platform data dir first
+		// when it differs, then the POSIX spelling, so a store a
+		// POSIX tool wrote under a Windows home is still found.
+		if d, err := userDataDir(); err == nil && filepath.IsAbs(d) && d != "" {
+			data = d
+		} else if dir := HomeDir(); dir != "" {
 			data = filepath.Join(dir, ".local", "share")
 		} else {
 			data = ""

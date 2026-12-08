@@ -213,7 +213,14 @@ if [ -n "${BASH_VERSION:-}" ]; then
   done
 elif command -v nc >/dev/null 2>&1; then
   for p in $ports; do
-    nc -z -w 1 127.0.0.1 "$p" >/dev/null 2>&1 && echo "$p"
+    # -z (zero-I/O scan) is an OpenBSD/ncat/BusyBox spelling; the
+    # traditional netcat has no -z and reads the probe as a usage error.
+    # A closed port fails both forms alike, so trying the plain connect
+    # only on -z failure costs one extra probe per closed port and
+    # reports a listening one either way.
+    if nc -z -w 1 127.0.0.1 "$p" >/dev/null 2>&1 || nc -w 1 127.0.0.1 "$p" </dev/null >/dev/null 2>&1; then
+      echo "$p"
+    fi
   done
 fi
 exit 0`)

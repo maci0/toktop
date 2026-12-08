@@ -7,6 +7,7 @@ package agentusage
 
 import (
 	"bufio"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"math"
@@ -217,10 +218,13 @@ func parseHexAddrPort(s string) (netip.AddrPort, bool) {
 	if err != nil || (len(raw) != 4 && len(raw) != 16) {
 		return netip.AddrPort{}, false
 	}
-	// Each 32-bit word is little endian on the platforms this runs on, so the
-	// bytes of every word are reversed to get network order.
+	// Each 32-bit word is in native byte order: the kernel prints the
+	// word's value, so on a little-endian host the bytes reverse to
+	// network order and on a big-endian host they already are. Reading
+	// each word natively and writing it big-endian says that without
+	// naming this host's endianness.
 	for i := 0; i+4 <= len(raw); i += 4 {
-		raw[i], raw[i+1], raw[i+2], raw[i+3] = raw[i+3], raw[i+2], raw[i+1], raw[i]
+		binary.BigEndian.PutUint32(raw[i:i+4], binary.NativeEndian.Uint32(raw[i:i+4]))
 	}
 	addr, ok := netip.AddrFromSlice(raw)
 	if !ok {

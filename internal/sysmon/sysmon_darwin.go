@@ -71,16 +71,20 @@ func sampleLoadDarwin(s *core.SysSample) {
 }
 
 // decodeLoadavg parses kern.loadavg: struct loadavg { int32 ldavg[3]; int32 scale }.
+// The bytes are native order (a sysctl from this host's kernel), so
+// NativeEndian reads them on any host endianness; LittleEndian happened
+// to match every Darwin host shipped today (all little-endian) and
+// would silently misread on a big-endian one.
 func decodeLoadavg(b []byte) (l1, l5, l15 float64) {
 	if len(b) < 16 {
 		return 0, 0, 0
 	}
-	scale := binary.LittleEndian.Uint32(b[12:16])
+	scale := binary.NativeEndian.Uint32(b[12:16])
 	if scale == 0 {
 		return 0, 0, 0
 	}
 	get := func(off int) float64 {
-		v := float64(int32(binary.LittleEndian.Uint32(b[off:off+4]))) / float64(scale)
+		v := float64(int32(binary.NativeEndian.Uint32(b[off:off+4]))) / float64(scale)
 		// The field is signed, so a kernel that has not filled it in (or has
 		// wrapped it) yields a negative load average. Collapse it to zero the
 		// way ParseLoadavg does, rather than printing "ld -0.42".

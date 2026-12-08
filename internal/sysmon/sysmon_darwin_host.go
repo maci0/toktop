@@ -73,7 +73,7 @@ func boottimeWallFallback() time.Duration {
 	if err != nil || len(b) < 8 {
 		return 0
 	}
-	sec := int64(binary.LittleEndian.Uint64(b[:8]))
+	sec := int64(binary.NativeEndian.Uint64(b[:8]))
 	if sec <= 0 {
 		return 0
 	}
