@@ -5,6 +5,7 @@ package sysmon
 import (
 	"cmp"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -619,9 +620,25 @@ func readMilliCBuf(buf []byte, path string) (int, bool) {
 	if err != nil {
 		return 0, false
 	}
-	n, err := f.Read(buf)
-	cerr := f.Close()
-	if err != nil || cerr != nil {
+	// Loop to EOF: one Read may return a short fragment (a FIFO or a
+	// special file answering in pieces), and parsing that fragment as the
+	// whole reading would report the first digits as the temperature.
+	n := 0
+	for n < len(buf) {
+		m, rerr := f.Read(buf[n:])
+		n += m
+		if rerr != nil {
+			if rerr != io.EOF {
+				f.Close()
+				return 0, false
+			}
+			break
+		}
+		if m == 0 {
+			break
+		}
+	}
+	if cerr := f.Close(); cerr != nil {
 		return 0, false
 	}
 	if n == len(buf) {
