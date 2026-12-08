@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -528,19 +527,30 @@ func classify(fam map[string]float64, m *Metrics) {
 	// cache or throughput. Filtering first (case-insensitively, so the common
 	// path allocates nothing) keeps the lowercasing and the sort proportional
 	// to the matches rather than to the exposition.
+	// The map is keyed by the folded name, but only names that reach a branch
+	// below are kept, and the loop below reads each match in sorted order:
+	// collecting the kept names into a slice as they fold (rather than
+	// materializing maps.Keys(lower) into a second slice and sorting it)
+	// keeps one allocation for the names instead of two, and the sort stays
+	// proportional to the matches either way.
 	lower := make(map[string]float64, 16)
+	names := make([]string, 0, 16)
 	for k, v := range fam {
 		n := core.FoldASCII(k)
 		if !classifiable(n) {
 			continue
 		}
+		if _, dup := lower[n]; !dup {
+			names = append(names, n)
+		}
 		lower[n] = v
 	}
+	slices.Sort(names)
 	// Iterate in sorted order: several names can contest one scalar field,
 	// and random map order would flip the winner (and the rendered queue
 	// depth or KV percentage) between polls on identical input. Sorting the
 	// filtered names is the same order sorting all of them would give.
-	for _, n := range slices.Sorted(maps.Keys(lower)) {
+	for _, n := range names {
 		v := lower[n]
 		hasTok := strings.Contains(n, "token")
 		switch {

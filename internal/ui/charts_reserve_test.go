@@ -54,7 +54,10 @@ func TestTimedSeriesReservesOnlyWhatItAppends(t *testing.T) {
 	if got, want := len(tv), n; got != want {
 		t.Errorf("engines-only series len = %d, want %d: the dense grid was appended for a feed that never fills it", got, want)
 	}
-	if got, want := cap(tv), n+core.HistoryLen; got != want {
+	// Engines alone reserve no grid at all: the slice is sized for exactly
+	// the samples it holds, so the reserve that used to pad every frame by
+	// HistoryLen entries (and doubled that slice's allocation) is gone.
+	if got, want := cap(tv), n; got != want {
 		t.Errorf("engines-only series cap = %d, want %d", got, want)
 	}
 

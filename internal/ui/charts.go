@@ -217,12 +217,16 @@ func timedSeries(s core.Snapshot, out bool, cadence time.Duration) []timedVal {
 		vals, _ := historyOf(s.Providers[i], out)
 		n += len(vals)
 	}
-	// The agent block below appends one entry per column of the dense grid,
-	// and that grid is HistoryLen wide whatever the feed retains, so
-	// AgentHistoryLen entries are never appended. Reserving both oversized
-	// the slice by 512 entries per direction, twice a frame, on a run that
-	// holds no agents at all.
-	n += core.HistoryLen
+	// The agent block below appends one entry per column of the dense grid
+	// only when the feed holds an in-window unattributed event, so reserving
+	// the full HistoryLen grid (180 entries, ~5.7 KiB) on every frame --
+	// including engine-only runs that never append it -- wasted the reserve
+	// it was meant to save. Reserve it only when the feed has any event at
+	// all; a stale-only feed still pays the reserve but never grows (it
+	// appends nothing), and the dense grid itself stays lazily allocated.
+	if len(s.Agents) > 0 {
+		n += core.HistoryLen
+	}
 	tv := make([]timedVal, 0, n)
 	var end time.Time
 	for i := range s.Providers {
@@ -246,14 +250,13 @@ func timedSeries(s core.Snapshot, out bool, cadence time.Duration) []timedVal {
 		n := core.HistoryLen
 		hist := agentDenseHist(s.Agents, out, end, n, cadence)
 		engine := len(s.Providers)
-		nonzero := false
-		for _, v := range hist {
-			if v > 0 {
-				nonzero = true
-				break
-			}
-		}
-		if nonzero {
+		// agentDenseHist allocates its grid only on its first in-window
+		// event, so a non-nil grid is already the "some token landed"
+		// answer; scanning it for a nonzero entry re-walked n columns to
+		// re-derive what the allocation said. Grid entries are sums of
+		// positive tokens over a positive cadence, so allocated implies
+		// some entry is positive.
+		if hist != nil {
 			// The dense grid is cadence-spaced from end, so its last sample
 			// lands exactly on end and the max above already covers every
 			// sample appended here. Nothing below re-derives it.
@@ -327,10 +330,11 @@ func compressCum(w, block int, wantBounds bool) ([]time.Duration, time.Duration,
 	var bounds map[int]bool
 	if wantBounds {
 		bounds = make(map[int]bool, w/block+1)
-		for j := range w {
-			if (w-1-j)%block == 0 && j < w-1 {
-				bounds[j] = true
-			}
+		// Bounds are the columns where (w-1-j) is a multiple of block,
+		// excluding the last column: step by block from the first such
+		// column instead of testing every column.
+		for j := (w - 1) % block; j < w-1; j += block {
+			bounds[j] = true
 		}
 	}
 	return cum, total, bounds

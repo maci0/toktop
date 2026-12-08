@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -182,6 +183,19 @@ type AgentEvent struct {
 	Span time.Duration
 }
 
+// nfcCompare compares a and b under NFC. Identical bytes are equal without
+// composing either side: AgentCmp/ProbeCmp run inside the binary search of
+// every feed insert, and the equal-timestamp path compares the same agent,
+// id and model strings repeatedly, so the transform there was per-comparison
+// work for an answer the byte compare already gave. Unequal bytes compose
+// both sides, as before.
+func nfcCompare(a, b string) int {
+	if a == b {
+		return 0
+	}
+	return strings.Compare(norm.NFC.String(a), norm.NFC.String(b))
+}
+
 // hasAgentID reports whether events already contain this id. The empty string
 // never matches, so events without an id are not treated as duplicates of
 // each other. IDs are compared under NFC normalization.
@@ -189,6 +203,10 @@ func hasAgentID(events []AgentEvent, id string) bool {
 	if id == "" {
 		return false
 	}
+	// norm.NFC.String(e.ID) is the identity on already-normalized ids and
+	// allocates nothing for them, so composing id once and comparing
+	// directly is the original cost; nfcCompare's IsNormalString probe
+	// allocates per element and made this scan slower.
 	id = norm.NFC.String(id)
 	return slices.ContainsFunc(events, func(e AgentEvent) bool { return norm.NFC.String(e.ID) == id })
 }
@@ -200,13 +218,13 @@ func AgentCmp(a, b AgentEvent) int {
 	if c := a.At.Compare(b.At); c != 0 {
 		return c
 	}
-	if c := strings.Compare(norm.NFC.String(a.Agent), norm.NFC.String(b.Agent)); c != 0 {
+	if c := nfcCompare(a.Agent, b.Agent); c != 0 {
 		return c
 	}
-	if c := strings.Compare(norm.NFC.String(a.ID), norm.NFC.String(b.ID)); c != 0 {
+	if c := nfcCompare(a.ID, b.ID); c != 0 {
 		return c
 	}
-	return strings.Compare(norm.NFC.String(a.Note), norm.NFC.String(b.Note))
+	return nfcCompare(a.Note, b.Note)
 }
 
 // ProbeSample is one generation-probe result (TTFT and decode rate).
@@ -246,10 +264,23 @@ func ProbeCmp(a, b ProbeSample) int {
 	if c := a.At.Compare(b.At); c != 0 {
 		return c
 	}
-	if c := strings.Compare(CanonicalAgent(a.Addr), CanonicalAgent(b.Addr)); c != 0 {
+	if c := canonicalCompare(a.Addr, b.Addr); c != 0 {
 		return c
 	}
-	return strings.Compare(CanonicalAgent(a.Model), CanonicalAgent(b.Model))
+	return canonicalCompare(a.Model, b.Model)
+}
+
+// canonicalCompare is nfcCompare for ProbeCmp's identity fields, which
+// CanonicalAgent folds (NFC plus ill-formed drop). Well-formed pairs take
+// the allocation-free path; only an ill-formed pair pays CanonicalAgent.
+func canonicalCompare(a, b string) int {
+	if a == b {
+		return 0
+	}
+	if utf8.ValidString(a) && utf8.ValidString(b) {
+		return nfcCompare(a, b)
+	}
+	return strings.Compare(CanonicalAgent(a), CanonicalAgent(b))
 }
 
 // SameProbe reports whether b is a replay of a: the same wave slot
