@@ -19,21 +19,25 @@ files and nothing else.
 | --- | --- | --- |
 | github.com/charmbracelet/bubbletea | MIT | TUI event loop, alt-screen handling, and the key decoding that every interactive control needs. |
 | github.com/charmbracelet/lipgloss | MIT | Style, layout, and color profile detection for the theme in internal/ui. |
-| github.com/klauspost/compress | Apache-2.0, BSD-3-Clause | zstd decode for dsh session stores. stdlib has no zstd, and the zstd payloads there are large enough to matter. |
+| github.com/klauspost/compress | BSD-3-Clause | zstd decode for dsh session stores. stdlib has no zstd, and the zstd payloads there are large enough to matter. The module LICENSE also carries an Apache-2.0 section, but scoped to `gzhttp/*`, which this tree never links; the linked `zstd` package is BSD-3-Clause under the module LICENSE head. |
 | github.com/rivo/uniseg | MIT | Grapheme cluster iteration, so truncation and width never split an emoji or a combining sequence. |
 | golang.org/x/crypto | BSD-3-Clause | SSH client, agent, and known-hosts handling for the remote collector. |
 | golang.org/x/sys | BSD-3-Clause | The host vitals syscalls stdlib does not expose: sysctl, uname and clock reads on Unix, the named-pipe error codes and lazy system DLLs on Windows. |
 | golang.org/x/term | BSD-3-Clause | Raw-mode terminal control and window size. |
 | golang.org/x/text | BSD-3-Clause | Unicode normalization (NFC) and case folding for agent names and paths, which are compared across filesystems that disagree about form. |
-| modernc.org/sqlite | MIT, SQLite public domain | Pure-Go SQLite driver for the crush and opencode session databases, behind the sqlite build tag. CGO stays off so cross-compilation and reproducible builds are unaffected. |
+| modernc.org/sqlite | BSD-3-Clause, SQLite public domain | Pure-Go SQLite driver for the crush and opencode session databases, behind the sqlite build tag. CGO stays off so cross-compilation and reproducible builds are unaffected. |
 
-The klauspost/compress license carries an Apache-2.0 patent grant, and
-modernc.org/sqlite ships the SQLite sources in the public domain. Both are
-compatible with this repository's MIT license; the release SBOM records them per
-release (`make sbom`).
+modernc.org/sqlite ships the SQLite sources in the public domain, and its
+own code is BSD-3-Clause. No linked module here carries an Apache-2.0 patent
+grant in the code the binary links: klauspost/compress's Apache-2.0 section
+covers only its unlinked `gzhttp` package. Both are compatible with this
+repository's MIT license; the release SBOM records them per release
+(`make sbom`), though its license detection reports a single identifier per
+module and mislabels these two multi-license modules, so this table, read
+off each module's LICENSE file, is the record to trust for the grant.
 
-The SBOM records a license identifier per module and nothing else, and MIT,
-BSD-3-Clause and Apache-2.0 each require the notice or the license itself to
+The SBOM records a license identifier per module and nothing else, and MIT
+and BSD-3-Clause each require the notice or the license itself to
 travel with redistributed bytes. So the texts ship too: `make licenses` copies
 every license file each linked module ships out of the module cache into
 `dist/toktop_<version>_licenses.txt`, one section per such file, and
@@ -183,7 +187,9 @@ the runner image carrying them.
 ## System tools, recapture and deploy only
 
 `magick` (ImageMagick 7) and `avifenc` (libavif) encode the site and README
-captures in `make site-assets` and `make readme-assets`; `curl` polls the
+captures in `make site-assets` and `make readme-assets`; `tmux` captures the
+live frame the README screenshot recipe renders (`make screenshot` consumes
+its `capture-pane -e -p` output; see CONTRIBUTING.md); `curl` polls the
 Worker's `/health` endpoint in `make site-deploy` and `make site-rollback`.
 None is fetched by a recipe or linked into a release: each is taken from the
 operator's machine, and a machine without them still passes the merge gates.
