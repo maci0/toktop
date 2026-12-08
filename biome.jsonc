@@ -79,12 +79,17 @@
       // a node: import there is a test harness detail, not a bundle-bloat
       // defect. The awaits are the same: each case sets up a fake asset store
       // and reads the answer before the next one replaces it, so the
-      // sequential await is what makes the assertions independent.
+      // sequential await is what makes the assertions independent. A regex
+      // literal inside one test is recompiled once per run, not once per
+      // request, so useTopLevelRegex buys nothing there; the worker itself
+      // keeps the rule, where a literal in a handler is recompiled on every
+      // request. worker.fuzz.test.js already passes the rule at top level,
+      // so it stays held to it.
       "includes": ["site/worker.test.js"],
       "linter": {
         "rules": {
           "correctness": { "noNodejsModules": "off" },
-          "performance": { "noAwaitInLoops": "off" }
+          "performance": { "noAwaitInLoops": "off", "useTopLevelRegex": "off" }
         }
       }
     }

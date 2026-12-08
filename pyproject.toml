@@ -56,11 +56,12 @@ ignore = ["COM812"]
 # threshold is set: ruff reports nothing above a default of no limit, so
 # selecting the group was a claim the analyzer never checked. The number is
 # the tree's own maximum, measured with the group forced on: main and render
-# are both at 9, the next function is 5. That is the strictest cap the tree
-# passes today, so the two sit at the line and a branch added to either of
-# them fails the gate instead of quietly growing.
+# are both at 6 after their geometry and capture reads moved to helpers, the
+# next function is 5. That is the strictest cap the tree passes today, so
+# the two sit at the line and a branch added to either of them fails the
+# gate instead of quietly growing.
 [tool.ruff.lint.mccabe]
-max-complexity = 9
+max-complexity = 6
 
 [tool.ruff.lint.pydocstyle]
 # The docstrings here use Google sections (Args:, Returns:, Raises:), which is

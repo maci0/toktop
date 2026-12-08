@@ -355,6 +355,71 @@ def parse_optional(args: list[str]) -> tuple[int, int, int]:
     return scale, cols, rows
 
 
+def _require_between(name: str, value: int, low: int, high: int) -> None:
+    """Exit 2 unless value is within [low, high], naming the argument."""
+    if value < low:
+        print(f"screenshot.py: {name} must be >= {low}, got {value}", file=sys.stderr)
+        raise SystemExit(2)
+    if value > high:
+        print(f"screenshot.py: {name} must be <= {high}, got {value}", file=sys.stderr)
+        raise SystemExit(2)
+
+
+def _validate_geometry(scale: int, cols: int, rows: int) -> None:
+    """Refuse geometry the image allocation or the parser cannot take."""
+    _require_between("scale", scale, 1, MAX_SCALE)
+    _require_between("cols", cols, 0, MAX_COLS)
+    _require_between("rows", rows, 0, MAX_ROWS)
+
+
+def _read_capture(src: str) -> bytes:
+    """Read the capture at src, refusing a file past the size cap."""
+    try:
+        with Path(src).open("rb") as fh:
+            data = fh.read(MAX_CAPTURE_BYTES + 1)
+    except OSError as e:
+        print(f"screenshot.py: {src}: {e}", file=sys.stderr)
+        raise SystemExit(1) from e
+    if len(data) > MAX_CAPTURE_BYTES:
+        print(
+            f"screenshot.py: {src}: capture exceeds {MAX_CAPTURE_BYTES} bytes",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    return data.rstrip(b"\r\n")
+
+
+def _measure_geometry(
+    src: str, lines: list[bytes], cols: int, rows: int
+) -> tuple[int, int]:
+    """Measure autodetected geometry and refuse it past the same caps."""
+    if cols <= 0:
+        # Count display columns after stripping escapes: braille dots are 3
+        # UTF-8 bytes, and a CJK, Hangul or fullwidth glyph is one character
+        # occupying two terminal cells. len() of the decoded line counted
+        # both as one, so a row of Japanese model names measured a third
+        # short, pyte truncated it at that width, and every cell past the
+        # cut was dropped from the image -- a screenshot that silently lost
+        # the right-hand part of the dashboard it was made to show.
+        cols = max(
+            display_width(ANSI_RE.sub(b"", ln).decode("utf-8", "replace"))
+            for ln in lines
+        )
+    if rows <= 0:
+        rows = len(lines)
+    # Measured geometry lands in the same caps: a capture wider or taller
+    # than any terminal multiplies into the image just as an explicit
+    # cols/rows past the cap would.
+    if cols > MAX_COLS or rows > MAX_ROWS:
+        print(
+            f"screenshot.py: {src}: capture is {cols}x{rows} cells, "
+            f"past the {MAX_COLS}x{MAX_ROWS} bound",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    return cols, rows
+
+
 def main() -> None:
     """Validate the command line and render the capture."""
     args = sys.argv[1:]
@@ -390,24 +455,7 @@ def main() -> None:
     # values of #{pane_width} #{pane_height} from the capturing tmux session.
     # 0 in either means autodetect from the capture, so zero stays valid.
     scale, cols, rows = parse_optional(args)
-    if scale < 1:
-        print(f"screenshot.py: scale must be >= 1, got {scale}", file=sys.stderr)
-        raise SystemExit(2)
-    if cols < 0:
-        print(f"screenshot.py: cols must be >= 0, got {cols}", file=sys.stderr)
-        raise SystemExit(2)
-    if rows < 0:
-        print(f"screenshot.py: rows must be >= 0, got {rows}", file=sys.stderr)
-        raise SystemExit(2)
-    if scale > MAX_SCALE:
-        print(f"screenshot.py: scale must be <= {MAX_SCALE}, got {scale}", file=sys.stderr)
-        raise SystemExit(2)
-    if cols > MAX_COLS:
-        print(f"screenshot.py: cols must be <= {MAX_COLS}, got {cols}", file=sys.stderr)
-        raise SystemExit(2)
-    if rows > MAX_ROWS:
-        print(f"screenshot.py: rows must be <= {MAX_ROWS}, got {rows}", file=sys.stderr)
-        raise SystemExit(2)
+    _validate_geometry(scale, cols, rows)
     render(src, out, scale, cols, rows)
 
 
@@ -431,45 +479,13 @@ def render(src: str, out: str, scale: int, cols: int, rows: int) -> None:
         )
         raise SystemExit(1) from e
 
-    try:
-        # Bounded read: a capture is one terminal screen (kilobytes), so a
-        # file past the cap is not a capture and reading it whole only
-        # spends memory the render would then fail on anyway.
-        with Path(src).open("rb") as fh:
-            data = fh.read(MAX_CAPTURE_BYTES + 1)
-    except OSError as e:
-        print(f"screenshot.py: {src}: {e}", file=sys.stderr)
-        raise SystemExit(1) from e
-    if len(data) > MAX_CAPTURE_BYTES:
-        print(f"screenshot.py: {src}: capture exceeds {MAX_CAPTURE_BYTES} bytes", file=sys.stderr)
-        raise SystemExit(1)
-    data = data.rstrip(b"\r\n")
+    # Bounded read: a capture is one terminal screen (kilobytes), so a file
+    # past the cap is not a capture and reading it whole only spends memory
+    # the render would then fail on anyway.
+    data = _read_capture(src)
 
     lines = [ln.rstrip(b"\r") for ln in data.split(b"\n")]
-    if cols <= 0:
-        # Count display columns after stripping escapes: braille dots are 3
-        # UTF-8 bytes, and a CJK, Hangul or fullwidth glyph is one character
-        # occupying two terminal cells. len() of the decoded line counted
-        # both as one, so a row of Japanese model names measured a third
-        # short, pyte truncated it at that width, and every cell past the
-        # cut was dropped from the image -- a screenshot that silently lost
-        # the right-hand part of the dashboard it was made to show.
-        cols = max(
-            display_width(ANSI_RE.sub(b"", ln).decode("utf-8", "replace"))
-            for ln in lines
-        )
-    if rows <= 0:
-        rows = len(lines)
-    # Measured geometry lands in the same caps: a capture wider or taller
-    # than any terminal multiplies into the image just as an explicit
-    # cols/rows past the cap would.
-    if cols > MAX_COLS or rows > MAX_ROWS:
-        print(
-            f"screenshot.py: {src}: capture is {cols}x{rows} cells, "
-            f"past the {MAX_COLS}x{MAX_ROWS} bound",
-            file=sys.stderr,
-        )
-        raise SystemExit(1)
+    cols, rows = _measure_geometry(src, lines, cols, rows)
     # Rejoin with CRLF: capture-pane trims trailing spaces, so bare \n would
     # start each row at the previous row's final column instead of col 0.
     text = b"\r\n".join(lines).decode("utf-8", errors="replace")
