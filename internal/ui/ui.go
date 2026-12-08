@@ -146,6 +146,32 @@ func (m Model) instant(tick time.Time) time.Time {
 	return m.now()
 }
 
+// simClock reports whether this model's stamps are a simulated timeline (a
+// demo run, or any run a caller drives through SetNow) rather than the
+// viewer's wall clock. On a simulated timeline the display zone is the
+// timeline's own, not the process zone: a replayed frame must read the same
+// bytes on a machine in another zone, or the seed plus origin does not
+// replay the run. A live run keeps the viewer's zone, under which feed
+// stamps from senders in other zones already read. See displayTime.
+func (m Model) simClock() bool {
+	return m.cfg.Demo || m.now != nil
+}
+
+// displayTime is the zone the header and feed stamps are rendered in: the
+// stamp's own zone on a simulated timeline, the viewer's zone (Local) on a
+// live one. The timeline's stamps carry the origin's zone — demo.NewSource
+// stamps in the location of the origin it was handed, and a UTC origin
+// formats in UTC — so the same seed and origin draw the same header on
+// every machine. Local() here instead made the header the one field of a
+// replayed frame that differed between two machines, and the header is the
+// first field a diff names.
+func displayTime(at time.Time, sim bool) time.Time {
+	if sim {
+		return at
+	}
+	return at.Local()
+}
+
 // noticeTTL is how long a "that key does nothing here" explanation stays on
 // the footer line. Long enough to read: the notice answers a key that changed
 // nothing on screen, so the reader has to look away from where they were

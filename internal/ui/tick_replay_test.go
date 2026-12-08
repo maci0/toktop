@@ -84,3 +84,53 @@ func TestLiveDashboardTicksOnTheWallClock(t *testing.T) {
 		t.Errorf("header clock = %v, want the tick instant %v", got, wall)
 	}
 }
+
+// A replayed frame must read the same bytes in every process zone: the
+// header and feed stamps render in the timeline's own zone (the origin's),
+// not Local(), so a capture taken under one TZ replays under another. The
+// live run beside it keeps the viewer's zone. A fixed-zone origin makes the
+// two readings differ on any machine whose Local is not that zone, and
+// where Local happens to equal it the assertions still pin the sim value.
+func TestDemoStampsIgnoreProcessZone(t *testing.T) {
+	zone := time.FixedZone("replay", 5*3600)
+	origin := time.Date(2026, 1, 2, 3, 4, 5, 0, zone)
+	ev := core.AgentEvent{
+		At: origin, Agent: "claude", Kind: "turn",
+		PromptTokens: 10, OutputTokens: 5,
+	}
+	snap := core.Snapshot{
+		At:        origin,
+		Uptime:    time.Minute,
+		Providers: []core.ProviderSnapshot{{Label: "ollama", Addr: "127.0.0.1:11434", OK: true, OutTokPS: 10}},
+		Agents:    []core.AgentEvent{ev},
+	}
+
+	render := func(cfg Config) string {
+		m := New(cfg, nil)
+		if cfg.Demo {
+			m.SetNow(func() time.Time { return origin })
+		}
+		m.w, m.h, m.ready = 110, 36, true
+		nm, _ := m.Update(snapMsg(snap))
+		m = nm.(Model)
+		return strip(m.View())
+	}
+
+	demoOut := render(Config{Version: "t", Demo: true, DemoSeed: 7, DemoOrigin: origin})
+	if want := origin.Format("15:04:05"); !strings.Contains(demoOut, want) {
+		t.Fatalf("demo header does not read %s in the timeline zone:\n%s", want, demoOut)
+	}
+	plain := PlainTextFrame(Config{Version: "t", Demo: true, DemoSeed: 7, DemoOrigin: origin}, snap)
+	if want := origin.Format("15:04:05"); !strings.Contains(plain, want) {
+		t.Fatalf("demo plain feed does not read %s in the timeline zone:\n%s", want, plain)
+	}
+	if origin.Format("15:04:05") != origin.Local().Format("15:04:05") {
+		liveOut := render(Config{Version: "t"})
+		if want := origin.Local().Format("15:04:05"); !strings.Contains(liveOut, want) {
+			t.Fatalf("live header does not read %s in the viewer zone:\n%s", want, liveOut)
+		}
+		if foreign := origin.Format("15:04:05"); strings.Contains(liveOut, foreign) {
+			t.Fatalf("live header still in stamp zone %q:\n%s", foreign, liveOut)
+		}
+	}
+}

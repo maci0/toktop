@@ -50,7 +50,7 @@ func (m Model) renderFeed() string {
 		}
 	}
 	rest := feedIn - len(lines)
-	lines = append(lines, feedLines(m.snap.Agents, rest, w)...)
+	lines = append(lines, feedLines(m.snap.Agents, rest, w, m.simClock())...)
 	if len(lines) == 0 {
 		lines = append(lines, m.feedEmptyLines(w)...)
 	}
@@ -187,19 +187,21 @@ var kindMarks = map[string]struct {
 }
 
 // feedLines renders the newest n events oldest-first, so a feed panel reads
-// top down like a log tail with the newest line at the bottom.
-func feedLines(events []core.AgentEvent, n, w int) []string {
+// top down like a log tail with the newest line at the bottom. sim is the
+// model's simulated-timeline flag (see displayTime): feedLine stamps in the
+// timeline's own zone when it holds, the viewer's zone otherwise.
+func feedLines(events []core.AgentEvent, n, w int, sim bool) []string {
 	if n <= 0 || len(events) == 0 {
 		return nil
 	}
 	out := make([]string, 0, min(n, len(events)))
 	for _, ev := range events[max(len(events)-n, 0):] {
-		out = append(out, clip(feedLine(ev), w))
+		out = append(out, clip(feedLine(ev, sim), w))
 	}
 	return out
 }
 
-func feedLine(ev core.AgentEvent) string {
+func feedLine(ev core.AgentEvent, sim bool) string {
 	mark := kindMarks[ev.Kind]
 	if mark.icon == "" {
 		mark = struct {
@@ -217,8 +219,10 @@ func feedLine(ev core.AgentEvent) string {
 	}
 	parts := []string{
 		// Event timestamps come from external senders and may carry any
-		// zone (or none, which decodes as UTC); render the viewer's clock.
-		styleDim.Render(ev.At.Local().Format("15:04:05")),
+		// zone (or none, which decodes as UTC); render the viewer's clock
+		// on a live run, and the timeline's own zone on a simulated one,
+		// so a replayed feed reads the same bytes in every zone.
+		styleDim.Render(displayTime(ev.At, sim).Format("15:04:05")),
 		st.Render(icon + " " + name),
 		styleDim.Render(shorten(core.SingleLine(ev.Model), 20)),
 		tok,

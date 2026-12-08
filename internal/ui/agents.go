@@ -258,7 +258,7 @@ func (m Model) renderAgentsOnly() string {
 	if m.feedDown != "" {
 		feed = append(feed, m.feedEmptyLines(w)...)
 	}
-	feed = append(feed, feedLines(m.snap.Agents, max(feedIn-len(feed), 0), w)...)
+	feed = append(feed, feedLines(m.snap.Agents, max(feedIn-len(feed), 0), w, m.simClock())...)
 	if m.feedDown != "" && len(feed) < feedIn {
 		// The way out, in the slack the events left: this view has no setup
 		// card to carry it. It names no subsystem: the remedy differs by

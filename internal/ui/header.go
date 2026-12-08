@@ -78,7 +78,7 @@ func (m Model) renderHeader() string {
 	}
 	// Ticks and snapshot stamps may carry UTC or a sender offset; show the
 	// viewer's clock, matching feedLine.
-	right += styleDim.Render(m.clock.Local().Format("15:04:05"))
+	right += styleDim.Render(displayTime(m.clock, m.simClock()).Format("15:04:05"))
 	left := fitSegments(segs, m.w-widthOf(right)-1)
 	return joinSpread(left, right, m.w)
 }

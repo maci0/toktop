@@ -96,7 +96,7 @@ func TestFeedLinesNewestLast(t *testing.T) {
 			At: base.Add(time.Duration(i) * time.Second), Agent: fmt.Sprintf("ev%d", i), Kind: "turn",
 		})
 	}
-	lines := feedLines(events, 4, 80)
+	lines := feedLines(events, 4, 80, false)
 	if len(lines) != 4 {
 		t.Fatalf("lines = %d, want 4", len(lines))
 	}

@@ -382,7 +382,7 @@ func TestHeaderClockRendersInLocalZone(t *testing.T) {
 func TestFeedLineRendersEventTimeInLocalZone(t *testing.T) {
 	at := time.Date(2026, 8, 24, 23, 30, 5, 0, time.FixedZone("sender", 5*3600+1800))
 	ev := core.AgentEvent{At: at, Agent: "ci-bot", Kind: "turn"}
-	line := strip(feedLine(ev))
+	line := strip(feedLine(ev, false))
 	want := at.Local().Format("15:04:05")
 	if !strings.Contains(line, want) {
 		t.Fatalf("feedLine time = line %q, want it to show local %q", line, want)
@@ -395,8 +395,8 @@ func TestFeedLineTokenArrowsMatchHeader(t *testing.T) {
 	line := strip(feedLine(core.AgentEvent{
 		At: time.Now(), Agent: "claude", Kind: "turn",
 		PromptTokens: 4200, OutputTokens: 310,
-	}))
-	if !strings.Contains(line, "▲310") || !strings.Contains(line, "▼" + localeDecimal("4.2k")) {
+	}, false))
+	if !strings.Contains(line, "▲310") || !strings.Contains(line, "▼"+localeDecimal("4.2k")) {
 		t.Errorf("feed line arrows = %q, want ▲ output then ▼ prompt", line)
 	}
 	if strings.Contains(line, "↑") || strings.Contains(line, "↓") {
@@ -2595,7 +2595,7 @@ func TestProbeResultShownOnCompactPane(t *testing.T) {
 		Providers: []core.ProviderSnapshot{{Label: "ollama", OK: true}},
 		Probes:    []core.ProbeSample{{At: time.Now(), Model: "llama3", TokPS: 42, TTFTms: 310, OK: true}},
 	}
-	if out := strip(m.View()); !strings.Contains(out, "probe 310ms " + localeDecimal("42.0") + " tok/s") {
+	if out := strip(m.View()); !strings.Contains(out, "probe 310ms "+localeDecimal("42.0")+" tok/s") {
 		t.Errorf("compact pane missing probe result:\n%s", out)
 	}
 }
@@ -2755,7 +2755,7 @@ func TestProbeResultShownInAgentsViewTitle(t *testing.T) {
 			OK:     true,
 		}},
 	}
-	if out := strip(m.View()); !strings.Contains(out, "probe 310ms " + localeDecimal("42.0") + " tok/s") {
+	if out := strip(m.View()); !strings.Contains(out, "probe 310ms "+localeDecimal("42.0")+" tok/s") {
 		t.Errorf("renderAgentsOnly missing probe result:\n%s", out)
 	}
 
