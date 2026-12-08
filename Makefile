@@ -28,19 +28,19 @@ RELEASE_ASSETS  = $(SBOM_ASSET) $(BUILDINFO_ASSET) $(LICENSES_ASSET) $(LICENSE_A
 # unannounced.
 CHECK_CHANGELOG = if [ '$(VERSION)' = 'dev' ]; then echo "make: check-changelog skipping: VERSION=dev carries no version to verify CHANGELOG.md against" >&2; fi; \
 if [ '$(VERSION)' != 'dev' ]; then \
-	awk -v v='$(VERSION)' 'index($$0, "\#\# [" v "] ") == 1 || $$0 == "\#\# [" v "]" {f=1} END{exit !f}' CHANGELOG.md || { echo "make: CHANGELOG.md missing '\#\# [$(VERSION)]' section" >&2; exit 1; }; \
+	awk -v v='$(VERSION)' 'index($$0, "\x23\x23 [" v "] ") == 1 || $$0 == "\x23\x23 [" v "]" {f=1} END{exit !f}' CHANGELOG.md || { echo "make: CHANGELOG.md missing '\#\# [$(VERSION)]' section" >&2; exit 1; }; \
 	awk -v v='$(VERSION)' 'index($$0, "[Unreleased]: ") == 1 {f=1} END{exit !f}' CHANGELOG.md || { echo "make: CHANGELOG.md missing '[Unreleased]:' link reference" >&2; exit 1; }; \
-	awk '$$0 == "\#\# [Unreleased]" {f=1} END{exit !f}' CHANGELOG.md || { echo "make: CHANGELOG.md is missing the '\#\# [Unreleased]' stub the next release fills" >&2; exit 1; }; \
-	awk -v v='$(VERSION)' '(index($$0, "\#\# [" v "] ") == 1 || $$0 == "\#\# [" v "]") && $$0 !~ /- [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/ {d=1} END{exit d}' CHANGELOG.md || { echo "make: CHANGELOG.md '\#\# [$(VERSION)]' heading carries no release date" >&2; exit 1; }; \
+	awk '$$0 == "\x23\x23 [Unreleased]" {f=1} END{exit !f}' CHANGELOG.md || { echo "make: CHANGELOG.md is missing the '\#\# [Unreleased]' stub the next release fills" >&2; exit 1; }; \
+	awk -v v='$(VERSION)' '(index($$0, "\x23\x23 [" v "] ") == 1 || $$0 == "\x23\x23 [" v "]") && $$0 !~ /- [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/ {d=1} END{exit d}' CHANGELOG.md || { echo "make: CHANGELOG.md '\#\# [$(VERSION)]' heading carries no release date" >&2; exit 1; }; \
 	awk -v v='$(VERSION)' 'index($$0, "[" v "]: ") == 1 {f=1} END{exit !f}' CHANGELOG.md || { echo "make: CHANGELOG.md missing '[$(VERSION)]:' link reference" >&2; exit 1; }; \
 	awk -v v='$(VERSION)' 'index($$0, "[" v "]: ") == 1 && $$0 !~ "compare/.*v" v "$$" {f=1} END{exit f}' CHANGELOG.md || { echo "make: CHANGELOG.md '[$(VERSION)]:' link does not end at tag v$(VERSION)" >&2; exit 1; }; \
 	awk '/^\#\# \[Unreleased\]/{f=1;next} /^\#\# \[/{f=0} f && /^- /{n++} END{exit (n>0)}' CHANGELOG.md || { echo "make: CHANGELOG.md still has entries under [Unreleased]; move them under [$(VERSION)] first" >&2; exit 1; }; \
-	awk -v v='$(VERSION)' 'index($$0, "\#\# [" v "]") == 1 {f=1;next} /^\#\# \[/{f=0} f && /^- /{n++} END{exit (n==0)}' CHANGELOG.md || { echo "make: CHANGELOG.md section for $(VERSION) has no entries; a release ships notes or does not ship" >&2; exit 1; }; \
-	awk -v v='$(VERSION)' 'index($$0, "\#\# [" v "]") == 1 {f=1;next} /^\#\# \[/{f=0} f && /^\#\#\# /{if (seen[$$0]++) d=1} END{exit (d==1)}' CHANGELOG.md || { echo "make: CHANGELOG.md section for $(VERSION) repeats an impact heading; one heading per impact" >&2; exit 1; }; \
+	awk -v v='$(VERSION)' 'index($$0, "\x23\x23 [" v "]") == 1 {f=1;next} /^\#\# \[/{f=0} f && /^- /{n++} END{exit (n==0)}' CHANGELOG.md || { echo "make: CHANGELOG.md section for $(VERSION) has no entries; a release ships notes or does not ship" >&2; exit 1; }; \
+	awk -v v='$(VERSION)' 'index($$0, "\x23\x23 [" v "]") == 1 {f=1;next} /^\#\# \[/{f=0} f && /^\#\#\# /{if (seen[$$0]++) d=1} END{exit (d==1)}' CHANGELOG.md || { echo "make: CHANGELOG.md section for $(VERSION) repeats an impact heading; one heading per impact" >&2; exit 1; }; \
 	awk -v v='$(VERSION)' 'BEGIN{ n=v; sub(/[-+].*$$/, "", n); if (n !~ /^[0-9]+\.[0-9]+\.[0-9]+$$/) exit 0 } \
-		index($$0, "\#\# [" v "]") == 1 {f=1; next} \
-		/^\#\# \[/ {if (f==1 && $$0 != "\#\# [Unreleased]") {f=0; if (match($$0, /\#\# \[[0-9]+\.[0-9]+\.[0-9]+\]/)) prev=substr($$0, RSTART+4, RLENGTH-5)} next} \
-		f==1 && $$0 == "\#\#\# Breaking" {breaking=1} \
+		index($$0, "\x23\x23 [" v "]") == 1 {f=1; next} \
+		/^\#\# \[/ {if (f==1 && $$0 != "\x23\x23 [Unreleased]") {f=0; if (match($$0, /\#\# \[[0-9]+\.[0-9]+\.[0-9]+\]/)) prev=substr($$0, RSTART+4, RLENGTH-5)} next} \
+		f==1 && $$0 == "\x23\x23\x23 Breaking" {breaking=1} \
 		END { \
 			if (!breaking || prev == "") exit 0; \
 			split(n, a, "."); split(prev, b, "."); \
@@ -154,7 +154,7 @@ CHECK_API = if [ '$(VERSION)' = 'dev' ]; then echo "make: check-api skipping: VE
 			else \
 				echo "make: $(VERSION) removes from $$pkg, what $$base exported (a minor bump, so this is allowed):" >&2; \
 				printf '%s\n' "$$gone" | sed 's/^/  /' >&2; \
-				if awk -v v='$(VERSION)' 'BEGIN{b=0} index($$0, "\#\# [" v "]") == 1 {f=1; next} /^\#\# \[/ {f=0} f && /^\#\#\# Breaking$$/ {b=1} END{exit (b==0)}' CHANGELOG.md; then \
+				if awk -v v='$(VERSION)' 'BEGIN{b=0} index($$0, "\x23\x23 [" v "]") == 1 {f=1; next} /^\#\# \[/ {f=0} f && /^\#\#\# Breaking$$/ {b=1} END{exit (b==0)}' CHANGELOG.md; then \
 					echo "  recorded under the 'Breaking' heading in CHANGELOG.md" >&2; \
 				else \
 					echo "  and CHANGELOG.md has no 'Breaking' heading under its $(VERSION) section" >&2; \
