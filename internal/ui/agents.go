@@ -88,7 +88,7 @@ func agentSummary(rates []core.AgentRate) string {
 		// on disk; they pass the terminal sanitizer like every other
 		// untrusted field (feedLine does the same at render time).
 		name := core.SingleLine(r.Agent)
-		cell := styleValue.Render(name)
+		cell := wrap(valueFgRun(cText), name)
 		switch {
 		case r.ViaEngine != "":
 			cell += " " + dim("via "+shorten(core.SingleLine(r.ViaEngine), 16))
@@ -173,7 +173,7 @@ func agentRows(rates []core.AgentRate, now time.Time) []string {
 	}
 	out := make([]string, 0, len(rates))
 	for i := range rates {
-		out = append(out, "  "+padTo(styleValue.Render(names[i]), nameW)+
+		out = append(out, "  "+padTo(wrap(valueFgRun(cText), names[i]), nameW)+
 			"  "+padTo(rateCells[i], rateW)+"  "+padStart(tokCells[i], tokW)+"  "+sinceCells[i])
 	}
 	return out
@@ -185,7 +185,7 @@ func agentMiniLine(r core.AgentRate) string {
 	// an engine-routed agent is named where the rate would go, never in
 	// addition to it. The engine's own row already counts those tokens.
 	name := core.SingleLine(r.Agent)
-	line := styleValue.Render(name) + " "
+	line := wrap(valueFgRun(cText), name) + " "
 	switch {
 	case r.ViaEngine != "":
 		line += dim("via " + shorten(core.SingleLine(r.ViaEngine), 16))

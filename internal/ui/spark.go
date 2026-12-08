@@ -97,7 +97,26 @@ type rgb struct {
 // map for the life of the process.
 type colorMemo[T any] struct {
 	mu    sync.Mutex
-	items map[string]T
+	items map[memoKey]T
+}
+
+// memoKey is a memo entry's identity: the color and, for the escape-run
+// memos, the termenv profile its run was resolved under. A run resolved
+// under Ascii is empty, so a memo that ignored the profile handed plain
+// cells to a TrueColor frame (and the reverse) once anything switched
+// profiles mid-process: the test suite does, and a renderer reprofiled by
+// its embedding program would. Parsing memos pass profile 0: a parsed
+// color means the same under every profile.
+type memoKey struct {
+	profile byte
+	color   string
+}
+
+// fgKey is the load key for a color's escape run under the active profile.
+// The profile is termenv.Profile's value, which fits a byte, so the key
+// stays allocation-free.
+func fgKey(c lipgloss.Color) memoKey {
+	return memoKey{profile: byte(lipgloss.ColorProfile()), color: string(c)}
 }
 
 // cap is where a memo drops itself. Sized above the palette a dashboard
@@ -105,6 +124,10 @@ type colorMemo[T any] struct {
 const colorMemoCap = 512
 
 func (m *colorMemo[T]) load(key string, build func() T) T {
+	return m.loadKey(memoKey{color: key}, build)
+}
+
+func (m *colorMemo[T]) loadKey(key memoKey, build func() T) T {
 	m.mu.Lock()
 	if v, ok := m.items[key]; ok {
 		m.mu.Unlock()
@@ -114,7 +137,7 @@ func (m *colorMemo[T]) load(key string, build func() T) T {
 	v := build()
 	m.mu.Lock()
 	if m.items == nil {
-		m.items = make(map[string]T, colorMemoCap)
+		m.items = make(map[memoKey]T, colorMemoCap)
 	}
 	if len(m.items) >= colorMemoCap {
 		clear(m.items)
@@ -148,14 +171,14 @@ var (
 
 // fgRun is a plain foreground: the gauge bars and the swap meter.
 func fgRun(c lipgloss.Color) [2]string {
-	return plainFore.load(string(c), func() [2]string {
+	return plainFore.loadKey(fgKey(c), func() [2]string {
 		return styleSides(lipgloss.NewStyle().Foreground(c))
 	})
 }
 
 // boldFgRun is the bold foreground the temperature readings are drawn in.
 func boldFgRun(c lipgloss.Color) [2]string {
-	return boldFore.load(string(c), func() [2]string {
+	return boldFore.loadKey(fgKey(c), func() [2]string {
 		return styleSides(lipgloss.NewStyle().Bold(true).Foreground(c))
 	})
 }
@@ -163,7 +186,7 @@ func boldFgRun(c lipgloss.Color) [2]string {
 // valueFgRun is the value style's own foreground, which the header and the
 // per-agent rates take a heat color on.
 func valueFgRun(c lipgloss.Color) [2]string {
-	return valueFore.load(string(c), func() [2]string {
+	return valueFore.loadKey(fgKey(c), func() [2]string {
 		return styleSides(styleValue.Foreground(c))
 	})
 }
@@ -257,7 +280,7 @@ func BrailleChart(vals []float64, w, h int, st ChartStyle) string {
 			f := 0.30 + 0.70*(float64(cx)/denom)
 			col = fadeClamped(col, f, minGraphicContrast)
 		}
-		colSides[cx] = sideMemo.load(string(col), func() [2]string {
+		colSides[cx] = sideMemo.loadKey(fgKey(col), func() [2]string {
 			return styleSides(lipgloss.NewStyle().Foreground(col))
 		})
 	}
@@ -318,7 +341,11 @@ func GaugeBar(pct float64, w int, heat func(float64) lipgloss.Color) string {
 	// still rounds to no cells, which is the bar's own granularity.
 	filled := min(int(math.Round(pct/100*float64(w))), w)
 	sides := fgRun(heat(pct))
-	bar := wrap(sides, strings.Repeat("━", filled)) + styleDim.Render(strings.Repeat("─", w-filled))
+	// The dim remainder takes the same memoized escape run as the filled
+	// part: styleDim is a plain foreground in cDim, so fgRun(cDim) is its
+	// prefix and suffix, and a Render here re-measured a one-rune rule on
+	// every gauge of every frame.
+	bar := wrap(sides, strings.Repeat("━", filled)) + wrap(fgRun(cDim), strings.Repeat("─", w-filled))
 	return bar + " " + fmtPct(pct)
 }
 

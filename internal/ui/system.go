@@ -50,7 +50,7 @@ func (m Model) renderSystem() string {
 				wrap(fgRun(mb.color()), mb.markPrefix()+fmtPct(swPct)))
 		}
 		if sy.Load1 > 0 || sy.Load5 > 0 || sy.Load15 > 0 {
-			vitals = append(vitals, dim("ld ")+styleValue.Render(fmtDec(sy.Load1, 1)+"/"+fmtDec(sy.Load5, 1)+"/"+fmtDec(sy.Load15, 1)))
+			vitals = append(vitals, dim("ld ")+wrap(valueFgRun(cText), fmtDec(sy.Load1, 1)+"/"+fmtDec(sy.Load5, 1)+"/"+fmtDec(sy.Load15, 1)))
 		}
 	}
 	vitals = append(vitals, gpuSegments(sy)...)
@@ -268,7 +268,7 @@ func gpuSegment(g core.GPUDevice) string {
 		b.WriteString(dim(shorten(core.SanitizeText(g.Name), 16)))
 	}
 	if g.PowerW > 0 {
-		b.WriteString(" " + styleWarn.Render(fmtDec(g.PowerW, 0) + "W"))
+		b.WriteString(" " + styleWarn.Render(fmtDec(g.PowerW, 0)+"W"))
 	}
 	return b.String()
 }

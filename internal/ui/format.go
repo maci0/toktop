@@ -7,6 +7,7 @@ package ui
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -56,6 +57,17 @@ var numInvFast = func() bool {
 // locale. It replaces the "%.Nf" calls whose "." a decimal-comma reader
 // parses as a thousands mark.
 func fmtDec(v float64, prec int) string {
+	if numInvFast && prec >= 0 {
+		// strconv.AppendFloat is the call fmt's %f verb makes internally, so
+		// the bytes are the same; going through Sprintf additionally built
+		// and pooled a printer per call. A frame formats a few hundred
+		// numbers, and each of those was an allocation the budget test
+		// counted. The 32-byte scratch covers every value this package
+		// formats (prec is 0, 1 or 2 and the magnitudes are rates, counts
+		// and temperatures); a wider one grows the slice and stays correct.
+		var buf [32]byte
+		return string(strconv.AppendFloat(buf[:0], v, 'f', prec, 64))
+	}
 	if numInvFast {
 		return fmt.Sprintf("%.*f", prec, v)
 	}
@@ -68,7 +80,10 @@ func fmtDec(v float64, prec int) string {
 // display locale: the percent sign's side and spacing are the locale's.
 func fmtPct(v float64) string {
 	if numInvFast {
-		return fmt.Sprintf("%.0f%%", v)
+		// The %.0f%% fast path of fmtDec, percent included before the one
+		// string conversion, so a percentage costs one allocation not two.
+		var buf [32]byte
+		return string(append(strconv.AppendFloat(buf[:0], v, 'f', 0, 64), '%'))
 	}
 	return numPrinter.Sprintf("%v", number.Percent(v/100,
 		number.NoSeparator(),
@@ -567,7 +582,13 @@ func joinSpread(left, right string, width int) string {
 	return left + spaces(gap) + right
 }
 
-func dim(s string) string { return styleDim.Render(s) }
+func dim(s string) string {
+	// styleDim is a plain foreground in cDim, so fgRun(cDim) is its escape
+	// run, memoized: dim() is called for every dim cell of every frame, and
+	// a Render re-measured each one. wrap is Render's bytes for the
+	// single-line text dim() is handed, which is all a cell ever is.
+	return wrap(fgRun(cDim), s)
+}
 
 // joinBlocks concatenates blocks vertically, padding every row of the result
 // to the widest row across all of them. It is lipgloss.JoinVertical measured

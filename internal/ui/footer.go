@@ -126,7 +126,7 @@ func (m Model) footKey(s string) string {
 	if m.cfg.Plain {
 		return s
 	}
-	return styleInfo.Render(s)
+	return wrap(fgRun(cCyan), s) // styleInfo's run, memoized like dim's
 }
 
 func (m Model) footLabel(s string) string {
@@ -140,7 +140,7 @@ func (m Model) footNotice(s string) string {
 	if m.cfg.Plain {
 		return s
 	}
-	return styleWarn.Render(s)
+	return wrap(fgRun(cYellow), s) // styleWarn's run, memoized like dim's
 }
 
 func (m Model) renderEmpty() string {

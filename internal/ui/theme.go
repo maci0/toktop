@@ -133,21 +133,32 @@ func paintBackdrop(s string, w int) string {
 	if sides[0] == "" && sides[1] == "" {
 		return s
 	}
-	lines := strings.Split(s, "\n")
-	for i, ln := range lines {
+	// One pass over the lines, written straight into the result: the frame
+	// is painted once per View, and splitting it into a slice only to join
+	// it again cost two allocations the pass itself does not need.
+	var out strings.Builder
+	out.Grow(len(s) + len(sides[0]) + len(sides[1]))
+	first := true
+	for ln := range strings.SplitSeq(s, "\n") {
+		if !first {
+			out.WriteByte('\n')
+		}
+		first = false
 		if gap := w - widthOf(ln); gap > 0 {
 			ln += strings.Repeat(" ", gap)
 		}
-		lines[i] = sides[0] + strings.ReplaceAll(ln, resetSeq, resetSeq+sides[0]) + sides[1]
+		out.WriteString(sides[0])
+		out.WriteString(strings.ReplaceAll(ln, resetSeq, resetSeq+sides[0]))
+		out.WriteString(sides[1])
 	}
-	return strings.Join(lines, "\n")
+	return out.String()
 }
 
 // panel wraps content in a titled rounded box. Content is padded/cut to
 // innerW x innerH with plain spaces; the padding is ours rather than
 // lipgloss's, whose wrapping mishandles densely styled chart cells.
 func panel(title, content string, innerW, innerH int) string {
-	return styleTitle.Render(title) + "\n" + frame(padBlock(content, innerW, innerH), innerW)
+	return wrap(valueFgRun(cText), title) + "\n" + frame(padBlock(content, innerW, innerH), innerW)
 }
 
 // frame draws the rounded border around a block padBlock has already cut to
@@ -171,20 +182,28 @@ func frame(block string, innerW int) string {
 	if strings.ContainsRune(block, '\t') {
 		return panelStyle.Render(block)
 	}
-	lines := strings.Split(block, "\n")
-	out := make([]string, 0, len(lines)+2)
 	// One style render per frame. The escape run around the text is the same
 	// for every string the style wraps, so it is rendered once and the text
-	// substituted into it.
+	// substituted into it. The lines are written as they are iterated rather
+	// than split into a slice and joined again: a frame borders a handful of
+	// panels, and the slice was an allocation per panel per frame.
 	sides := styleSides(borderStyle)
 	edge := strings.Repeat("─", max(innerW+2, 0))
 	vert := wrap(sides, "│")
-	out = append(out, wrap(sides, "╭"+edge+"╮"))
-	for _, ln := range lines {
-		out = append(out, vert+" "+ln+" "+vert)
+	var out strings.Builder
+	out.Grow(len(block) + 2*(innerW+3) + len(vert)*2)
+	out.WriteString(wrap(sides, "╭"+edge+"╮"))
+	for ln := range strings.SplitSeq(block, "\n") {
+		out.WriteByte('\n')
+		out.WriteString(vert)
+		out.WriteByte(' ')
+		out.WriteString(ln)
+		out.WriteByte(' ')
+		out.WriteString(vert)
 	}
-	out = append(out, wrap(sides, "╰"+edge+"╯"))
-	return strings.Join(out, "\n")
+	out.WriteByte('\n')
+	out.WriteString(wrap(sides, "╰"+edge+"╯"))
+	return out.String()
 }
 
 // padBlock forces content to exactly innerW columns and innerH rows.
@@ -198,25 +217,38 @@ func frame(block string, innerW int) string {
 // again only in that branch; the common case, a line already inside the panel,
 // kept the width measured above it instead of re-walking the same bytes.
 func padBlock(content string, innerW, innerH int) string {
-	lines := strings.Split(content, "\n")
-	if len(lines) > innerH {
-		lines = lines[:innerH]
-	}
-	for i, ln := range lines {
+	// The lines stream into the result instead of being split into a slice,
+	// truncated, padded and joined: the truncation is the loop bound and the
+	// short-block padding is the count after it, so neither needs the slice.
+	var out strings.Builder
+	out.Grow(len(content) + innerH)
+	row := 0
+	for ln := range strings.SplitSeq(content, "\n") {
+		if row >= innerH {
+			break
+		}
+		if row > 0 {
+			out.WriteByte('\n')
+		}
 		w := widthOf(ln)
 		if w > innerW {
 			ln = clip(ln, innerW)
 			w = widthOf(ln)
 		}
+		out.WriteString(ln)
 		if gap := innerW - w; gap > 0 {
-			ln += spaces(gap)
+			out.WriteString(spaces(gap))
 		}
-		lines[i] = ln
+		row++
 	}
-	for len(lines) < innerH {
-		lines = append(lines, spaces(innerW))
+	blank := spaces(innerW)
+	for ; row < innerH; row++ {
+		if row > 0 {
+			out.WriteByte('\n')
+		}
+		out.WriteString(blank)
 	}
-	return strings.Join(lines, "\n")
+	return out.String()
 }
 
 // kindBadgeCells is the visible width every kind badge occupies, so the

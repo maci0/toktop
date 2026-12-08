@@ -109,7 +109,7 @@ func providerBlock(p core.ProviderSnapshot, w int) []string {
 		label = ""
 	}
 	if label != "" {
-		row += " " + styleValue.Render(label)
+		row += " " + wrap(valueFgRun(cText), label)
 		room -= widthOf(label) + 1
 	}
 	// No models is the normal state of a down engine, and the "-" placeholder
