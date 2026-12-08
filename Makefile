@@ -1644,7 +1644,7 @@ check-install-prefix: ## fail if PREFIX resolves to no installable prefix on a p
 	exit $$fail
 
 # Every merge gate in this repo is a step in a workflow, and a workflow is the
-# one file here no analyzer reads: gofmt, staticcheck, vet, biome, ruff, mypy
+# one file here no analyzer reads: gofmt, staticcheck, vet, biome, ruff, ty
 # and black all look elsewhere. A YAML error there is worse than an unused
 # import, because the step it breaks is a gate, and a gate that does not parse
 # is a gate that does not run. The rule set and its three deviations are in
@@ -1659,7 +1659,7 @@ check-install-prefix: ## fail if PREFIX resolves to no installable prefix on a p
 # parses it with a message about a path rather than about the line that is
 # wrong. The site document is pinned by site/worker.test.js the same way.
 #
-# yamllint runs from the scripts env, the one black, ruff and mypy run from, so
+# yamllint runs from the scripts env, the one black, ruff and ty run from, so
 # its pin is a line in scripts/requirements-dev.txt with a hash on the wheel
 # like theirs. `uvx yamllint@1.38.0` pinned the linter and nothing else: uvx
 # resolves the linter's own requirements out of the index every run, so pyyaml
@@ -2157,7 +2157,7 @@ $(SCRIPTS_BIN)/.stamp: scripts/requirements-dev.txt scripts/requirements.txt .py
 	@touch $@
 
 .PHONY: scripts-check
-scripts-check: ## black, ruff and mypy over scripts/ (same pins as CI)
+scripts-check: ## black, ruff and ty over scripts/ (same pins as CI)
 	@pin=$$(awk -F'"' '/^\[tool\.uv\]$$/ { u = 1; next } /^\[/ { u = 0 } u && /^required-version/ { print $$2 }' pyproject.toml | tr -d ' \t'); \
 		if [ "$$pin" != ">=$(UV_MIN)" ]; then \
 			echo "make scripts-check: pyproject.toml required-version '$$pin' disagrees with the uv line of .tool-versions '$(UV_MIN)'" >&2; \
@@ -2167,11 +2167,9 @@ scripts-check: ## black, ruff and mypy over scripts/ (same pins as CI)
 	$(SCRIPTS_BIN)/black --check scripts/
 	$(SCRIPTS_BIN)/ruff check scripts/
 	# The type checker runs over the same target ruff does, from the same
-	# [tool.mypy] files list, so a Python file ruff passes and mypy cannot
-	# resolve is a failure here rather than a silent pass. --strict is
-	# redundant with pyproject.toml's strict = true and is left off on
-	# purpose: one place decides how strict this is.
-	$(SCRIPTS_BIN)/mypy --no-incremental
+	# [tool.ty.src] include list, so a Python file ruff passes and ty cannot
+	# resolve fails the gate.
+	$(SCRIPTS_BIN)/ty check --python "$(SCRIPTS_BIN)/python$(if $(OS),.exe)"
 
 .PHONY: screenshot
 screenshot: ## render a tmux capture: make screenshot CAPTURE=.scratch/capture.txt OUT=docs/images/dashboard.png [SCALE COLS ROWS]

@@ -7,7 +7,7 @@
 # unknown-flag traceback.
 required-version = ">=0.12.6"
 
-# py312, the interpreter .python-version pins and the one [tool.mypy]
+# py312, the interpreter .python-version pins and the one [tool.ty.environment]
 # checks against below. A lower target lets the linters pass syntax and
 # stdlib moves the pinned interpreter accepts, and it is the floor that
 # decides which rewrite rules apply, so the two must name the same version.
@@ -79,11 +79,9 @@ convention = "google"
 # `scripts` is the only package that has stubs or inline annotations to check,
 # and it is what src above already scopes ruff to, so the two agree on which
 # files are analyzed.
-[tool.mypy]
-python_version = "3.12"
-files = ["scripts"]
-strict = true
-# A silent pass is the failure this gate exists to prevent: a bad path, a
-# missing config section or an unresolved import must be a non-zero exit, not a
-# run that simply found nothing to say.
-warn_unreachable = true
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
+include = ["scripts"]

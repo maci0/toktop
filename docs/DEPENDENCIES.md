@@ -132,17 +132,14 @@ off the env `make scripts-env` builds rather than off the index:
 | pillow | MIT-CMU | Rasterizes the laid-out screen to a PNG. |
 | black | MIT | Formats scripts/. |
 | ruff | MIT | Lints scripts/. |
-| mypy | MIT | Type-checks scripts/. |
+| ty | MIT OR Apache-2.0 | Type-checks scripts/. |
 | yamllint | GPL-3.0-or-later | The one linter reading the workflow YAML. |
 | click | BSD-3-Clause | black's argument parser. |
 | packaging | Apache-2.0 OR BSD-2-Clause | black's version parsing. |
 | pathspec | MPL-2.0 | The gitignore matcher black applies, and yamllint's. |
 | platformdirs | MIT | Where black looks for a project config. |
-| mypy-extensions | MIT | mypy's marker and typed-dict helpers. |
-| pytokens | MIT | The token set mypy and black share. |
-| librt | MIT | mypy's runtime, compiled. |
-| ast-serialize | MIT | mypy's AST serialization, compiled. |
-| typing-extensions | PSF-2.0 | The typing constructs newer than the pinned interpreter. |
+| mypy-extensions | MIT | Black's compatibility helpers. |
+| pytokens | MIT | Black's token set. |
 | pyyaml | MIT | yamllint's parser. |
 
 Three of those are copyleft: pyte (LGPL-3.0), yamllint (GPL-3.0-or-later) and

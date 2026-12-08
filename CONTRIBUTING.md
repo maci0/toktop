@@ -27,7 +27,7 @@
   CI's `bun-version-file`.
 - `uv` at or above the version in the `uv` line of `.tool-versions` for
   `make scripts-check`, `make check-yaml` and the full `make test` loop (CI
-  installs that file's version via `version-file`; black/ruff/mypy pins in
+  installs that file's version via `version-file`; black/ruff/ty pins in
   `scripts/requirements-dev.txt`). The target names a too-old uv rather than
   failing on an unknown flag. `make test`, `make test-asan` and a default
   `make cover` build the pinned env under `dist/` first (`make scripts-env`,
@@ -292,7 +292,7 @@ in day-to-day work:
 | `make tidy` | run `go mod tidy` to clean up go.mod and go.sum |
 | `make lint` | staticcheck over both halves of the sqlite tag gate |
 | `make govulncheck` | `govulncheck` over both sqlite tag halves at the Makefile pin (same pin as CI) |
-| `make scripts-check` | black, ruff and mypy (strict) over `scripts/` (same pins as CI) |
+| `make scripts-check` | black, ruff and ty check over `scripts/` (same pins as CI) |
 | `make site-lint` | biome format-check and lint over the files `biome.jsonc` includes (the Worker and the jsonc configs) at the Makefile `BIOME` pin (CI parity) |
 | `make site-fmt` | rewrite those files with the biome formatter, then re-lint |
 | `make site-check` | `bun test site/` |
@@ -398,13 +398,13 @@ Makefile against the login and deploy commands the docs name),
 `make scripts-check`, and `make repro-check-pair`.
 `scripts-check` installs the exact versions in
 `scripts/requirements-dev.txt` into an isolated env under `dist/`
-(`make scripts-env`, black, ruff, mypy, yamllint, plus the renderer deps).
+(`make scripts-env`, black, ruff, ty, yamllint, plus the renderer deps).
 Pure-Python pins
 carry a wheel sha256; bumping one of those lines means updating the hash too,
 and the install fails if a fetched file does not match. Do not run unpinned
 `uvx black` /
 `uvx ruff` /
-`uvx mypy`: those resolve to whatever PyPI returns today. `make check-yaml`
+`uvx ty check`: those resolve to whatever PyPI returns today. `make check-yaml`
 installs from the same file for the same reason; the workflows are the one
 thing here no Go analyzer reads, and a gate whose linter can change under it
 is a gate nobody can reproduce a failure of. Platform-specific

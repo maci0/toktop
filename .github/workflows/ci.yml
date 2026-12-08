@@ -373,7 +373,7 @@ jobs:
         run: make check-yaml
       - name: format, lint and type-check the screenshot script
         # Pins live in scripts/requirements-dev.txt so local `make scripts-check`
-        # and CI cannot run different black/ruff/mypy versions.
+        # and CI cannot run different black/ruff/ty versions.
         run: make scripts-check
 
   # The Makefile promises byte-identical artifacts from identical source. Two
