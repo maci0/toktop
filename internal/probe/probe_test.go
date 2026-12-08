@@ -1154,6 +1154,41 @@ func TestRunOpenAIRetryAfterFloorAndCap(t *testing.T) {
 	}
 }
 
+// A 404 from the generation endpoint means the probed model id no longer
+// resolves. Without a backoff the --probe cadence re-POSTs that dead id every
+// ProbeBackendGap forever, each one a billed generation against a gateway.
+func TestRunOpenAINotFoundBacksOff(t *testing.T) {
+	var n int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n++
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"error":"model 'm' not found"}`)
+	}))
+	defer srv.Close()
+
+	s := Run(context.Background(), Request{Kind: core.KindVLLM, Base: srv.URL, Model: "m"})
+	if n != 1 {
+		t.Fatalf("POSTs = %d, want 1 (no shape walk on 404)", n)
+	}
+	if s.OK || s.RetryAfter != retryAfterNotFound {
+		t.Fatalf("404 sample = %+v, want RetryAfter %s", s, retryAfterNotFound)
+	}
+	if !strings.Contains(s.Err, "404") {
+		t.Errorf("err missing 404: %q", s.Err)
+	}
+
+	// Same rule on the Ollama dialect, which shares postJSONKeyed.
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"error":"model 'm' not found"}`)
+	}))
+	defer srv2.Close()
+	s = Run(context.Background(), Request{Kind: core.KindOllama, Base: srv2.URL, Model: "m"})
+	if s.OK || s.RetryAfter != retryAfterNotFound {
+		t.Fatalf("ollama 404 sample = %+v, want RetryAfter %s", s, retryAfterNotFound)
+	}
+}
+
 // Engines that ignore stream:true return a JSON object with HTTP 200.
 // That used to scan as an empty SSE stream and hide the engine error.
 func TestRunOpenAIJSONErrorBody(t *testing.T) {

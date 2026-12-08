@@ -80,6 +80,9 @@ func FuzzPollModelListings(f *testing.F) {
 				if mi.CtxMax > math.MaxInt64 {
 					t.Fatalf("%s: model %q claims CtxMax %d, past the int64 the readout renders", p.Label, mi.Name, mi.CtxMax)
 				}
+				if mi.SizeVRAM > maxSizeVRAM {
+					t.Fatalf("%s: model %q claims SizeVRAM %d, past the %d cap", p.Label, mi.Name, mi.SizeVRAM, maxSizeVRAM)
+				}
 			}
 			if m.HasKV && (m.KVPct < 0 || m.KVPct > 100) {
 				t.Fatalf("%s: HasKV with KVPct %v", p.Label, m.KVPct)

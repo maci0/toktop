@@ -7,6 +7,20 @@ import (
 	"github.com/maci0/toktop/internal/core"
 )
 
+// maxSizeVRAM bounds one engine-reported VRAM size. No GPU holds more than a
+// few terabytes; past that the count is junk a hostile daemon ships to poison
+// the snapshot, the --json report, and the probe-choice scan that reads
+// SizeVRAM > 0 as "loaded". Capped like CtxMax is, for the same reason.
+const maxSizeVRAM = 16 << 40 // 16 TiB
+
+// capSizeVRAM clamps an engine-reported size_vram to maxSizeVRAM.
+func capSizeVRAM(n uint64) uint64 {
+	if n > maxSizeVRAM {
+		return maxSizeVRAM
+	}
+	return n
+}
+
 // ollama monitors an Ollama daemon via /api/ps. Ollama publishes no token
 // counters over HTTP, so throughput comes from probes or agent events.
 type ollama struct {
@@ -54,7 +68,7 @@ func (o *ollama) poll(ctx context.Context) (*Metrics, error) {
 		if name == "" {
 			continue
 		}
-		m.Models = append(m.Models, core.ModelInfo{Name: name, SizeVRAM: mm.SizeVRAM})
+		m.Models = append(m.Models, core.ModelInfo{Name: name, SizeVRAM: capSizeVRAM(mm.SizeVRAM)})
 	}
 	m.Version = o.version.fetch(ctx, o.base)
 	return m, nil

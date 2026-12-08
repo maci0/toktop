@@ -107,6 +107,16 @@ const retryAfterDefault = 15 * time.Second
 // silence probes for hours.
 const retryAfterMax = 5 * time.Minute
 
+// retryAfterNotFound is the backoff on a 404 from the generation endpoint. A
+// 404 there means the probed model id no longer resolves (unloaded, renamed,
+// deleted) -- a state that does not heal in seconds and that the poll path
+// would otherwise keep re-offering to every 10s auto-probe tick, each one a
+// billed POST against a gateway. It reuses the same floor as a missing
+// Retry-After, so the cadence stays bounded even when the poll listing has
+// not caught up yet. The status stays exposed via Err, so a stale listing
+// still names why probes stopped.
+const retryAfterNotFound = retryAfterDefault
+
 // Request is one generation to measure: which engine dialect to speak, where
 // it lives, and the model to ask for. An empty Model is refused by Run.
 type Request struct {
@@ -369,6 +379,9 @@ func postJSONKeyed(ctx context.Context, url string, body []byte, idemKey string)
 		se := &httpStatusError{status: resp.StatusCode, err: bearer.StatusError(url, resp)}
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
 			se.after = parseRetryAfter(resp)
+		}
+		if resp.StatusCode == http.StatusNotFound {
+			se.after = retryAfterNotFound
 		}
 		return nil, se
 	}
