@@ -234,7 +234,7 @@ report a good deploy as broken.
   name the publisher can move, and the action runs with the job's token and
   network, so a moved ref changes what CI executes with no review in the tree.
 
-A release ships the checksums file, the SBOM, and one SLSA provenance entry per
+A release ships `checksums.txt`, the SBOM, and one SLSA provenance entry per
 published file. The `attest` job in release.yml downloads what the release job
 published and hands those exact bytes to `actions/attest-build-provenance`, so
 `gh attestation verify` checks a downloaded binary against a transparency-log

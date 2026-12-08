@@ -341,7 +341,7 @@ resolves a genuine collision, through the Cloudflare dashboard's deploy log.
 CI (`.github/workflows/ci.yml`) runs gofmt -s and `go mod tidy -diff` on
 Linux only, plus `make govulncheck` for both sqlite tag halves on Linux, and
 the Linux leg of the test job runs twelve of the `make check` guards
-(`check-ci-tags`, `check-ci-env`, `check-test-flags`, `check-benchmark-modes`, `check-ci-platforms`,
+(`check-ci-tags`, `check-ci-env`, `check-test-flags`, `check-ci-platforms`,
 `check-install-prefix`, `check-help-docs`, `check-site-records`,
 `check-site-rollback-states`,
 `check-site-tools`, `check-changelog-structure`, `check-changelog-covers`,

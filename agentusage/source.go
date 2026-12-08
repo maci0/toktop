@@ -100,8 +100,10 @@ func sourceFor(tool string) (tokenSource, bool) {
 // agent, and this switch decides whether a program that has it actually opens
 // the operator's session database. Neither gate implies the other.
 //
-// Call it before Watch or Supported for "opencode": a watcher built while
-// the store is off cannot be turned on later. It reports whether this build
-// can read it: false means the binary was compiled without `-tags sqlite`,
-// and nothing was enabled.
+// A watcher resolves its source on every poll, so calling this after Watch
+// takes effect on the next poll in either direction: enabling starts reading
+// a watcher built while off, and disabling stops one built while on (its
+// sample holds where it was). It reports whether this build can read the
+// store: false means the binary was compiled without `-tags sqlite`, and
+// nothing was enabled.
 func EnableOpenCodeDB(on bool) bool { return setOpenCodeDB(on) }
