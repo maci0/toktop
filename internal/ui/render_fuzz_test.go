@@ -315,8 +315,10 @@ func FuzzSnapshotRender(f *testing.F) {
 		for _, outSide := range [2]bool{true, false} {
 			for _, cadence := range []time.Duration{time.Second, 250 * time.Millisecond} {
 				grid := agentDenseHist(snap.Agents, outSide, snap.At, core.HistoryLen, cadence)
-				if len(grid) != core.HistoryLen {
-					t.Fatalf("out=%v cadence=%v: grid has %d columns, want %d",
+				// Nil is the all-zero grid (no event placed a token in
+				// the window); a grid that exists is full width.
+				if len(grid) != 0 && len(grid) != core.HistoryLen {
+					t.Fatalf("out=%v cadence=%v: grid has %d columns, want 0 or %d",
 						outSide, cadence, len(grid), core.HistoryLen)
 				}
 				for i, v := range grid {

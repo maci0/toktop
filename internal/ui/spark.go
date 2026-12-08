@@ -330,6 +330,24 @@ func brailleChart(vals []float64, w, h int, st chartStyle) string {
 
 // gaugeBar renders "━━━━── 62%": a heavy rule for the filled part, a dim one
 // for the rest, then the percentage. No label, no brackets.
+// barRunes and barRunesDim are prebuilt runs of the gauge's two glyphs,
+// sliced by byte count (each glyph is one 3-byte rune) instead of built by
+// strings.Repeat per call. 256 cells covers every caller: the widest gauge
+// is capped at 20, and a wider ask falls back to Repeat in gaugeRun.
+var (
+	barRunes    = strings.Repeat("━", 256)
+	barRunesDim = strings.Repeat("─", 256)
+)
+
+// gaugeRun is n copies of one gauge glyph: a slice of the prebuilt run when
+// it is long enough, Repeat past it.
+func gaugeRun(table string, glyph rune, n int) string {
+	if n <= len(table)/3 {
+		return table[:n*3]
+	}
+	return strings.Repeat(string(glyph), n)
+}
+
 func gaugeBar(pct float64, w int, heat func(float64) lipgloss.Color) string {
 	if w < 3 {
 		w = 3
@@ -345,7 +363,12 @@ func gaugeBar(pct float64, w int, heat func(float64) lipgloss.Color) string {
 	// part: styleDim is a plain foreground in cDim, so fgRun(cDim) is its
 	// prefix and suffix, and a Render here re-measured a one-rune rule on
 	// every gauge of every frame.
-	bar := wrap(sides, strings.Repeat("━", filled)) + wrap(fgRun(cDim), strings.Repeat("─", w-filled))
+	//
+	// Each run is sliced out of the blanks table's glyph rows instead of
+	// built by Repeat: a w-cell rule is one allocation either way, but
+	// Repeat fills its result byte by byte in a loop and the slice is a
+	// memmove off a constant that is already resident.
+	bar := wrap(sides, gaugeRun(barRunes, '━', filled)) + wrap(fgRun(cDim), gaugeRun(barRunesDim, '─', w-filled))
 	return bar + " " + fmtPct(pct)
 }
 

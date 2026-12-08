@@ -330,6 +330,20 @@ func plainWidth(s string) int {
 			continue
 		}
 		if c < 0x20 || c >= 0x7f {
+			// The frame's own glyphs -- box drawing (U+2500..255F), block
+			// elements and braille (U+2800..28FF) -- are three-byte runes
+			// under lead 0xE2, and singleCellRunes holds both families
+			// whole, so a second byte of 0x94..0x97 or 0xA0..0xAB with
+			// valid continuations is one cell without decoding the rune
+			// or binary-searching the table for it. The StaticFrame
+			// profile puts those two rune families at most of plainWidth's
+			// non-ASCII work; every other shape still decodes below.
+			if c == 0xe2 && i+2 < len(s) && s[i+1]&0xc0 == 0x80 && s[i+2]&0xc0 == 0x80 &&
+				((s[i+1] >= 0x94 && s[i+1] <= 0x97) || (s[i+1] >= 0xa0 && s[i+1] <= 0xab)) {
+				i += 3
+				w++
+				continue
+			}
 			r, size := utf8.DecodeRuneInString(s[i:])
 			if !singleCellRune(r) {
 				return -1

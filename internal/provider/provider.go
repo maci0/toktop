@@ -392,38 +392,90 @@ func parseProm(text string) map[string]float64 {
 // poison downstream math and render as garbage.
 func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 
-func splitMetric(line string) (string, float64, bool) {
-	sp := -1
-	var labels, quoted, escaped bool
-	for i := 0; i < len(line); i++ {
-		ch := line[i]
-		if quoted {
-			switch {
-			case escaped:
-				escaped = false
-			case ch == '\\':
-				escaped = true
-			case ch == '"':
-				quoted = false
-			}
-			continue
+// metricSeparator is the index of the space or tab between a metric's name
+// (with any label block) and its value: the first separator seen outside a
+// label block and outside a quoted label value. -1 when the line has none.
+//
+// The state machine is the byte-at-a-time scan this replaced, with each
+// phase's walk replaced by memchr hops to the next byte that can change the
+// phase: outside labels that is '{' or a separator, inside labels '"' or
+// '}', inside quotes '"' or '\\' (the escaped byte is skipped whole, the
+// way the scan's escaped flag consumed it). A scrape is thousands of lines
+// per poll and this was 74% of parseProm's CPU in the BenchmarkScrapeProm
+// profile, almost all of it switch steps over name and label bytes that
+// cannot affect the answer. Quotes open only inside labels and braces
+// inside quotes are inert, as they were there.
+func metricSeparator(line string) int {
+	for i := 0; i < len(line); {
+		// Outside a label block: the next '{' opens one, the next
+		// separator ends the name, and every other byte -- a stray '}'
+		// or a '"' with no block around it -- is inert.
+		j := firstOf3(line[i:], '{', ' ', '\t')
+		if j < 0 {
+			return -1
 		}
-		switch ch {
-		case '{':
-			labels = true
-		case '}':
-			labels = false
-		case '"':
-			quoted = labels
-		case ' ', '\t':
-			if !labels {
-				sp = i
-			}
+		if line[i+j] != '{' {
+			return i + j
 		}
-		if sp >= 0 {
-			break
+		i += j + 1
+		// Inside the block: '"' opens a quoted value, '}' closes the
+		// block, and '"' of a value is entered only from here. A
+		// separator here is label text and counts for nothing.
+	labels:
+		for i < len(line) {
+			k := firstOf2(line[i:], '"', '}')
+			if k < 0 {
+				return -1
+			}
+			if line[i+k] == '}' {
+				i += k + 1
+				break
+			}
+			i += k + 1 // past the opening quote
+			// Inside a quoted value only '"' ends it and '\\' escapes
+			// the next byte, quote included, which the scan consumed
+			// without examining. Hop to whichever comes first; the
+			// escaped byte is stepped over whole.
+			for i < len(line) {
+				m := firstOf2(line[i:], '\\', '"')
+				if m < 0 {
+					return -1
+				}
+				if line[i+m] == '"' {
+					i += m + 1
+					continue labels
+				}
+				i += m + 2
+			}
+			break labels
 		}
 	}
+	return -1
+}
+
+// firstOf2 is the index of the first byte of either kind in s, or -1.
+func firstOf2(s string, a, b byte) int {
+	ia := strings.IndexByte(s, a)
+	if ib := strings.IndexByte(s, b); ib >= 0 && (ia < 0 || ib < ia) {
+		return ib
+	}
+	return ia
+}
+
+// firstOf3 is firstOf2 for three kinds.
+func firstOf3(s string, a, b, c byte) int {
+	if i := firstOf2(s, a, b); i >= 0 {
+		if ic := strings.IndexByte(s, c); ic >= 0 && ic < i {
+			return ic
+		} else {
+			return i
+		}
+	}
+	return strings.IndexByte(s, c)
+}
+
+func splitMetric(line string) (string, float64, bool) {
+	sp := metricSeparator(line)
 	if sp < 0 {
 		return "", 0, false
 	}

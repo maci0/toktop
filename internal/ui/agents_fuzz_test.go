@@ -77,8 +77,12 @@ func FuzzAgentCadenceBuckets(f *testing.F) {
 
 		for _, out := range []bool{true, false} {
 			grid := agentDenseHist(events, out, end, cols, cadence)
-			if len(grid) != cols {
-				t.Fatalf("agentDenseHist returned %d columns, want %d", len(grid), cols)
+			// The grid is allocated by its first placed event: nothing in
+			// window (or nothing to place) answers nil, which every caller
+			// ranges as the all-zero grid it replaced. A grid that exists
+			// is always the full width.
+			if len(grid) != 0 && len(grid) != cols {
+				t.Fatalf("agentDenseHist returned %d columns, want 0 or %d", len(grid), cols)
 			}
 			var placed float64
 			for i, v := range grid {
@@ -92,9 +96,15 @@ func FuzzAgentCadenceBuckets(f *testing.F) {
 			// an event hours old must not paint the live column.
 			if idx := nearestCadenceIndex(at(offOut).Sub(start), cadence); idx >= 0 && idx < cols {
 				want := float64(tokens) / cadence.Seconds()
-				if tokens > 0 {
-					got := grid[nearestCadenceIndex(at(offOut).Sub(start), cadence)]
-					if out && math.Abs(got-want) > math.Abs(want)*1e-9 {
+				if tokens > 0 && out {
+					// A nil grid is the all-zero grid: the out-event
+					// placed tokens, so for out=true the grid exists;
+					// the length guard keeps the read exact either way.
+					var got float64
+					if len(grid) == cols {
+						got = grid[idx]
+					}
+					if math.Abs(got-want) > math.Abs(want)*1e-9 {
 						t.Fatalf("out=%v event at column %d read %v, want %v", out, idx, got, want)
 					}
 				}

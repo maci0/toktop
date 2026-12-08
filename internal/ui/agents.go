@@ -287,7 +287,14 @@ func agentDenseHist(events []core.AgentEvent, out bool, end time.Time, n int, ca
 	if n <= 0 || cadence <= 0 || end.IsZero() {
 		return nil
 	}
-	grid := make([]float64, n)
+	// The grid is allocated by its first in-window event, not up front:
+	// timedSeries builds one per direction per frame and discards it whole
+	// when no agent token lands in the window (an engine-only run with a
+	// retained-but-stale feed), so the common empty answer costs a scan
+	// and no allocation. Callers range the result, so nil and an all-zero
+	// grid are the same answer there; agentDenseHist's contract test pins
+	// the values, not the backing.
+	var grid []float64
 	start := end.Add(-time.Duration(n-1) * cadence)
 	sec := cadence.Seconds()
 	for _, ev := range events {
@@ -304,6 +311,9 @@ func agentDenseHist(events []core.AgentEvent, out bool, end time.Time, n int, ca
 		idx := nearestCadenceIndex(ev.At.Sub(start), cadence)
 		if idx < 0 || idx >= n {
 			continue
+		}
+		if grid == nil {
+			grid = make([]float64, n)
 		}
 		grid[idx] += float64(tok) / sec
 	}

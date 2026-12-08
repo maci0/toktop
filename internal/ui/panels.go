@@ -165,14 +165,18 @@ func providerBlock(p core.ProviderSnapshot, w int) []string {
 // afford. What is left when even the backlog does not fit is the out rate.
 func engineStats(p core.ProviderSnapshot, w int) string {
 	out := "▲" + fmtRate(p.OutTokPS)
-	for _, row := range []string{
-		out + " ▼" + fmtRate(p.InTokPS) + fmt.Sprintf(" run %d wait %d", p.Running, p.Waiting),
-		out + fmt.Sprintf(" run %d wait %d", p.Running, p.Waiting),
-		out + fmt.Sprintf(" wait %d", p.Waiting),
-	} {
-		if widthOf(row) <= w {
-			return row
-		}
+	// Each candidate is built only when every wider one has missed: the
+	// slice of candidates was fully formatted per engine per frame, two
+	// Sprintf strings thrown away on every row the widest form fits (the
+	// common case at dashboard widths).
+	if row := out + " ▼" + fmtRate(p.InTokPS) + fmt.Sprintf(" run %d wait %d", p.Running, p.Waiting); widthOf(row) <= w {
+		return row
+	}
+	if row := out + fmt.Sprintf(" run %d wait %d", p.Running, p.Waiting); widthOf(row) <= w {
+		return row
+	}
+	if row := out + fmt.Sprintf(" wait %d", p.Waiting); widthOf(row) <= w {
+		return row
 	}
 	return out
 }
