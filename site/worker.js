@@ -486,7 +486,7 @@ const HTML = htmlForWire(`<!doctype html>
 
   <section id="run" aria-labelledby="run-heading">
   <h2 id="run-heading">Run</h2>
-<pre tabindex="0" role="region" aria-label="Run commands"><code>toktop --demo             <span class="dim"># simulated fleet, works instantly</span>
+<pre tabindex="0" role="region" aria-label="Run commands"><code>toktop --demo             <span class="dim"># simulated fleet, zero setup</span>
 toktop                    <span class="dim"># auto-discovers local engines</span>
 toktop --agents           <span class="dim"># also watch coding agents on this machine</span>
 toktop ssh://you@box      <span class="dim"># watch another host over ssh</span></code></pre>

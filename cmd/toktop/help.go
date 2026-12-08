@@ -141,7 +141,7 @@ Usage:
   toktop dashboard                              full-screen UI (the default with no subcommand)
 
 Examples:
-  toktop --demo                simulated fleet, works instantly
+  toktop --demo                simulated fleet, zero setup
   toktop                       auto-discover engines on this machine
   toktop ssh://user@box        watch another host's engines over ssh
   toktop --add http://10.0.0.5:8000   attach an endpoint (repeatable)

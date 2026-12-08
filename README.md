@@ -8,7 +8,7 @@ hammering them.
 </p>
 
 ```
-toktop --demo            # simulated fleet, works instantly
+toktop --demo            # simulated fleet, zero setup
 toktop                   # auto-discovers local engines (ports + processes)
 toktop --agents          # also watch the coding agents on this machine
 toktop ssh://user@box    # watch engines on another host
