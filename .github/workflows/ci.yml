@@ -276,10 +276,26 @@ jobs:
       # here costs the test legs a venv install and buys the only run of
       # those tests CI ever does. Linux only, like the other single-platform
       # legs: the renderer is the same bytes from the same source.
+      #
+      # setup-uv installs the uv .tool-versions pins, the same action and
+      # configuration the scripts job below uses, rather than taking the
+      # runner image's uv: the image build is a floating input to the
+      # screenshot gate, so an image roll could change the venv it builds
+      # (or drop uv and fail this leg outright) with no change in this
+      # tree. The version is printed before the env build, and scripts-env's
+      # require-uv refuses one below the .tool-versions pin, so a setup-uv
+      # default drifting off the pin fails here instead of building the
+      # env under a different uv than `make scripts-check` would use.
+      - name: install the uv .tool-versions pins (linux only; screenshot gate)
+        if: runner.os == 'Linux'
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2   # v10.3.3
+        with:
+          version-file: ".tool-versions"
       - name: build the scripts env for the screenshot gate (linux only)
         if: runner.os == 'Linux'
         run: |
           command -v uv >/dev/null 2>&1 || { echo "uv is not on PATH; the screenshot gate needs the pinned scripts env (scripts/requirements.txt)" >&2; exit 1; }
+          uv --version
           make scripts-env
       - name: run the screenshot gate (linux only)
         if: runner.os == 'Linux'
