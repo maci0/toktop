@@ -299,7 +299,9 @@ jobs:
           make scripts-env
       - name: run the screenshot gate (linux only)
         if: runner.os == 'Linux'
-        run: go test -mod=readonly -tags timetzdata -race -shuffle=on -run 'TestScreenshot' ./internal/repogate/
+        # -v: without it a font-less leg reports ok with every render
+        # test skipped and no line in the log saying so.
+        run: go test -mod=readonly -tags timetzdata -race -shuffle=on -v -run 'TestScreenshot' ./internal/repogate/
       # The allocation budgets assert on the shipped (uninstrumented)
       # allocator only: the -race runs above and the -asan run below skip
       # every budget test, because an instrumented allocator counts its own

@@ -63,11 +63,20 @@ except SystemExit:
     fb = s.resolve_fallback_fonts()
     print("FB:" + fb[0] if fb else "NONE")
 `
-	out, err := exec.Command(py, "-c", probe, filepath.Join(moduleRoot, "scripts")).CombinedOutput()
-	if err != nil {
-		t.Skipf("screenshot font probe failed (%v): %s; install a Meslo Nerd Font or set TOKTOP_SCREENSHOT_FONT", err, out)
+	// Stdout only: resolve_fonts prints its "no Meslo" notice to stderr
+	// before raising SystemExit, which the probe catches. CombinedOutput
+	// interleaves that notice ahead of the FB:/PRIMARY line, so TrimSpace
+	// never equals PRIMARY and HasPrefix never matches FB: — every test
+	// calling screenshotEnv then skips on a machine whose fallback font
+	// would have run it, and the gate's pass covers no render.
+	cmd := exec.Command(py, "-c", probe, filepath.Join(moduleRoot, "scripts"))
+	var stdout, stderr strings.Builder
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Skipf("screenshot font probe failed (%v): %s%s; install a Meslo Nerd Font or set TOKTOP_SCREENSHOT_FONT", err, stdout.String(), stderr.String())
 	}
-	got := strings.TrimSpace(string(out))
+	got := strings.TrimSpace(stdout.String())
 	switch {
 	case got == "PRIMARY":
 		return os.Environ()
