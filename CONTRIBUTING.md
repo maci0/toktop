@@ -26,14 +26,16 @@
   `make site-lint`. The targets refuse a different version on PATH, matching
   CI's `bun-version-file`.
 - `uv` at or above the version in the `uv` line of `.tool-versions` for
-  `make scripts-check`, `make check-yaml` and the `make test` loop (CI installs
-  that file's version via `version-file`; black/ruff/mypy pins in
+  `make scripts-check`, `make check-yaml` and the full `make test` loop (CI
+  installs that file's version via `version-file`; black/ruff/mypy pins in
   `scripts/requirements-dev.txt`). The target names a too-old uv rather than
-  failing on an unknown flag. `make test`, `make test-pkg` and
-  `make test-asan` build the pinned env under `dist/` first (`make
-  scripts-env`, the same step CI runs) so the screenshot gate in
-  `internal/repogate` actually renders instead of silently skipping on a
-  fresh clone; without uv they stop there naming the prerequisite.
+  failing on an unknown flag. `make test`, `make test-asan` and a default
+  `make cover` build the pinned env under `dist/` first (`make scripts-env`,
+  the same step CI runs) so the screenshot gate in `internal/repogate`
+  actually renders instead of silently skipping on a fresh clone; without uv
+  they stop there naming the prerequisite. `make test-pkg` and
+  `make cover PKG=...` build it only when the package is
+  `./internal/repogate` (or `./...`), so a Go-only edit loop needs no uv.
 - `shellcheck` at or above the `SHELLCHECK_MIN` in the Makefile for
   `make check-shell`, which analyzes the bash completion script
   `toktop completion bash` prints, and for `make check-workflow-shell`, which
@@ -139,7 +141,13 @@ make test-pkg PKG=./agentusage
 make test-pkg PKG=./agentusage TESTTAGS=sqlite
 make test-pkg PKG=./internal/ui RACE=0
 make test RACE=0
+make cover PKG=./internal/ui RACE=0   # one package; omit PKG for ./... as before
 ```
+
+Only `internal/repogate`'s screenshot gate needs the Python env, so
+`test-pkg` (and `cover PKG=...`) builds it only for that package or `./...`;
+every other package runs with no `uv` on PATH. The full `make test`,
+`test-asan` and default `cover` still build it first.
 
 `RUN` is a regexp, and a name that matches nothing would otherwise exit 0
 with `[no tests to run]`, so a renamed or mistyped test reads as a pass.
@@ -272,7 +280,7 @@ in day-to-day work:
 | `make test-pkg` | one package or test: `PKG=./internal/ui` `[RUN=TestName]` `[TESTTAGS=sqlite]` `[RACE=0]` |
 | `make test-alloc` | the five allocation-budget tests on the shipped (uninstrumented) allocator, which is the only mode their counts mean anything in; the default `make test` (`-race`) and `make test-asan` skip them, so this target is the merge-gate verdict for the budgets (`make ci` and Linux CI run it; `RACE=1` is refused) |
 | `make bench` | benchmarks in the shipped mode (optimized, no `-race`, no `-shuffle=on`): `PKG=./internal/ui` `[BENCH=Name]` `[BENCHTIME=1s]` `[BENCHMEM=1]`; `./agentusage` without `TESTTAGS` runs both sqlite halves; a run that prints fewer Benchmark result lines than the names it listed is refused |
-| `make cover` | coverage summary per package into `dist/` |
+| `make cover` | coverage summary into `dist/`: `PKG=./internal/ui` `[TESTTAGS=sqlite]` `[RACE=0]` for one package, no `PKG` for `./...` as before |
 | `make check` | go.mod tidy-diff + gofmt -s + staticcheck + vet + shellcheck plus zsh/fish parse over the completion scripts + shellcheck over the workflows' `run:` blocks + yamllint over `.github/workflows/`, `.github/dependabot.yml` and `docs/openapi.yaml` + the doc and CI guards (`check-test-flags`, `check-benchmark-modes`, `check-ci-tags`, `check-ci-env`, `check-ci-platforms`, `check-install-prefix`, `check-shell`, `check-workflow-shell`, `check-yaml`, `check-help-docs`, `check-changelog-structure`, `check-changelog-covers`) |
 | `make ci` | Go merge gates: tidy-diff, fmt, lint, vet, govulncheck, race tests, address-sanitized tests, allocation budgets |
 | `make pr` | every PR merge gate except the OS matrix: `ci` + `site-lint` + `site-check` + `check-wrangler-doc` + `scripts-check` + `repro-check-pair` |

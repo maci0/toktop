@@ -692,6 +692,17 @@ NEED_CC = cc="$${CC:-}"; \
 	fi
 RACE_CC_HINT := Pass RACE=0 to skip race detection: make test RACE=0
 
+# Only the screenshot gate in internal/repogate needs the Python env; every
+# other package's tests run without it. Building it unconditionally made a
+# Go-only edit loop fail on a machine with no uv (or pay a venv build plus a
+# Python download) before a single test ran. NEEDS_SCRIPTS_ENV is set when the
+# run includes repogate: `make test`/`test-asan` always do, `test-pkg` only
+# when PKG names it (or ...), and `cover` only for the default ./... run or
+# an explicit repogate PKG. A repogate run without uv then fails in
+# scripts-env naming the prerequisite instead of silently skipping the
+# screenshot render; a run of any other package needs no uv at all.
+NEEDS_SCRIPTS_ENV = $(if $(filter ./... ./internal/repogate/... ./internal/repogate/ ./internal/repogate internal/repogate internal/repogate/... github.com/maci0/toktop/internal/repogate github.com/maci0/toktop/internal/repogate/...,$(PKG)),1,)
+
 .PHONY: test
 test: ## run all tests shuffled (both sqlite tag halves); RACE=0 skips -race
 	@$(MAKE) --no-print-directory scripts-env
@@ -767,7 +778,7 @@ RUN_PATTERN  := $(or $(RUN),$(TEST))
 RUN_TO_CHECK := $(if $(findstring /,$(RUN_PATTERN)),,$(RUN_PATTERN))
 .PHONY: test-pkg
 test-pkg: ## one package/test: PKG=./internal/ui [RUN=TestName] [TESTTAGS=sqlite] [RACE=0]
-	@$(MAKE) --no-print-directory scripts-env
+	@if [ -n "$(NEEDS_SCRIPTS_ENV)" ]; then $(MAKE) --no-print-directory scripts-env; fi
 	@if [ -z "$(PKG)" ]; then \
 		echo "make test-pkg: set PKG (e.g. PKG=./internal/ui)" >&2; \
 		echo "  optional: RUN=TestName (or TEST=TestName)  TESTTAGS=sqlite  RACE=0" >&2; \
@@ -881,10 +892,11 @@ bench: ## run benchmarks in the shipped (optimized, no -race) mode: [PKG=./...] 
 	fi
 
 .PHONY: cover
-cover: ## test coverage summary per package into dist/
+cover: ## test coverage summary into dist/: [PKG=./internal/ui] [RACE=0] (default ./...)
+	@if [ -z "$(PKG)" ] || [ -n "$(NEEDS_SCRIPTS_ENV)" ]; then $(MAKE) --no-print-directory scripts-env; fi
 	@if [ "$(RACE)" != "0" ]; then $(call NEED_CC,go test -race,$(RACE_CC_HINT)); fi
 	mkdir -p $(DIST)
-	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(GOTAGS) $(race_flag)-shuffle=on -coverprofile=$(DIST)/coverage.out ./...
+	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(if $(PKG),-tags "$(strip $(TESTTAGS) $(ZONE_TAG))",$(GOTAGS)) $(race_flag)-shuffle=on -coverprofile=$(DIST)/coverage.out "$(or $(PKG),./...)"
 	$(GO) tool cover -func=$(DIST)/coverage.out | tail -1
 
 .PHONY: sbom

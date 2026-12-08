@@ -13,6 +13,12 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
+- `make test-pkg` and `make cover PKG=...` no longer build the Python
+  tool env (and so no longer need `uv`) except for `internal/repogate`,
+  the only package whose screenshot gate renders through it; `make cover`
+  also takes `PKG=` for a single package instead of always running `./...`.
+  The full `make test`, `test-asan` and default `cover` still build the
+  env first, so the screenshot gate cannot silently skip on a fresh clone.
 - The allocation budgets now gate merges: `make test-alloc` runs them on
   the shipped (uninstrumented) allocator under `make ci` and in CI,
   because the default `make test` (`-race`) and `make test-asan` both skip

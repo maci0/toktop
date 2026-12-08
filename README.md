@@ -1062,6 +1062,7 @@ make test-pkg PKG=./internal/ui    # one package while iterating
 make test-pkg PKG=./internal/core RUN=TestSanitizeTextPreservesUTF8
 make test-pkg PKG=./agentusage     # both halves of the sqlite tag gate
 make test-pkg PKG=./internal/ui RACE=0   # faster loop, no race detector
+make cover PKG=./internal/ui RACE=0      # one package's coverage (omit PKG for ./...)
 make bench PKG=./internal/ui BENCH=BenchmarkStaticFrame   # benchmarks, shipped mode (no -race)
 make install                    # install into PREFIX/bin (default ~/.local/bin, or %USERPROFILE%\.local\bin on windows)
 make uninstall                  # remove it again
