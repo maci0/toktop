@@ -89,7 +89,7 @@ func get(ctx context.Context, c *http.Client, url string) (*http.Response, error
 	resp, err := c.Do(req)
 	if err != nil {
 		if resp != nil {
-			resp.Body.Close()
+			bearer.DrainAndClose(resp.Body)
 		}
 		return nil, fmt.Errorf("%s: %w", url, err)
 	}
@@ -116,7 +116,7 @@ func getJSON(ctx context.Context, url string, out any) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer bearer.DrainAndClose(resp.Body)
 	dec := json.NewDecoder(io.LimitReader(resp.Body, jsonBodyMax))
 	if err := dec.Decode(out); err != nil {
 		return fmt.Errorf("%s: %w", url, err)
@@ -147,7 +147,7 @@ func getText(ctx context.Context, c *http.Client, url string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer bearer.DrainAndClose(resp.Body)
 	b, err := io.ReadAll(io.LimitReader(resp.Body, textCap+1))
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", url, err)

@@ -37,6 +37,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/maci0/toktop/internal/bearer"
 	"github.com/maci0/toktop/internal/core"
 )
 
@@ -286,11 +287,11 @@ func Check(ctx context.Context, repo string) (*Release, error) {
 	resp, err := client.Do(req)
 	if err != nil {
 		if resp != nil {
-			resp.Body.Close()
+			bearer.DrainAndClose(resp.Body)
 		}
 		return nil, fmt.Errorf("%s: %w", latest, err)
 	}
-	defer resp.Body.Close()
+	defer bearer.DrainAndClose(resp.Body)
 	if resp.StatusCode != http.StatusOK {
 		// 403 and 429 are how the API reports a spent anonymous quota. The
 		// bare status leaves the reader with a GitHub URL and nothing to
@@ -362,11 +363,11 @@ func fetch(ctx context.Context, url string, w io.Writer, limit int64) (string, e
 	resp, err := client.Do(req)
 	if err != nil {
 		if resp != nil {
-			resp.Body.Close()
+			bearer.DrainAndClose(resp.Body)
 		}
 		return "", fmt.Errorf("%s: %w", url, err)
 	}
-	defer resp.Body.Close()
+	defer bearer.DrainAndClose(resp.Body)
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("%s returned %s", url, resp.Status)
 	}

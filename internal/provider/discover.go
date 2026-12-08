@@ -343,7 +343,7 @@ func isOmniRoute(ctx context.Context, base string) bool {
 	resp, err := scanClient.Do(req)
 	if err != nil {
 		if resp != nil {
-			resp.Body.Close()
+			bearer.DrainAndClose(resp.Body)
 		}
 		return false
 	}

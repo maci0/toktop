@@ -307,7 +307,7 @@ func postJSON(ctx context.Context, url string, body []byte) (*http.Response, err
 	resp, err := client.Do(req)
 	if err != nil {
 		if resp != nil {
-			resp.Body.Close()
+			bearer.DrainAndClose(resp.Body)
 		}
 		return nil, fmt.Errorf("%s: %w", url, err)
 	}
