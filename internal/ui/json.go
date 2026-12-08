@@ -88,8 +88,12 @@ type jsonEngine struct {
 	InTokPS  float64     `json:"in_tok_per_s"`
 	Running  int         `json:"running"`
 	Waiting  int         `json:"waiting"`
-	KvPct    float64     `json:"kv_cache_pct,omitempty"`
-	TTFTms   float64     `json:"ttft_ms,omitempty"`
+	// KvPct is a pointer for the same reason demo_seed is: 0 is a real
+	// reading (empty cache, HasKV set at 0%) and must publish, while
+	// absence is no reading. A float64 with omitempty dropped exactly
+	// that known zero, defeating the HasKV sentinel the field exists for.
+	KvPct  *float64 `json:"kv_cache_pct,omitempty"`
+	TTFTms float64  `json:"ttft_ms,omitempty"`
 }
 
 type jsonModel struct {
@@ -309,7 +313,8 @@ func jsonEngineOf(p core.ProviderSnapshot) jsonEngine {
 		Models:     make([]jsonModel, 0, len(p.Models)),
 	}
 	if p.HasKV {
-		e.KvPct = reportFloat(p.KVPct)
+		kv := reportFloat(p.KVPct)
+		e.KvPct = &kv
 	}
 	for _, m := range p.Models {
 		e.Models = append(e.Models, jsonModel{

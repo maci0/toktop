@@ -133,6 +133,22 @@ func TestJSONEngineCarriesEveryFieldItReads(t *testing.T) {
 
 // An engine that never reported KV publishes no kv_cache_pct key, not 0:
 // 0 is a reading (empty cache), absence is no reading, same rule as ttft_ms.
+// The converse holds too: HasKV at exactly 0% is a known empty cache and
+// must publish 0, or the sentinel is defeated by omitempty.
+func TestJSONEnginePublishesKnownZeroKV(t *testing.T) {
+	doc := decodeReport(t, core.Snapshot{
+		At:        time.Now(),
+		Providers: []core.ProviderSnapshot{{Label: "ollama", OK: true, KVPct: 0, HasKV: true}},
+	})
+	engines, _ := doc["engines"].([]any)
+	if len(engines) != 1 {
+		t.Fatalf("report carried %d engines, want 1: %v", len(engines), doc)
+	}
+	if got, ok := engines[0].(map[string]any)["kv_cache_pct"]; !ok || got != float64(0) {
+		t.Errorf("known-zero kv_cache_pct = %v (present %v), want 0 present", got, ok)
+	}
+}
+
 func TestJSONEngineOmitsUnknownKV(t *testing.T) {
 	doc := decodeReport(t, core.Snapshot{
 		At:        time.Now(),
