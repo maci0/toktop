@@ -70,6 +70,7 @@ func TestTheRunbookSaysHowThePinStoreIsBackedUp(t *testing.T) {
 		// never taken until the loss.
 		{"a check that the archive reads back", "ssh-keygen -l -f"},
 		{"a check that the archive holds what it should", "tar -tzf"},
+		{"the live lock excluded from the archive", "--exclude 'toktop/known_hosts.lock'"},
 	} {
 		if !strings.Contains(section, want.line) {
 			t.Errorf("the backup section in %s is missing %s (%q): the store's directory is "+
@@ -129,11 +130,19 @@ func TestTheDocumentedBackupAndRestoreRoundTrip(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(store, "known_hosts.bak"), []byte(line), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// A lock a running toktop holds, so the archive must leave it behind.
+	// Copying it out of a live write and restoring it puts a lock whose
+	// holder is not running beside the restored store, where the next run
+	// waits it out instead of settling the restore.
+	if err := os.WriteFile(filepath.Join(store, "known_hosts.lock"), []byte("toktop-lock 1 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	// The backup step, as the section spells it: the directory, under the
-	// directory above it, so the archive holds "toktop/known_hosts".
+	// directory above it, so the archive holds "toktop/known_hosts", with
+	// the live lock excluded the way the section spells it.
 	archive := filepath.Join(home, "store.tgz")
-	out, err := exec.Command("tar", "-czf", archive, "-C", config, "toktop").CombinedOutput()
+	out, err := exec.Command("tar", "-czf", archive, "-C", config, "--exclude", "toktop/known_hosts.lock", "toktop").CombinedOutput()
 	if err != nil {
 		t.Fatalf("the documented backup step does not run: %v: %s", err, out)
 	}
@@ -148,6 +157,11 @@ func TestTheDocumentedBackupAndRestoreRoundTrip(t *testing.T) {
 		if !strings.Contains(string(listing), want) {
 			t.Errorf("the archive does not hold %s: %s", want, listing)
 		}
+	}
+	// And not the live lock: a restored store beside a lock copied out of a
+	// live write waits out a holder that is not running before settling.
+	if strings.Contains(string(listing), "known_hosts.lock") {
+		t.Errorf("the archive holds known_hosts.lock, so the restored directory waits out a lock whose holder is not running: %s", listing)
 	}
 
 	// The disaster the copies beside the store cannot cover at all: the whole

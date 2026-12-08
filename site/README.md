@@ -40,7 +40,12 @@ twice rolls back a rollback and puts the version that broke back on the site.
 A deploy that reported success leaves `.toktop-site/site.deployed` behind, and a
 rollback moves it to `.toktop-site/site.rolled-back`: a second rollback finds that,
 says the first undo is already on record, and exits 0 without calling wrangler
-at all. Neither marker means this machine deployed nothing that is serving, or
+at all. The one exception is a `wrangler` failure the run reported, such as
+missing credentials or no network: that arm puts the record back before exiting,
+so fixing the cause and running `make site-rollback` again retries the undo
+instead of reading it as done. A failure in the `/health` poll after `wrangler`
+reported success keeps the moved record, because the platform has answered and a
+retry would undo the undo. Neither marker means this machine deployed nothing that is serving, or
 is not the checkout that did, and that is the state where the site is broken
 and this target cannot reach the undo by itself: it prints the deployment list
 to read, the pinned command to run once against a version read from it, and the

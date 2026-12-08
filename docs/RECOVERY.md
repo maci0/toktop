@@ -121,13 +121,18 @@ by hand. Copy the whole directory rather than the store: the copies are what a
 restore reads (`known_hosts.bak`, `known_hosts.displaced`), so an archive
 holding only `known_hosts` is a copy of the one file its neighbours already
 cover. `known_hosts.lock` is a lock a running toktop holds, and one copied out
-of a live directory is stale the moment it lands.
+of a live directory is stale the moment it lands. The archive command below
+therefore excludes it (`--exclude 'toktop/known_hosts.lock'`): left in, a
+restored directory holding a lock copied out of a live write reads as held
+by another toktop until it ages past the stale break, so the restore that
+should have cost seconds waits out a lock whose holder is not running.
 
 ```sh
 store=~/.config/toktop        # or $XDG_CONFIG_HOME/toktop
 backup_dir=/media/you/backup  # a path outside the store's failure domain, below
 mkdir -p "$backup_dir"
-tar -czf "$backup_dir/toktop-store-$(date +%F).tgz" -C "$(dirname "$store")" toktop
+tar -czf "$backup_dir/toktop-store-$(date +%F).tgz" -C "$(dirname "$store")" \
+  --exclude 'toktop/known_hosts.lock' toktop
 ```
 
 The archive has to leave the failure domain it covers, so `$backup_dir` is not
@@ -547,6 +552,17 @@ keep-list every sweep has to remember. Deleting `.toktop-site/` by hand does
 take them, and that is the state above: a rollback from that machine exits 2
 and names the deployment list, instead of reporting "nothing to roll back"
 while the bad deployment is still live.
+
+The record moves before `wrangler` is called, so a run killed between the
+move and the platform's answer cannot be undone twice. A `wrangler` that
+*reports* failure without rolling anything back — no credentials, no
+network, a platform error — is the other half of that order: the failure arm
+puts the record back before exiting, so `make site-rollback` can simply be
+run again once the cause is fixed. Only a failure after `wrangler` reported
+success (the `/health` poll) keeps the moved record, and says so: the
+platform has answered, the rollback is on record, and a retry here would
+need the deployment list rather than a second undo. If the record cannot be
+put back, the failure message names the `mv` that puts it back by hand.
 
 A rollback reaches one version back. Further back than the platform's
 deployment history is a redeploy, not a rollback, and its source is git:
