@@ -38,6 +38,13 @@ var client = &http.Client{
 // otherwise generate (and bill) until the HTTP timeout.
 const probeTokens = 32
 
+// probeSeed pins sampling so repeat probes of one engine measure the same
+// generation rather than a fresh draw each wave: a regression in tok/s is
+// otherwise indistinguishable from sampling noise. The reasoning shape
+// drops it with temperature, since a model refusing sampling values
+// refuses seed the same way.
+var probeSeed int64 = 0
+
 // probeTokenTrust is the highest engine-reported eval_count /
 // completion_tokens we believe. Tokenizers can overshoot the request a
 // little; a billion-token usage field is junk that would poison tok/s.

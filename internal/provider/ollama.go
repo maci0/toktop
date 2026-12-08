@@ -44,6 +44,9 @@ func (o *ollama) poll(ctx context.Context) (*Metrics, error) {
 		return nil, err
 	}
 	for _, mm := range ps.Models {
+		if len(m.Models) >= core.ModelsMax {
+			break
+		}
 		name := core.ModelName(mm.Name)
 		if name == "" {
 			name = core.ModelName(mm.Model)

@@ -64,6 +64,9 @@ func (o *openAICompat) poll(ctx context.Context) (*Metrics, error) {
 	haveModels := modelsErr == nil
 	if haveModels {
 		for _, d := range lm.Data {
+			if len(m.Models) >= core.ModelsMax {
+				break
+			}
 			if name := core.ModelName(d.ID); name != "" {
 				mi := core.ModelInfo{Name: name}
 				if n := max(d.ContextLength, d.MaxContextLen); n > 0 {
@@ -122,6 +125,9 @@ func enrichLMStudio(ctx context.Context, base string, m *Metrics) bool {
 	}
 	m.Models = m.Models[:0]
 	for _, d := range v0.Data {
+		if len(m.Models) >= core.ModelsMax {
+			break
+		}
 		// FoldASCII, not EqualFold: "llm" and "loaded" are ASCII protocol
 		// tokens, and EqualFold's simple fold also maps U+212A onto "k" and
 		// U+017F onto "s". No letter of either token folds from a non-ASCII
@@ -168,6 +174,9 @@ func enrichLemonade(ctx context.Context, base string, m *Metrics) bool {
 	case len(h.AllLoaded) > 0:
 		m.Models = m.Models[:0]
 		for _, mm := range h.AllLoaded {
+			if len(m.Models) >= core.ModelsMax {
+				break
+			}
 			name := core.ModelName(mm.ModelName)
 			if name == "" {
 				continue

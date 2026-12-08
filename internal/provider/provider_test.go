@@ -1074,6 +1074,56 @@ func TestPollBoundsEngineSuppliedModelNames(t *testing.T) {
 	}
 }
 
+// A listing can pack many one-char ids into jsonBodyMax; the snapshot may
+// keep at most ModelsMax of them.
+func TestPollCapsModelCount(t *testing.T) {
+	var listing bytes.Buffer
+	listing.WriteString(`{"data":[`)
+	for i := range core.ModelsMax + 16 {
+		if i > 0 {
+			listing.WriteByte(',')
+		}
+		fmt.Fprintf(&listing, `{"id":"m%d"}`, i)
+	}
+	listing.WriteString(`]}`)
+	var psb bytes.Buffer
+	psb.WriteString(`{"models":[`)
+	for i := range core.ModelsMax + 16 {
+		if i > 0 {
+			psb.WriteByte(',')
+		}
+		fmt.Fprintf(&psb, `{"name":"m%d"}`, i)
+	}
+	psb.WriteString(`]}`)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			w.Write(listing.Bytes())
+		case "/api/ps":
+			w.Write(psb.Bytes())
+		case "/metrics":
+			w.Write([]byte(""))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	m, err := NewOpenAICompat(srv.URL, "test", core.KindLocalAI).Poll(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Models) != core.ModelsMax {
+		t.Errorf("openai models = %d, want cap %d", len(m.Models), core.ModelsMax)
+	}
+	o, err := newOllama(srv.URL).Poll(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(o.Models) != core.ModelsMax {
+		t.Errorf("ollama models = %d, want cap %d", len(o.Models), core.ModelsMax)
+	}
+}
+
 // A version arrives from the engine, so it takes the same cap, sanitizer and
 // one-line collapse as every other version producer. An engine answering a
 // newline would otherwise buy itself a second row in the version readout.

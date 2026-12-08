@@ -352,6 +352,7 @@ type openaiRequest struct {
 	// times the probe budget.
 	N             int               `json:"n"`
 	Temperature   *float64          `json:"temperature,omitempty"`
+	Seed          *int64            `json:"seed,omitempty"`
 	Stream        bool              `json:"stream"`
 	StreamOptions *openaiStreamOpts `json:"stream_options,omitempty"`
 }
@@ -372,6 +373,7 @@ type openaiStreamOpts struct {
 func openaiBody(model string, shape openaiShape) ([]byte, error) {
 	tokens := probeTokens
 	temp := 0.2
+	seed := probeSeed
 	req := openaiRequest{
 		Model:    model,
 		Messages: []openaiMessage{{Role: "user", Content: promptText}},
@@ -381,10 +383,12 @@ func openaiBody(model string, shape openaiShape) ([]byte, error) {
 	switch shape {
 	case shapeCompletion:
 		req.Temperature = &temp
+		req.Seed = &seed
 		req.MaxCompletionTokens = &tokens
 		req.StreamOptions = &openaiStreamOpts{IncludeUsage: true}
 	case shapeLegacy:
 		req.Temperature = &temp
+		req.Seed = &seed
 		req.MaxTokens = &tokens
 	case shapeReasoning:
 		req.MaxCompletionTokens = &tokens
@@ -396,6 +400,7 @@ func openaiBody(model string, shape openaiShape) ([]byte, error) {
 		// has no shape left to fall back on.
 	default:
 		req.Temperature = &temp
+		req.Seed = &seed
 		req.MaxTokens = &tokens
 		req.MaxCompletionTokens = &tokens
 		req.StreamOptions = &openaiStreamOpts{IncludeUsage: true}

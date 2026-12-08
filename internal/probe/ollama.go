@@ -30,6 +30,7 @@ type ollamaRequest struct {
 type ollamaBodyOpts struct {
 	NumPredict  int     `json:"num_predict"`
 	Temperature float64 `json:"temperature"`
+	Seed        *int64  `json:"seed,omitempty"`
 }
 
 // probeOllama measures a generation against the Ollama /api/generate dialect,
@@ -41,7 +42,7 @@ func probeOllama(ctx context.Context, r Request, s *core.ProbeSample) (tokens in
 		Prompt:  promptText,
 		Stream:  true,
 		Think:   false,
-		Options: ollamaBodyOpts{NumPredict: probeTokens, Temperature: 0.2},
+		Options: ollamaBodyOpts{NumPredict: probeTokens, Temperature: 0.2, Seed: &probeSeed},
 	})
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("encode probe request for %s: %w", r.Base, err)

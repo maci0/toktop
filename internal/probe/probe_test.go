@@ -424,6 +424,9 @@ func TestRunRequestsBoundedGeneration(t *testing.T) {
 	if n := gotOpenAI["n"]; n != float64(1) {
 		t.Errorf("openai n = %v, want 1", n)
 	}
+	if n, ok := gotOpenAI["seed"]; !ok || n != float64(probeSeed) {
+		t.Errorf("openai seed = %v (%v), want %d", n, ok, probeSeed)
+	}
 
 	var gotOllama map[string]any
 	ollama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -440,6 +443,9 @@ func TestRunRequestsBoundedGeneration(t *testing.T) {
 	}
 	if n := opts["num_predict"]; n != float64(probeTokens) {
 		t.Errorf("ollama num_predict = %v, want %d", n, probeTokens)
+	}
+	if n, ok := opts["seed"]; !ok || n != float64(probeSeed) {
+		t.Errorf("ollama seed = %v (%v), want %d", n, ok, probeSeed)
 	}
 	think, ok := gotOllama["think"].(bool)
 	if !ok || think {

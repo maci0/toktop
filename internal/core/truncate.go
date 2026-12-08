@@ -131,6 +131,13 @@ const SnippetCap = 256
 // well under this.
 const ModelNameMax = 256
 
+// ModelsMax caps how many models one engine listing may contribute to a
+// snapshot. The listings are decoded under jsonBodyMax, so a hostile or
+// broken engine can pack ~100k one-char ids into 4 MiB; every one would
+// otherwise ride every snapshot, the --json report and SelectModel's scan.
+// No real engine lists anywhere near this many loaded models.
+const ModelsMax = 1024
+
 // ModelName is the one shape an engine-supplied model id takes in this
 // program: trimmed, terminal-sanitized, folded to one line, composed to NFC,
 // capped at ModelNameMax. Every
