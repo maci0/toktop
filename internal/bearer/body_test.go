@@ -1,12 +1,14 @@
 package bearer
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestStatusErrorQuotesABoundedSnippet(t *testing.T) {
@@ -117,3 +119,73 @@ func (b *countingBody) Read(p []byte) (int, error) {
 	return n, nil
 }
 func (b *countingBody) Close() error { b.closed = true; return nil }
+
+// pausedBody blocks in Read until Close, modelling a peer that paused
+// mid-body: a drain bounded only by bytes would hang on it.
+type pausedBody struct {
+	unblock chan struct{}
+	closed  bool
+}
+
+func (b *pausedBody) Read(p []byte) (int, error) {
+	<-b.unblock
+	return 0, io.EOF
+}
+func (b *pausedBody) Close() error {
+	if !b.closed {
+		b.closed = true
+		close(b.unblock)
+	}
+	return nil
+}
+
+// DrainAndCloseCtx must return within DrainDeadline on a paused peer, not
+// hold the caller on a Read that answers nothing.
+func TestDrainAndCloseCtxStopsOnDeadline(t *testing.T) {
+	body := &pausedBody{unblock: make(chan struct{})}
+	done := make(chan struct{})
+	go func() { defer close(done); DrainAndCloseCtx(body, 1<<20, context.Background()) }()
+	select {
+	case <-done:
+	case <-time.After(DrainDeadline + 3*time.Second):
+		t.Fatal("DrainAndCloseCtx held past DrainDeadline on a paused body")
+	}
+	if !body.closed {
+		t.Error("DrainAndCloseCtx returned without closing the paused body")
+	}
+}
+
+func TestDrainAndCloseCtxStopsOnCancel(t *testing.T) {
+	body := &pausedBody{unblock: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); DrainAndCloseCtx(body, 1<<20, ctx) }()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("DrainAndCloseCtx did not return after ctx cancel")
+	}
+	if !body.closed {
+		t.Error("DrainAndCloseCtx returned without closing after cancel")
+	}
+}
+
+func TestDrainAndCloseCtxStopsAtCap(t *testing.T) {
+	body := &endlessBody{}
+	DrainAndCloseCtx(body, 128, context.Background())
+	if body.read != 128 {
+		t.Errorf("DrainAndCloseCtx read %d bytes, want exactly the 128 cap", body.read)
+	}
+}
+
+func TestDrainAndCloseCtxZeroLimitClosesWithoutReading(t *testing.T) {
+	body := &countingBody{remaining: 100}
+	DrainAndCloseCtx(body, 0, context.Background())
+	if body.remaining != 100 {
+		t.Errorf("zero-limit drain consumed %d bytes, want none", 100-body.remaining)
+	}
+	if !body.closed {
+		t.Error("zero-limit drain did not close the body")
+	}
+}

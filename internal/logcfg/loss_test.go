@@ -275,3 +275,67 @@ func (s *stubWriter) Write(p []byte) (int, error) {
 	}
 	return s.buf.Write(p)
 }
+
+// SwapLogger: Set(nil) must restore the process logger (Logger), not panic
+// or keep a stale test logger. A leftover test sink would swallow every
+// audit line from later tests / the real run.
+func TestSwapLoggerSetNilRestoresProcessLogger(t *testing.T) {
+	var buf bytes.Buffer
+	sw := NewSwapLogger(func() *slog.Logger { return slog.New(slog.NewTextHandler(&buf, nil)) })
+	sw.Logger().Info("before")
+	sw.Set(func() *slog.Logger { return slog.New(slog.NewTextHandler(&buf, nil)) })
+	sw.Logger().Info("after-set")
+	if !strings.Contains(buf.String(), "before") || !strings.Contains(buf.String(), "after-set") {
+		t.Fatalf("SwapLogger did not route through the supplied logger: %q", buf.String())
+	}
+	// Set(nil): Logger() must not be the buffer logger and must not panic.
+	// We cannot easily assert identity of process logger, so assert it
+	// returns non-nil and is not the buffer-backed one by checking the
+	// buffer does not grow for a marker only-in-this-logger would miss --
+	// instead check Set(nil) then Set(custom) again works (state machine).
+	sw.Set(nil)
+	if got := sw.Logger(); got == nil {
+		t.Fatal("SwapLogger.Logger() after Set(nil) returned nil, want process logger")
+	}
+	sw.Set(func() *slog.Logger { return slog.New(slog.NewTextHandler(&buf, nil)) })
+	before := buf.Len()
+	sw.Logger().Info("restored-custom")
+	if buf.Len() <= before {
+		t.Fatal("SwapLogger.Set(custom) after Set(nil) did not take effect")
+	}
+}
+
+// LossHandler.WithAttrs/WithGroup must keep the loss wrapper: attrs bound
+// through With() carry the loss count, so a notice still fires. If With*
+// dropped w, a lost line via a With logger would be counted but never
+// reported (inner would be a bare handler still writing through lossWriter
+// actually -- pin that the returned handler still has w set and still
+// reports the pending loss).
+func TestLossHandlerWithAttrsPreservesLossReporting(t *testing.T) {
+	w := &stubWriter{refuse: 1}
+	lw := &lossWriter{fixed: w}
+	base := LossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)}
+	lg := slog.New(base.WithAttrs([]slog.Attr{slog.String("k", "bound")}))
+	lg.Warn("lost bound line")
+	lg.Warn("lands bound line")
+	got := w.buf.String()
+	if !strings.Contains(got, "1 audit line(s) could not be written") {
+		t.Fatalf("WithAttrs dropped the loss wrapper, loss not reported: %s", got)
+	}
+	if !strings.Contains(got, "bound") {
+		t.Errorf("WithAttrs value missing from landed line: %s", got)
+	}
+}
+
+func TestLossHandlerWithGroupPreservesLossReporting(t *testing.T) {
+	w := &stubWriter{refuse: 1}
+	lw := &lossWriter{fixed: w}
+	base := LossHandler{w: lw, inner: slog.NewTextHandler(lw, nil)}
+	lg := slog.New(base.WithGroup("g"))
+	lg.Warn("lost grouped line", "k", "v")
+	lg.Warn("lands grouped line")
+	got := w.buf.String()
+	if !strings.Contains(got, "1 audit line(s) could not be written") {
+		t.Fatalf("WithGroup dropped the loss wrapper, loss not reported: %s", got)
+	}
+}

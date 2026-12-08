@@ -541,3 +541,61 @@ func TestRawIsIdentity(t *testing.T) {
 		t.Errorf("Raw(%q) = %q, want it unchanged", path, got)
 	}
 }
+
+// redactPathErr: a PathError's path must be redacted while Op/Err survive,
+// or the lock/unwritable-dir errors leak the account name the redaction
+// exists to remove (the wrap prints the redacted path, then the raw one).
+// Non-PathError passes through unchanged (identity), so errors.Is reaches
+// the cause either way.
+func TestRedactPathErrRedactsPathButKeepsCause(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "private-user")
+	raw := &fs.PathError{Op: "open", Path: filepath.Join(home, "bin", "store.lock"), Err: fs.ErrPermission}
+	redact := func(s string) string { return strings.Replace(s, home, "~", 1) }
+	got := redactPathErr(redact, raw)
+	var pe *fs.PathError
+	if !errors.As(got, &pe) {
+		t.Fatalf("redactPathErr = %T %v, want *PathError", got, got)
+	}
+	if pe.Op != "open" || pe.Path != filepath.Join("~", "bin", "store.lock") {
+		t.Fatalf("redacted = %+v, want op=open path=~/bin/store.lock", pe)
+	}
+	if !errors.Is(got, fs.ErrPermission) {
+		t.Fatal("redactPathErr dropped the cause: errors.Is(Permission) = false")
+	}
+	if strings.Contains(got.Error(), "private-user") {
+		t.Fatalf("redacted error still names the account: %q", got.Error())
+	}
+	plain := errors.New("boom")
+	if got := redactPathErr(redact, plain); got != plain {
+		t.Fatalf("non-PathError altered: %v, want the same error", got)
+	}
+}
+
+// With against an unwritable/missing directory must fail (not run fn
+// unlocked) and the error must carry the redacted path only: running
+// unlocked beside a peer loses pins/installs interleaved.
+func TestLockWithUnwritableDirFailsRedacted(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "private-user", "no-such-dir")
+	lock := filepath.Join(dir, "store.lock")
+	ran := false
+	err := With(lock, "store", testPolicy(), Raw, func() error { ran = true; return nil })
+	// Raw redactor: path appears verbatim here, but the call must fail and
+	// fn must not run unlocked.
+	if err == nil {
+		t.Fatal("With in a missing directory succeeded; fn would run without exclusion")
+	}
+	if ran {
+		t.Fatal("fn ran without holding the lock")
+	}
+	if !strings.Contains(err.Error(), "cannot take the lock") {
+		t.Fatalf("With error = %v, want cannot-take-the-lock naming the cause", err)
+	}
+	// Redacting redactor: the account segment must not survive anywhere,
+	// including the wrapped PathError clause.
+	err = With(lock, "store", testPolicy(), func(s string) string {
+		return strings.ReplaceAll(s, "private-user", "~")
+	}, func() error { ran = true; return nil })
+	if err == nil || strings.Contains(err.Error(), "private-user") {
+		t.Fatalf("redacted With error = %v, want nil-free and no account name", err)
+	}
+}

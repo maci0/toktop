@@ -570,3 +570,27 @@ func TestScrapeRunIsSupersededByAnOutage(t *testing.T) {
 		t.Fatalf("recovery lines = %d, want 1 for the outage alone:\n%s", got, lines)
 	}
 }
+
+// logHomeUnknown: with a usable HOME it must stay silent (the healthy
+// path every run takes); with HOME unset it must audit exactly one line
+// naming that engine errors keep home paths. The bug it guards: engine
+// errors retaining full home paths with nothing in the log saying why.
+func TestLogHomeUnknownSilentWithHomeAndLoudWithout(t *testing.T) {
+	logs := captureAudit(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	logHomeUnknown()
+	if got := countLines(logs, "home directory unknown"); got != 0 {
+		t.Fatalf("logHomeUnknown with a home logged %d lines, want silence:\n%s", got, logs.String())
+	}
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+	logHomeUnknown()
+	if got := countLines(logs, "home directory unknown"); got != 1 {
+		t.Fatalf("logHomeUnknown without a home logged %d lines, want 1:\n%s", got, logs.String())
+	}
+	if !strings.Contains(logs.String(), "engine errors keep their home paths") {
+		t.Fatalf("logHomeUnknown line did not name the consequence:\n%s", logs.String())
+	}
+}
