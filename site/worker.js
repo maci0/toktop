@@ -338,15 +338,20 @@ const HTML = htmlForWire(`<!doctype html>
      SYS strip is a full-width row under the charts, not a quarter of the
      frame, and its specimen is the longest line on the page. Four equal
      cells would be the card grid, not this product. */
-  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .75rem;
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.25rem .75rem;
     max-width: none; margin: 0 0 1rem; padding: 0; list-style: none; }
   /* The markup carries role="list" to answer for it: Safari drops the list
      semantics of any list styled list-style: none, so VoiceOver would read the
      four panes as four loose paragraphs and never say "list of four" (WCAG
      1.3.1). The role restores what the marker removal took away. */
   .grid li:last-child { grid-column: 1 / -1; }
-  .grid li { margin: 0; background: var(--panel); border: 1px solid var(--line);
-    border-top: 2px solid var(--accent); padding: .9rem 1rem; }
+  /* No panel fill and no full box: a filled, bordered tile is a web card,
+     and four of them is the template grid this section exists not to be.
+     The pane is the dashboard's own layout with the fill taken out - a top
+     rule in the accent (amber on the pressure pane) over the name, its job
+     and its specimen line on the page background. */
+  .grid li { margin: 0; border-top: 2px solid var(--accent);
+    padding: .9rem 0 0; }
   /* Warm marks the System pane and nothing else: it is cYellow in the
      terminal, where amber is pressure, and that pane is the one about
      pressure (temps, VRAM, power). A second accent alternated by position

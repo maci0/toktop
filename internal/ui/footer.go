@@ -184,7 +184,7 @@ func (m Model) renderEmpty() string {
 		styleInfo.Render("  toktop --demo"),
 	)
 	card := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
+		Border(lipgloss.NormalBorder()).
 		BorderForeground(cBorder).
 		Padding(1, 3).
 		Render(strings.Join(lines, "\n"))

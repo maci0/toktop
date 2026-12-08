@@ -86,9 +86,11 @@ var (
 	// panelStyle is the whole lipgloss frame. panel() and frame() compose
 	// their own border out of borderStyle instead, which avoids a second
 	// width measurement per row; this survives only as frame()'s fallback
-	// for a block carrying a tab.
+	// for a block carrying a tab. Square corners, like helpStyle below and
+	// the site's flat boxes (site/worker.js): a terminal frame is a rule,
+	// and a rounded corner is web-app softness the product does not have.
 	panelStyle = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
+			Border(lipgloss.NormalBorder()).
 			BorderForeground(cBorder).
 			Padding(0, 1)
 
@@ -192,7 +194,7 @@ func frame(block string, innerW int) string {
 	vert := wrap(sides, "│")
 	var out strings.Builder
 	out.Grow(len(block) + 2*(innerW+3) + len(vert)*2)
-	out.WriteString(wrap(sides, "╭"+edge+"╮"))
+	out.WriteString(wrap(sides, "┌"+edge+"┐"))
 	for ln := range strings.SplitSeq(block, "\n") {
 		out.WriteByte('\n')
 		out.WriteString(vert)
@@ -202,7 +204,7 @@ func frame(block string, innerW int) string {
 		out.WriteString(vert)
 	}
 	out.WriteByte('\n')
-	out.WriteString(wrap(sides, "╰"+edge+"╯"))
+	out.WriteString(wrap(sides, "└"+edge+"┘"))
 	return out.String()
 }
 

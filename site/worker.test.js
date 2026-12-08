@@ -374,7 +374,7 @@ test("implicit identity does not outweigh an accepted compressed representation"
   for (const ae of ["gzip;q=0.5", "br;q=0.1, gzip;q=0.5", "gzip;q=0.001"]) {
     const res = await call({ "accept-encoding": ae });
     const bytes = new Uint8Array(await res.arrayBuffer());
-    expect(bytes.byteLength).toBe(4885);
+    expect(bytes.byteLength).toBe(4884);
     expect(res.headers.get("content-encoding")).toBe("gzip");
     expect(await decompress(bytes, "gzip")).toBe(identityBody);
   }
@@ -1065,6 +1065,19 @@ test("the pressure pane runs the width the dashboard's SYS strip runs", () => {
   expect(identityBody.includes(".grid li:last-child { grid-column: 1 / -1; }")).toBe(true);
 });
 
+// A pane is a top rule over text on the page background, not a filled tile:
+// a panel fill and a rule on all four sides is the web card the dashboard
+// never draws, laid out four times. The top rule is the one edge the TUI
+// pane's own title line carries, so it stays - in the accent, and in warm on
+// the pressure pane alone (the test above).
+test("the panes carry a top rule, not a card box", () => {
+  const pane = identityBody.match(/\.grid li \{[^}]*\}/)?.[0] ?? "";
+  expect(pane).toContain("border-top: 2px solid var(--accent)");
+  expect(pane).not.toContain("background");
+  expect(pane).not.toMatch(/(?:^|[\s;])border:\s/);
+  expect(pane).not.toMatch(/border-(?:right|bottom|left)/);
+});
+
 // The page is a picture of a terminal, so it has to be the same terminal.
 // Three files carry the palette (this worker, internal/ui/theme.go,
 // scripts/screenshot.py) in three languages, and nothing in the build ties
@@ -1554,9 +1567,9 @@ test("recorded transfer sizes stay inside the initial congestion window", async 
     .byteLength;
   const brotli = new Uint8Array(await (await call({ "accept-encoding": "br" })).arrayBuffer())
     .byteLength;
-  expect(identity).toBe(14016);
-  expect(gzipped).toBe(4885);
-  expect(brotli).toBe(4122);
+  expect(identity).toBe(13969);
+  expect(gzipped).toBe(4884);
+  expect(brotli).toBe(4114);
   expect(identity).toBeLessThan(budget);
   expect(gzipped).toBeLessThan(budget);
   expect(brotli).toBeLessThan(budget);
@@ -1592,7 +1605,7 @@ test("the READMEs record the transfer sizes the page actually ships", async () =
   }
   // The same pair the phone test bounds above, stated as the whole visit.
   expect(visit).toEqual([[stated[2], stated[2] + assetBytes("dashboard-768.avif")]]);
-  expect(visit[0][1]).toBe(14_722);
+  expect(visit[0][1]).toBe(14_714);
   for (const name of ["CONTRIBUTING.md", "Makefile"]) {
     const quoted = readFileSync(join(import.meta.dir, "..", name), "utf8").match(VISIT_TOTAL_RE);
     expect(`${name} quotes ${quoted?.[1]}`).toBe(
@@ -1654,7 +1667,7 @@ test("a phone's visit is the document and the 768w capture, and fits in 25 KB", 
   const brotli = new Uint8Array(await (await call({ "accept-encoding": "br" })).arrayBuffer())
     .byteLength;
   const visit = brotli + assetBytes("dashboard-768.avif");
-  expect(visit).toBe(14_722);
+  expect(visit).toBe(14_714);
   expect(visit).toBeLessThan(25_000);
 });
 
