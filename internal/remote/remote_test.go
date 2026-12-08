@@ -1476,8 +1476,23 @@ func TestCheckStoreCopyRewritesACopyItCannotRecoverTheStore(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		// A copy that does not parse is a copy a restore could not use, so
-		// having one is not the same as having a backup.
+		// Equal mtime, fewer pins: coarse timestamps stamp store and a
+		// failed copy write in one tick, so mtime alone accepted a copy a
+		// restore would have handed back short.
+		{"same mtime, fewer pins", func(t *testing.T, path string) {
+			t.Helper()
+			st, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(backupPath(path), []byte("other:22 "+pinFor("other:22", "remembered")+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(backupPath(path), st.ModTime(), st.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		// A copy that does not parse cannot recover the store either.
 		{"damaged", func(t *testing.T, path string) {
 			t.Helper()
 			if err := os.WriteFile(backupPath(path), []byte("\n \n"), 0o600); err != nil {

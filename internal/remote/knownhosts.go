@@ -949,8 +949,33 @@ func staleStoreCopy(path string) string {
 	if err != nil {
 		return "the copy beside it cannot be read"
 	}
-	if _, err := parseKnownHosts(backupPath(path), b); err != nil {
+	copyPins, err := parseKnownHosts(backupPath(path), b)
+	if err != nil {
 		return "the copy beside it does not parse"
+	}
+	// Equal mtime is not currency. A write stamps store and copy in the
+	// same tick on coarse filesystems, and a copy write that failed after
+	// that tick leaves a .bak that parses, is not older, and lacks the
+	// newest pin: a restore from it silently re-trusts that host. Only the
+	// pins decide, so compare them; differing bytes with differing host
+	// spelling or comments still hold the same pins and cost nothing.
+	sb, err := os.ReadFile(path)
+	if err != nil {
+		return "the copy beside it cannot be read"
+	}
+	storePins, err := parseKnownHosts(path, sb)
+	if err != nil {
+		// The store itself is refused by readKnownHosts; copying a damaged
+		// store over a parseable copy would destroy the recovery copy.
+		return ""
+	}
+	if len(copyPins) != len(storePins) {
+		return "the copy beside it is missing pins the store holds"
+	}
+	for host, line := range storePins {
+		if pinKey(copyPins[host]) != pinKey(line) {
+			return "the copy beside it is missing pins the store holds"
+		}
 	}
 	return ""
 }

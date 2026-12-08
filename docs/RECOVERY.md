@@ -125,14 +125,20 @@ of a live directory is stale the moment it lands. The archive command below
 therefore excludes it (`--exclude 'toktop/known_hosts.lock'`): left in, a
 restored directory holding a lock copied out of a live write reads as held
 by another toktop until it ages past the stale break, so the restore that
-should have cost seconds waits out a lock whose holder is not running.
+should have cost seconds waits out a lock whose holder is not running. A
+`.known_hosts-*` staging file from a write that died mid-stage is excluded
+the same way (`--exclude 'toktop/.known_hosts-*'`): it is the mark
+`interruptedWrite` reads, and archiving it carries that false evidence into
+the restored directory, where the next deletion of the store would read as
+another interrupted write and hand back the rejected key; a fresh staging
+file from a live write is likewise evidence about nothing.
 
 ```sh
 store=~/.config/toktop        # or $XDG_CONFIG_HOME/toktop
 backup_dir=/media/you/backup  # a path outside the store's failure domain, below
 mkdir -p "$backup_dir"
 tar -czf "$backup_dir/toktop-store-$(date +%F).tgz" -C "$(dirname "$store")" \
-  --exclude 'toktop/known_hosts.lock' toktop
+  --exclude 'toktop/known_hosts.lock' --exclude 'toktop/.known_hosts-*' toktop
 ```
 
 The archive has to leave the failure domain it covers, so `$backup_dir` is not
