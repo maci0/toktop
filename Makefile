@@ -1187,9 +1187,19 @@ command -v curl >/dev/null 2>&1 || { \
 	echo "  install it, or the health poll below cannot distinguish a broken deploy from a missing curl" >&2; \
 	exit 1; \
 }; \
+if [ -n "$${CLOUDFLARE_API_TOKEN:-}" ] && [ -z "$${CLOUDFLARE_ACCOUNT_ID:-}" ]; then \
+	echo "make: CLOUDFLARE_API_TOKEN is set but CLOUDFLARE_ACCOUNT_ID is not; wrangler needs both to know whose Worker to deploy to" >&2; \
+	echo "  export CLOUDFLARE_ACCOUNT_ID for the account that owns the Worker, or unset the token to use a wrangler login" >&2; \
+	exit 1; \
+fi; \
+if [ -n "$${CLOUDFLARE_ACCOUNT_ID:-}" ] && [ -z "$${CLOUDFLARE_API_TOKEN:-}" ] && ! ls ~/.config/.wrangler/config/default.toml >/dev/null 2>&1 && ! ls ~/.wrangler/config/default.toml >/dev/null 2>&1; then \
+	echo "make: CLOUDFLARE_ACCOUNT_ID is set but CLOUDFLARE_API_TOKEN is not, and no wrangler login is present" >&2; \
+	echo "  export CLOUDFLARE_API_TOKEN (Workers Scripts edit), or run 'cd site && bunx wrangler@$(WRANGLER) login' once; see CONTRIBUTING.md" >&2; \
+	exit 1; \
+fi; \
 if [ -z "$${CLOUDFLARE_API_TOKEN:-}" ] && [ -z "$${CLOUDFLARE_ACCOUNT_ID:-}" ] && ! ls ~/.config/.wrangler/config/default.toml >/dev/null 2>&1 && ! ls ~/.wrangler/config/default.toml >/dev/null 2>&1; then \
 	echo "make: no Cloudflare credential found for the wrangler call below" >&2; \
-	echo "  export CLOUDFLARE_API_TOKEN (Workers Scripts edit) and CLOUDFLARE_ACCOUNT_ID," >&2; \
+	echo "  export both CLOUDFLARE_API_TOKEN (Workers Scripts edit) and CLOUDFLARE_ACCOUNT_ID," >&2; \
 	echo "  or run 'cd site && bunx wrangler@$(WRANGLER) login' once; see CONTRIBUTING.md" >&2; \
 	exit 1; \
 fi; \
@@ -1906,6 +1916,15 @@ check-site-tools: ## fail unless the site deploy path names curl before taking t
 	if [ "$$cred_line" -gt "$$lock_line" ]; then \
 		echo "make check-site-tools: \$$(SITE_GUARD) takes the deploy lock before it checks credentials, so a machine" >&2; \
 		echo "  with none holds the lock for a deploy that cannot authenticate" >&2; \
+		exit 1; \
+	fi; \
+	if ! printf '%s\n' "$$guard" | grep -Fq 'CLOUDFLARE_API_TOKEN is set but CLOUDFLARE_ACCOUNT_ID is not'; then \
+		echo "make check-site-tools: \$$(SITE_GUARD) does not refuse a token with no account id, so the half-credential passes" >&2; \
+		echo "  to wrangler, which then fails at the platform call, after site-deploy has written its marker" >&2; \
+		exit 1; \
+	fi; \
+	if ! printf '%s\n' "$$guard" | grep -Fq 'CLOUDFLARE_ACCOUNT_ID is set but CLOUDFLARE_API_TOKEN is not'; then \
+		echo "make check-site-tools: \$$(SITE_GUARD) does not refuse an account id with no token and no wrangler login" >&2; \
 		exit 1; \
 	fi; \
 	for target in site-deploy site-rollback; do \
