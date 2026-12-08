@@ -410,6 +410,15 @@ GOTAGS  := -tags "$(strip $(TAGS) $(ZONE_TAG))"
 # database is in the test binary too and a test cannot pass against a runtime
 # that resolves time.Local differently from the release.
 GOTAGS_BARE := -tags "$(ZONE_TAG)"
+# Packages whose tests live behind the sqlite tag, in every spelling a caller
+# writes them. The tagged half of every gate below (test, test-asan, vet,
+# lint, govulncheck, vet-cross and the ci.yml lines that spell them out) runs
+# over this list and not over ./agentusage/... alone: internal/agentwatch
+# carries sqlite tests of its own (opencode_sqlite_test.go), and a tagged
+# half named for agentusage only never collected them, so they ran nowhere
+# a gate reaches. Named once here so the halves cannot drift apart per
+# target; check-ci-tags and TESTTAGS below read the same set.
+SQLITE_PKGS := ./agentusage/... ./internal/agentwatch/...
 # Race detector is on by default so the loop matches `make test` / CI.
 # RACE=0 skips it (and the C compiler) for a faster edit cycle.
 RACE    ?= 1
@@ -721,7 +730,7 @@ test: ## run all tests shuffled (both sqlite tag halves); RACE=0 skips -race
 	@$(MAKE) --no-print-directory scripts-env
 	@if [ "$(RACE)" != "0" ]; then $(call NEED_CC,go test -race,$(RACE_CC_HINT)); fi
 	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(GOTAGS_BARE) $(race_flag)-shuffle=on ./...
-	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(GOTAGS) $(race_flag)-shuffle=on ./agentusage/...
+	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(GOTAGS) $(race_flag)-shuffle=on $(SQLITE_PKGS)
 
 # The address sanitizer, over both halves of the sqlite tag gate. The race
 # detector and -asan are mutually exclusive, so this is a target and not a
@@ -760,7 +769,7 @@ test-asan: ## run all tests under the address sanitizer (needs cgo; not combinab
 	@echo "make test-asan: allocation-budget tests skip themselves under -asan (their counts read the sanitizer's allocator); make test-alloc asserts them uninstrumented"
 	@$(MAKE) --no-print-directory scripts-env
 	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS_BARE) -asan -shuffle=on ./...
-	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS) -asan -shuffle=on ./agentusage/...
+	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS) -asan -shuffle=on $(SQLITE_PKGS)
 
 # The allocation budgets, asserted on the allocator that ships. The default
 # `make test` is `-race` and `test-asan` above is `-asan`; both instrument
@@ -773,11 +782,26 @@ test-asan: ## run all tests under the address sanitizer (needs cgo; not combinab
 # so the run also matches the shipped artifact. A new budget test joins
 # this list when it lands, beside the skipIfInstrumentedAllocBudget call it
 # carries; the list lives here rather than in each test so the packages stay
-# answerable to one another.
+# answerable to one another. The `-v` output is counted and compared with
+# the names listed first, so a renamed or retagged budget test cannot drop
+# out of a `-run` regexp and read as a pass with nothing asserted.
+ALLOC_BUDGET_TESTS := TestStaticFrameAllocBudget|TestSummarizeAllocBudget|TestRedactAnyUserHomeCopiesOnceForAMatch|TestFoldScratchReuseStopsAllocatingPerProcess|TestReadSensorsCheaperThanAReadFilePerSensor
+ALLOC_BUDGET_PKGS := ./internal/ui/ ./internal/core/ ./internal/procs/ ./internal/sysmon/
 .PHONY: test-alloc
 test-alloc: ## run the allocation-budget tests on the shipped (uninstrumented) allocator
 	@if [ "$(RACE)" = "1" ]; then echo "make test-alloc: RACE=1 selects nothing here; the budgets assert on the uninstrumented allocator, so drop RACE (the -race run skips them)" >&2; exit 1; fi
-	CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(ZONE_TAG)" -run 'TestStaticFrameAllocBudget|TestSummarizeAllocBudget|TestRedactAnyUserHomeCopiesOnceForAMatch|TestFoldScratchReuseStopsAllocatingPerProcess|TestReadSensorsCheaperThanAReadFilePerSensor' -shuffle=on -v ./internal/ui/ ./internal/core/ ./internal/procs/ ./internal/sysmon/
+	@for name in TestStaticFrameAllocBudget TestSummarizeAllocBudget TestRedactAnyUserHomeCopiesOnceForAMatch TestFoldScratchReuseStopsAllocatingPerProcess TestReadSensorsCheaperThanAReadFilePerSensor; do \
+		grep -rq "func $$name(t \*testing\.T)" internal/ || { echo "make test-alloc: $$name is named here but no such test exists in internal/; a renamed budget test would drop out of the -run regexp and read as a pass with nothing asserted" >&2; exit 1; }; \
+	done; \
+	listed=$$(CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(ZONE_TAG)" -list '$(ALLOC_BUDGET_TESTS)' $(ALLOC_BUDGET_PKGS) 2>/dev/null | grep -cE '^Test' || true); \
+	out=$$(CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(ZONE_TAG)" -run '$(ALLOC_BUDGET_TESTS)' -shuffle=on -v $(ALLOC_BUDGET_PKGS) 2>&1) || { printf '%s\n' "$$out"; exit 1; }; \
+	printf '%s\n' "$$out"; \
+	passed=$$(printf '%s\n' "$$out" | grep -c '^--- PASS' || true); \
+	skipped=$$(printf '%s\n' "$$out" | grep -c '^--- SKIP' || true); \
+	if [ -z "$$listed" ] || [ "$$listed" != "$$passed" ] || [ "$$skipped" != "0" ]; then \
+		echo "make test-alloc: listed=$$listed passed=$$passed skipped=$$skipped; every listed allocation budget must run and pass uninstrumented (none may skip), so a silently skipped budget reads as a full run here" >&2; \
+		exit 1; \
+	fi
 
 # Same flags and toolchain as `make test`. PKG is required; RUN (or TEST) and
 # TESTTAGS are optional. Unset TESTTAGS on ./agentusage runs both halves of the
@@ -811,7 +835,10 @@ test-pkg: ## one package/test: PKG=./internal/ui [RUN=TestName] [TESTTAGS=sqlite
 BOTH_HALVES = $(if $(TESTTAGS),,$(filter \
 	./agentusage ./agentusage/ ./agentusage/... agentusage \
 	github.com/maci0/toktop/agentusage github.com/maci0/toktop/agentusage/ \
-	github.com/maci0/toktop/agentusage/...,$(PKG)))
+	github.com/maci0/toktop/agentusage/... \
+	./internal/agentwatch ./internal/agentwatch/ ./internal/agentwatch/... internal/agentwatch \
+	github.com/maci0/toktop/internal/agentwatch github.com/maci0/toktop/internal/agentwatch/ \
+	github.com/maci0/toktop/internal/agentwatch/...,$(PKG)))
 
 # `go test -run` exits 0 and prints "[no tests to run]" when the pattern
 # matches nothing, so a mistyped or renamed RUN reads as a passing run. Ask
@@ -1014,7 +1041,7 @@ VET_TESTS := -tests=true
 .PHONY: vet
 vet: ## run go vet (both halves of the sqlite tag gate)
 	$(GO) vet -mod=readonly $(VET_TESTS) $(GOTAGS_BARE) ./...
-	$(GO) vet -mod=readonly $(VET_TESTS) $(GOTAGS) ./agentusage/...
+	$(GO) vet -mod=readonly $(VET_TESTS) $(GOTAGS) $(SQLITE_PKGS)
 
 # Same per-platform gate release.yml runs before shipping; PLATFORMS is the
 # single source of truth so CI and local checks cannot list different targets.
@@ -1046,9 +1073,9 @@ vet-cross: ## vet + staticcheck every release platform from PLATFORMS
 		goos=$${target%/*}; goarch=$${target#*/}; out="$$log/$${goos}_$${goarch}.log"; \
 		( \
 			env GOOS=$$goos GOARCH=$$goarch $(GO) vet -mod=readonly $(VET_TESTS) $(GOTAGS_BARE) ./... || exit 1; \
-			env GOOS=$$goos GOARCH=$$goarch $(GO) vet -mod=readonly $(VET_TESTS) $(GOTAGS) ./agentusage/... || exit 1; \
+			env GOOS=$$goos GOARCH=$$goarch $(GO) vet -mod=readonly $(VET_TESTS) $(GOTAGS) $(SQLITE_PKGS) || exit 1; \
 			env GOOS=$$goos GOARCH=$$goarch $(DIST)/bin/staticcheck $(GOTAGS_BARE) ./... || exit 1; \
-			env GOOS=$$goos GOARCH=$$goarch $(DIST)/bin/staticcheck $(GOTAGS) ./agentusage/... || exit 1; \
+			env GOOS=$$goos GOARCH=$$goarch $(DIST)/bin/staticcheck $(GOTAGS) $(SQLITE_PKGS) || exit 1; \
 		) > "$$out" 2>&1 & \
 		jobs="$$jobs $$!:$$out"; \
 	done; \
@@ -1069,12 +1096,12 @@ vet-cross: ## vet + staticcheck every release platform from PLATFORMS
 .PHONY: lint
 lint: ## run staticcheck (both halves of the sqlite tag gate)
 	$(STATICCHECK) $(GOTAGS_BARE) ./...
-	$(STATICCHECK) $(GOTAGS) ./agentusage/...
+	$(STATICCHECK) $(GOTAGS) $(SQLITE_PKGS)
 
 .PHONY: govulncheck
 govulncheck: ## run govulncheck at the GOVULNCHECK pin (same pin as CI)
 	$(GO) run $(GOVULNCHECK) ./...
-	$(GO) run $(GOVULNCHECK) $(GOTAGS) ./...
+	$(GO) run $(GOVULNCHECK) $(GOTAGS) $(SQLITE_PKGS)
 
 # The dashboard captures under site/public are build outputs of
 # docs/images/dashboard.png, and site/worker.js names every one of them (the
@@ -1436,6 +1463,13 @@ check-benchmark-modes: ## fail if a benchmark/profile command in the Makefile or
 	if [ -n "$$stray" ]; then \
 		echo "make check-benchmark-modes: these -bench lines take figures outside 'make bench', so nothing checks the regexp matched a benchmark before the run measured nothing:" >&2; \
 		echo "$$stray" >&2; \
+		exit 1; \
+	fi
+	@orphan=$$(grep -rl --include='*_test.go' -e '^//go:build .*sqlite' . 2>/dev/null | while read -r f; do case "$$f" in ./agentusage/*|./internal/agentwatch/*) ;; *) printf '%s\n' "$$f" ;; esac; done); \
+	if [ -n "$$orphan" ]; then \
+		echo "make check-benchmark-modes: these sqlite-tagged test files are outside $(SQLITE_PKGS), so no sqlite half of 'make test', vet or lint collects them and their tests run nowhere:" >&2; \
+		printf '%s\n' "$$orphan" >&2; \
+		echo "  add their package to SQLITE_PKGS above or move the tests into a package it names" >&2; \
 		exit 1; \
 	fi
 

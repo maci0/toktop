@@ -131,7 +131,8 @@ Run one package or one test while iterating (drop `RUN` for a whole package).
 `make` pins the `go.mod` compiler, `-mod=readonly`, `-race`, and `-shuffle=on`,
 and turns cgo on, matching CI. `RACE=0` skips the race detector (and the C
 compiler) for a faster cycle on `make test` and `make test-pkg`. For
-`./agentusage`, omitting `TESTTAGS` runs both halves of the sqlite tag gate;
+`./agentusage` and `./internal/agentwatch`, omitting `TESTTAGS` runs both
+ halves of the sqlite tag gate;
 `TESTTAGS=sqlite` is one half only:
 
 ```
@@ -179,7 +180,9 @@ make bench PKG=./agentusage    # both sqlite halves; TESTTAGS=sqlite is one
 ```
 
 `make check-benchmark-modes` fails if a benchmark or profile command in the
-Makefile or a workflow runs in an instrumented build or outside `make bench`.
+Makefile or a workflow runs in an instrumented build or outside `make bench`,
+or if a `//go:build sqlite` test file sits outside the packages the sqlite
+half names (`SQLITE_PKGS` in the Makefile), so its tests run nowhere.
 
 To see the dashboard render without an interactive terminal, keep the sized
 frame with `-o text`: a piped `--once` is JSON by default, so `--frames` and
