@@ -2975,7 +2975,7 @@ func TestIngestLogsWrongMethod(t *testing.T) {
 		// The caller's own line, naming the path and the methods it takes,
 		// which is what tells a sender that /v1/events takes POST and nothing
 		// else. handlePost logs its refusals the same way.
-		`error="` + methodNotAllowedMessage(ingestEndpoints[0], http.MethodPut) + `"`,
+		`error="method not allowed; /v1/events accepts POST, not PUT"`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("405 log missing %q: %s", want, got)

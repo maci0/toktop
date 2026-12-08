@@ -194,7 +194,7 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 		// act on, the way the 404 names the endpoints.
 		if !e.serves(r.Method) {
 			w.Header().Set("Allow", e.allow())
-			msg := methodNotAllowedMessage(e, r.Method)
+			msg := fmt.Sprintf("method not allowed; %s accepts %s, not %s", e.path, e.allow(), r.Method)
 			http.Error(w, msg, http.StatusMethodNotAllowed)
 			// The reason the caller was given, not a label naming the class of
 			// it. handlePost logs its rejections the same way, so a harness

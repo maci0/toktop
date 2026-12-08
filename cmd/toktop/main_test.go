@@ -132,7 +132,7 @@ func TestUpdateErrorOmitsHomeDirectory(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var code int
-			got := captureStderr(t, func() { code = updateErr("update failed", tc.err) })
+			got := captureStderr(t, func() { code = updateErrMode("text", "update failed", tc.err) })
 			if code != tc.code || !strings.Contains(got, tc.want) {
 				t.Errorf("code = %d, stderr = %q; want %d and %q", code, got, tc.code, tc.want)
 			}

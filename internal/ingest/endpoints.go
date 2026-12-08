@@ -1,7 +1,6 @@
 package ingest
 
 import (
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -67,8 +66,4 @@ func notFoundMessage() string {
 		advertised = append(advertised, e.path+" ("+e.allow()+")")
 	}
 	return "not found; endpoints: " + strings.Join(advertised, "; ")
-}
-
-func methodNotAllowedMessage(e endpoint, method string) string {
-	return fmt.Sprintf("method not allowed; %s accepts %s, not %s", e.path, e.allow(), method)
 }

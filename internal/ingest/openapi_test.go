@@ -820,7 +820,7 @@ func TestOpenAPIAckExampleIsAPairTheHandlerCanWrite(t *testing.T) {
 func TestReasonExamplesAreAnswersTheServerWrites(t *testing.T) {
 	want := []string{
 		notFoundMessage(),
-		methodNotAllowedMessage(ingestEndpoints[0], http.MethodPut),
+		"method not allowed; /v1/events accepts POST, not PUT",
 		"event stream exceeds " + strconv.Itoa(maxEventBody) + " byte cap",
 		fmt.Sprintf("at most %d event streams are decoded at once; retry in %ds",
 			maxInFlightEvents, retryAfterSeconds),

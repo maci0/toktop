@@ -234,8 +234,6 @@ func releaseLine(found bool, rel *selfupdate.Release) string {
 	return fmt.Sprintf("New release: %s (running %s)\n", rel.TagName, version)
 }
 
-func updateErr(op string, err error) int { return updateErrMode("text", op, err) }
-
 // updateErrMode maps a canceled context to 130 and other failures to 1,
 // in the selected format.
 func updateErrMode(mode, op string, err error) int {
