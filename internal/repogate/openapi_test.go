@@ -88,3 +88,37 @@ func TestOpenAPIVersionNamesTheReleaseItDescribes(t *testing.T) {
 		t.Errorf("  it has to name a release that exists; a version nothing has been cut under describes nothing")
 	}
 }
+
+// TestOpenAPISiteVersionNamesTheReleaseItDescribes holds the site Worker's
+// document to the same rule above: info.version is the release the document
+// describes, not a counter of edits. The site spec shipped in 0.28.0 as
+// version "1" and still said "1" after a later commit added the captures'
+// 410 answer and the If-Modified-Since pair, so a generated client pinning
+// that field could not tell the two documents apart.
+func TestOpenAPISiteVersionNamesTheReleaseItDescribes(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(moduleRoot, "docs", "openapi-site.yaml"))
+	if err != nil {
+		t.Fatalf("read docs/openapi-site.yaml: %v", err)
+	}
+	m := openAPIVersionRe.FindSubmatch(raw)
+	if m == nil {
+		t.Fatal("docs/openapi-site.yaml has no info.version line to read")
+	}
+	docVersion, ok := parseSemver(string(m[1]))
+	if !ok {
+		t.Fatalf("docs/openapi-site.yaml info.version is %q, which is not a version", m[1])
+	}
+	releases := changelogReleases(t)
+	if len(releases) == 0 {
+		t.Skip("CHANGELOG.md carries no dated release section to compare against")
+	}
+	newest := releases[0].version
+	if docVersion.less(newest) {
+		t.Errorf("docs/openapi-site.yaml info.version is %s, below the newest CHANGELOG.md release (%s)", docVersion, newest)
+		t.Errorf("  a client generator pins that field, so it has to name the release the served Worker surface is documented as")
+	}
+	if newest.less(docVersion) {
+		t.Errorf("docs/openapi-site.yaml info.version is %s, above the newest CHANGELOG.md release (%s)", docVersion, newest)
+		t.Errorf("  it has to name a release that exists; a version nothing has been cut under describes nothing")
+	}
+}

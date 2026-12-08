@@ -23,6 +23,25 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   wins, and an unparsable value falls back to the root locale.
 - `OPENCODE_DB=:memory:` with `--opencode-db` is now named at startup
   instead of silently leaving opencode reporting no tokens.
+- `LC_NUMERIC` and `LC_COLLATE` now outrank `LC_ALL` and `LANG` for
+  decimal/percent rendering and agent-name ordering respectively,
+  following POSIX category precedence; `LC_ALL` still wins over `LANG`
+  where a category variable is unset.
+- `--json=false` (and the other bool spellings of `--help`/`--version`)
+  now read as the flag not asked for instead of forcing JSON output or
+  erroring as an unknown subcommand argument, and an unknown flag after
+  `help`, `version`, or `schema` names the flag instead of reporting it
+  as a missing command. Conflicting output flags are reported in the
+  format the second spelling selected, so `-o text --json` reports in
+  the JSON envelope like `--json -o text`.
+- The ingest timestamp now accepts the lower-case `t` separator and `z`
+  offset RFC 3339 spells, and an escaped spelling of a served path
+  (for example `/v1/%65vents`) answers in the same one-line envelope as
+  the plain spelling instead of the bare mux `404 page not found`.
+- `docs/openapi-site.yaml` declares the captures' `410` answer and the
+  `If-Modified-Since` / `Last-Modified` conditional pair, and its
+  `info.version` now names the release the document describes; a
+  generated client can tell a stale copy from a current one.
 
 ## [0.28.0] - 2026-12-07
 
@@ -77,9 +96,7 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   `LANG`): decimals take the locale separator and percents its placement, and
   agent names tied on rate order the way a reader of that locale orders them,
   so `Éclair` sits beside `eclair` instead of after `zebra`. A root or English
-  locale renders exactly as before. `LC_NUMERIC` and `LC_COLLATE` now outrank
-  `LC_ALL` and `LANG` for numbers and name ordering respectively, following
-  POSIX category precedence.
+  locale renders exactly as before.
 - A streaming probe that reports its refusal only in a delta is now read as a
   refusal instead of an empty answer.
 - The system strip and the plain report now show the 15-minute load average
