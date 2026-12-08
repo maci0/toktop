@@ -28,6 +28,30 @@ func TestPathSlugMatchesTheStoresOnDisk(t *testing.T) {
 	if got := pathSlug(`C:\Users\me\proj`); got != "C--Users-me-proj" {
 		t.Fatalf("pathSlug(windows) = %q", got)
 	}
+	// The rest of the Windows-invalid set folds the same way ':' does, so a
+	// slug joined onto a store path on that platform opens instead of being
+	// refused outright.
+	for dir, want := range map[string]string{
+		"/home/dev/a*b":     "home-dev-a-b",
+		"/home/dev/a?b|c<d": "home-dev-a-b-c-d",
+		"/home/dev/a\x01b":  "home-dev-a-b",
+		"/home/dev/proj.":   "home-dev-proj",
+		"/home/dev/proj ":   "home-dev-proj",
+		// Reserved device stems, with and without an extension: Windows
+		// never lets a directory carry these, extension included.
+		"/aux":     "aux-",
+		"/CON":     "CON-",
+		"/aux.txt": "aux-.txt",
+		"/com1":    "com1-",
+	} {
+		if got := pathSlug(dir); got != want {
+			t.Fatalf("pathSlug(%q) = %q, want %q", dir, got, want)
+		}
+		// A second pass must not grow or shrink the name again.
+		if got2 := pathSlug(want); got2 != want {
+			t.Fatalf("pathSlug(%q) = %q on a second pass, want stable %q", want, got2, want)
+		}
+	}
 }
 
 func TestDshNativeSessionCountsOnlyThisProject(t *testing.T) {

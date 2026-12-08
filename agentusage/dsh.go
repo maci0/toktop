@@ -341,6 +341,43 @@ func pathSlug(dir string) string {
 	s = strings.TrimPrefix(s, "/")
 	s = strings.ReplaceAll(s, ":", "-")
 	s = strings.ReplaceAll(s, "/", "-")
+	// The rest of the Windows-invalid set ('<', '>', '"', '|', '?', '*' and
+	// the control characters) gets the same treatment as ':' above, on every
+	// OS: this program ships Windows binaries, and a slug still carrying one
+	// of them joins onto a store path its own OS refuses to open, so the
+	// agent's sessions read as another project's. A POSIX agent that named
+	// its directory with one of these bytes spelled it the only way its
+	// filesystem allowed it to be spelled back, and the lookup here is the
+	// same name the agent wrote, on the same machine.
+	// Byte-wise, not strings.Map: a POSIX name may carry bytes that are not
+	// valid UTF-8, and Map would rewrite each to U+FFFD, renaming a slug the
+	// store holds under its raw bytes. Every byte folded here is ASCII, and
+	// no multi-byte sequence contains an ASCII byte, so the fold cannot
+	// reach inside one.
+	b := []byte(s)
+	for i, c := range b {
+		if c < 0x20 || c == 0x7f || strings.IndexByte(`<>"|?*`, c) >= 0 {
+			b[i] = '-'
+		}
+	}
+	s = string(b)
+	// Windows strips a component's trailing dots and spaces before it looks
+	// the name up, and reserves the device stems (CON, AUX, NUL, PRN, COM1-9,
+	// LPT1-9, extension included) outright: a slug that ends in either, or
+	// whose stem is one of those, names nothing the store can hold there.
+	// Trimming and the trailing '-' keep a second pass stable.
+	s = strings.TrimRight(s, ". ")
+	if isReservedDeviceStem(s) {
+		// The '-' goes before the stem's first dot, not at the end: the end
+		// of "aux.txt" is re-read as the same reserved stem on a second pass
+		// and grows a dash per pass, while "aux-.txt" is no longer reserved
+		// and passes through unchanged.
+		if i := strings.IndexByte(s, '.'); i >= 0 {
+			s = s[:i] + "-" + s[i:]
+		} else {
+			s += "-"
+		}
+	}
 	// ".." is a working directory like any other, and a caller that joins the
 	// slug onto a store path would walk out of it, so it is dropped with "."
 	// rather than passed through as the one component that names a parent.
@@ -348,6 +385,20 @@ func pathSlug(dir string) string {
 		return ""
 	}
 	return s
+}
+
+// isReservedDeviceStem reports whether slug's stem — the part before its
+// first dot, which is what Windows compares — is a device name no directory
+// on Windows may carry.
+func isReservedDeviceStem(slug string) bool {
+	stem, _, _ := strings.Cut(slug, ".")
+	switch strings.ToUpper(stem) {
+	case "AUX", "CON", "NUL", "PRN",
+		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		return true
+	}
+	return false
 }
 
 // dshDirName is the session directory the harness creates for one working

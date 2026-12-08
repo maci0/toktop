@@ -54,8 +54,14 @@ func FuzzPathSlug(f *testing.F) {
 	f.Fuzz(func(t *testing.T, dir string) {
 		slug := pathSlug(dir)
 
-		if strings.ContainsAny(slug, "/\\:") {
-			t.Fatalf("pathSlug(%q) = %q, which still carries a separator or a drive colon", dir, slug)
+		if strings.ContainsAny(slug, "/\\:<>\"|?*") {
+			t.Fatalf("pathSlug(%q) = %q, which still carries a separator, a drive colon or a Windows-invalid character", dir, slug)
+		}
+		if slug != strings.TrimRight(slug, ". ") {
+			t.Fatalf("pathSlug(%q) = %q, which still ends in a dot or space Windows strips before lookup", dir, slug)
+		}
+		if isReservedDeviceStem(slug) {
+			t.Fatalf("pathSlug(%q) = %q, a reserved Windows device name", dir, slug)
 		}
 		if slug == "." || slug == ".." {
 			t.Fatalf("pathSlug(%q) = %q, a component that still names a directory", dir, slug)
