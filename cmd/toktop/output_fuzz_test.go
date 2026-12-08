@@ -128,14 +128,6 @@ func FuzzOutputArgvScans(f *testing.F) {
 	})
 }
 
-// isSuffix reports whether suffix is a suffix of args.
-func isSuffix(args, suffix []string) bool {
-	if len(suffix) > len(args) {
-		return false
-	}
-	return slices.Equal(args[len(args)-len(suffix):], suffix)
-}
-
 // isOutputFlagToken reports whether a is an output flag the scan consumes
 // (a bare --json/-json or a --json=<v> spelling). Values taken as the
 // argument of -o/--output are not flags themselves.

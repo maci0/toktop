@@ -81,6 +81,25 @@ func withOpenCodeDB(t *testing.T, path string) {
 	t.Cleanup(func() { registerSource("opencode", tokenSource{}) })
 }
 
+const (
+	testSessionMessageSchema  = `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`
+	testEventCreatedSchema    = `CREATE TABLE event (aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`
+	testEventSeqSchema        = `CREATE TABLE event (aggregate_id TEXT, seq INTEGER, type TEXT, created INTEGER, data TEXT)`
+	testEventUntimedSchema    = `CREATE TABLE event (aggregate_id TEXT, type TEXT, data TEXT)`
+	testEventSeqUntimedSchema = `CREATE TABLE event (aggregate_id TEXT, seq INTEGER, type TEXT, data TEXT)`
+	testSessionV2Schema       = `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`
+	testSessionSchema         = `CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`
+)
+
+// createOpenCodeV2Schema builds the minimal v2 store the tests below vary
+// one column at a time; eventSchema picks the event shape under test.
+func createOpenCodeV2Schema(t *testing.T, path, sessionSchema, eventSchema string) {
+	t.Helper()
+	execSQL(t, path, sessionSchema)
+	execSQL(t, path, testSessionMessageSchema)
+	execSQL(t, path, eventSchema)
+}
+
 func TestOpenCodeDBCountsThisReviewOnly(t *testing.T) {
 	path := opencodeDB(t)
 	work, other := t.TempDir(), t.TempDir()
@@ -129,7 +148,7 @@ func TestOpenCodeDBCountsThisReviewOnly(t *testing.T) {
 func TestOpenCodeV2Usage(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
 	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
+	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
 	start := time.Now().Truncate(time.Millisecond)
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', NULL, ?)`, start.UnixMilli())
@@ -152,9 +171,7 @@ func TestOpenCodeV2Usage(t *testing.T) {
 
 func TestOpenCodeV2EventContext(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
-	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
-	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
+	createOpenCodeV2Schema(t, path, testSessionV2Schema, testEventCreatedSchema)
 	start := time.Now().Truncate(time.Millisecond)
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', ?)`, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 'session.usage.recorded.1', ?, '{"source":"compaction","tokens":{"input":100,"output":5,"reasoning":2,"cache":{"read":50,"write":3}}}'), ('s', 'session.usage.recorded.1', ?, '{"source":"title","tokens":{"input":20,"output":4}}')`, start.Add(time.Second).UnixMilli(), start.Add(2*time.Second).UnixMilli())
@@ -172,9 +189,7 @@ func TestOpenCodeV2EventContext(t *testing.T) {
 
 func TestOpenCodeV2OversizedMessageDoesNotHideContext(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
-	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
-	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
+	createOpenCodeV2Schema(t, path, testSessionV2Schema, testEventCreatedSchema)
 	start := time.Now().Truncate(time.Millisecond)
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', ?)`, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO session_message VALUES ('valid', 's', 'assistant', ?, '{"tokens":{"input":100,"output":5}}'), ('invalid', 's', 'assistant', ?, '{"tokens":{"input":1e30,"output":1e30}}')`, start.Add(time.Second).UnixMilli(), start.Add(time.Second).UnixMilli())
@@ -187,9 +202,7 @@ func TestOpenCodeV2OversizedMessageDoesNotHideContext(t *testing.T) {
 
 func TestOpenCodeV2WatcherEventContext(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
-	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
-	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
+	createOpenCodeV2Schema(t, path, testSessionV2Schema, testEventCreatedSchema)
 	start := time.Now().Truncate(time.Millisecond)
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', ?)`, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 'session.usage.recorded.1', ?, '{"source":"title","tokens":{"input":999}}')`, start.Add(-time.Second).UnixMilli())
@@ -211,7 +224,7 @@ func TestOpenCodeV2WatcherEventContext(t *testing.T) {
 func TestOpenCodeV2NullIDsDoNotBreakWatcher(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
 	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
+	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (id TEXT PRIMARY KEY, aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
 	start := time.Now().Truncate(time.Millisecond)
 	at := start.UnixMilli()
@@ -269,7 +282,7 @@ func TestOpenCodeV2ProductionSchema(t *testing.T) {
 func TestOpenCodeV2CountsChildSessionUsage(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
 	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
+	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
 	start := time.Now().Truncate(time.Millisecond)
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('root', NULL, '/work', NULL, ?), ('child', 'root', '/work', NULL, ?), ('other', NULL, '/other', NULL, ?)`, start.UnixMilli(), start.UnixMilli(), start.UnixMilli())
@@ -289,7 +302,7 @@ func TestOpenCodeV2CountsChildSessionUsage(t *testing.T) {
 func TestOpenCodeV2CountsUsageAtAttachMillisecond(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
 	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
+	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (id TEXT PRIMARY KEY, aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
 	start := time.Now().Truncate(time.Millisecond)
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', NULL, ?)`, start.UnixMilli())
@@ -319,7 +332,7 @@ func TestOpenCodeV2CountsUsageAtAttachMillisecond(t *testing.T) {
 func TestOpenCodeV2CountsUsageFromRetriedSteps(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
 	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
+	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, seq INTEGER, type TEXT, created INTEGER, data TEXT)`)
 	start := time.Now().Truncate(time.Millisecond)
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', NULL, ?)`, start.UnixMilli())
@@ -360,9 +373,7 @@ func TestOpenCodeV2CountsUsageFromRetriedSteps(t *testing.T) {
 
 func TestOpenCodeV2RetryFailureWithoutUsageDoesNotRepeatOldTokens(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
-	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
-	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, seq INTEGER, type TEXT, created INTEGER, data TEXT)`)
+	createOpenCodeV2Schema(t, path, testSessionV2Schema, testEventSeqSchema)
 	start := time.Now().Add(-time.Second).Truncate(time.Millisecond)
 	at := start.Add(500 * time.Millisecond).UnixMilli()
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', ?)`, at)
@@ -394,7 +405,7 @@ func TestOpenCodeV2RetryFailureWithoutUsageDoesNotRepeatOldTokens(t *testing.T) 
 func TestOpenCodeV2RetryDoesNotCountFailureBeforeAttach(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
 	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
+	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, seq INTEGER, type TEXT, created INTEGER, data TEXT)`)
 	start := time.Now().Truncate(time.Millisecond)
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', NULL, ?)`, start.UnixMilli())
@@ -423,9 +434,7 @@ func TestOpenCodeV2RetryDoesNotCountFailureBeforeAttach(t *testing.T) {
 
 func TestOpenCodeV2RetryWithoutCostAtAttachBoundary(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
-	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
-	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, seq INTEGER, type TEXT, created INTEGER, data TEXT)`)
+	createOpenCodeV2Schema(t, path, testSessionV2Schema, testEventSeqSchema)
 	start := time.Now().Truncate(time.Millisecond)
 	at := start.UnixMilli()
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', ?)`, at)
@@ -452,9 +461,7 @@ func TestOpenCodeV2RetryWithoutCostAtAttachBoundary(t *testing.T) {
 
 func TestOpenCodeV2IdenticalRetryContextAtAttach(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
-	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
-	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, seq INTEGER, type TEXT, created INTEGER, data TEXT)`)
+	createOpenCodeV2Schema(t, path, testSessionV2Schema, testEventSeqSchema)
 	start := time.Now().Truncate(time.Millisecond)
 	at := start.UnixMilli()
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', ?)`, at)
@@ -479,9 +486,7 @@ func TestOpenCodeV2IdenticalRetryContextAtAttach(t *testing.T) {
 
 func TestOpenCodeV2BoundaryMessagesUseIndependentBaselines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
-	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
-	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, seq INTEGER, type TEXT, created INTEGER, data TEXT)`)
+	createOpenCodeV2Schema(t, path, testSessionV2Schema, testEventSeqSchema)
 	start := time.Now().Truncate(time.Millisecond)
 	at := start.UnixMilli()
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', ?)`, at)
@@ -504,9 +509,7 @@ func TestOpenCodeV2BoundaryMessagesUseIndependentBaselines(t *testing.T) {
 
 func TestOpenCodeV2UntimedRetryUsesAttachBaseline(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
-	execSQL(t, path, `CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
-	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, seq INTEGER, type TEXT, data TEXT)`)
+	createOpenCodeV2Schema(t, path, testSessionSchema, testEventSeqUntimedSchema)
 	start := time.Now().Truncate(time.Millisecond)
 	execSQL(t, path, `INSERT INTO session VALUES ('s', '/work', ?)`, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO session_message VALUES ('old', 's', 'assistant', ?, '{"tokens":{"output":100}}')`, start.Add(-time.Second).UnixMilli())
@@ -534,7 +537,7 @@ func TestOpenCodeV2BeforeSessionTableRename(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
 	execSQL(t, path, `CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
 	execSQL(t, path, `CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
+	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
 	start := time.Now().Truncate(time.Millisecond)
 	execSQL(t, path, `INSERT INTO session VALUES ('s', '/work', NULL, ?)`, start.UnixMilli())
@@ -551,9 +554,7 @@ func TestOpenCodeV2BeforeSessionTableRename(t *testing.T) {
 
 func TestOpenCodeV2BeforeEventTimestamps(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
-	execSQL(t, path, `CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
-	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, data TEXT)`)
+	createOpenCodeV2Schema(t, path, testSessionSchema, testEventUntimedSchema)
 	start := time.Now().Truncate(time.Millisecond)
 	execSQL(t, path, `INSERT INTO session VALUES ('s', '/work', ?)`, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO session_message VALUES ('step', 's', 'assistant', ?, '{"tokens":{"output":34}}')`, start.Add(time.Second).UnixMilli())
@@ -569,9 +570,7 @@ func TestOpenCodeV2BeforeEventTimestamps(t *testing.T) {
 
 func TestOpenCodeV2RenamedSessionWithoutForkColumn(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
-	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
-	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
+	createOpenCodeV2Schema(t, path, testSessionV2Schema, testEventCreatedSchema)
 	start := time.Now().Truncate(time.Millisecond)
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', ?)`, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO session_message VALUES ('m', 's', 'assistant', ?, '{"tokens":{"output":10,"reasoning":2}}')`, start.Add(time.Second).UnixMilli())
@@ -583,9 +582,7 @@ func TestOpenCodeV2RenamedSessionWithoutForkColumn(t *testing.T) {
 
 func TestOpenCodeV2UntimedEventsCountOnlyGrowth(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
-	execSQL(t, path, `CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
-	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, data TEXT)`)
+	createOpenCodeV2Schema(t, path, testSessionSchema, testEventUntimedSchema)
 	start := time.Now().Truncate(time.Millisecond)
 	execSQL(t, path, `INSERT INTO session VALUES ('s', '/work', ?)`, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 'session.usage.recorded.1', '{"source":"title","tokens":{"input":100,"output":200,"reasoning":30}}')`)
@@ -643,9 +640,7 @@ func TestOpenCodeV2UntimedEventsWaitForBaseline(t *testing.T) {
 	}
 	t.Cleanup(func() { EnableOpenCodeDB(false) })
 	w := Watch("opencode", "/work", time.Now())
-	execSQL(t, path, `CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
-	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, data TEXT)`)
+	createOpenCodeV2Schema(t, path, testSessionSchema, testEventUntimedSchema)
 	execSQL(t, path, `INSERT INTO session VALUES ('s', '/work', 1)`)
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 'session.usage.recorded.1', '{"source":"title","tokens":{"output":200}}')`)
 	if s := w.Poll(); s.Output != 0 {
@@ -660,7 +655,7 @@ func TestOpenCodeV2UntimedEventsWaitForBaseline(t *testing.T) {
 func TestOpenCodeV2MigrationPreservesUntimedGrowth(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
 	execSQL(t, path, `CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
+	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, data TEXT)`)
 	start := time.Now().Truncate(time.Millisecond)
 	execSQL(t, path, `INSERT INTO session VALUES ('s', '/work', NULL, ?)`, start.UnixMilli())
@@ -699,7 +694,7 @@ func TestOpenCodeV2UsageSnapshot(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
 	execSQL(t, path, `PRAGMA journal_mode=WAL`)
 	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
+	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', NULL, 1)`)
 	execSQL(t, path, `INSERT INTO session_message VALUES ('m', 's', 'assistant', 1, '{"tokens":{"output":0}}')`)
@@ -752,7 +747,7 @@ func TestOpenCodeV2WatcherUsesOneSnapshotForUntimedEvents(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
 	execSQL(t, path, `PRAGMA journal_mode=WAL`)
 	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
+	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', NULL, 1)`)
 	execSQL(t, path, `INSERT INTO session_message VALUES ('m', 's', 'assistant', 2, '{"tokens":{"output":0}}')`)
@@ -809,7 +804,7 @@ func TestOpenCodeV2WatcherUsesOneSnapshotForUntimedEvents(t *testing.T) {
 func TestOpenCodeV2UsageSaturatesCombinedCounters(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
 	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
-	execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
+	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
 	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', NULL, 1)`)
 	n := int64(maxSaneTokensInt())/2 + 1
@@ -1534,7 +1529,7 @@ func TestOpenCodeRelativeDataHomeTracksEachAgentDirectory(t *testing.T) {
 			t.Fatal(err)
 		}
 		execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
-		execSQL(t, path, `CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)`)
+		execSQL(t, path, testSessionMessageSchema)
 		execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
 		execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', ?, ?)`, dir, start.UnixMilli())
 		execSQL(t, path, `INSERT INTO session_message VALUES ('m', 's', 'assistant', ?, ?)`, time.Now().UnixMilli(), fmt.Sprintf(`{"tokens":{"output":%d}}`, want))

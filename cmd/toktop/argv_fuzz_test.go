@@ -142,13 +142,10 @@ func assertSpec(t *testing.T, s outputSpec) {
 	if s.mode != "" && !validMode(s.mode) {
 		t.Fatalf("spec mode = %q, want auto/text/json", s.mode)
 	}
-	if s.json && s.mode != "json" && s.mode != "auto" {
-		// setJSON(false) can leave explicit text with json cleared; a
-		// true json with a non-json explicit mode is the conflict state
-		// apply/setJSON record before erroring, which peel returns with
-		// the error. Only flag it when no error path is involved is
-		// unknowable here, so this arm stays a mode check.
-	}
+	// A true json with a non-json explicit mode is the conflict state
+	// setJSON records before erroring, which peel returns with the error.
+	// Only flagging it when no error path is involved is unknowable here,
+	// so this check stays a mode check.
 }
 
 func isSuffix(full, suf []string) bool {

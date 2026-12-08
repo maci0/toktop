@@ -225,8 +225,6 @@ func StaticFrame(cfg Config, s core.Snapshot, w, h int) string {
 	return m.View()
 }
 
-// --- messages -------------------------------------------------------------
-
 type snapMsg core.Snapshot
 type tickMsg time.Time
 
@@ -277,8 +275,6 @@ func waitFeedErr(ch <-chan string) tea.Cmd {
 func tickClock() tea.Cmd {
 	return tea.Tick(time.Second, func(t time.Time) tea.Msg { return tickMsg(t) })
 }
-
-// --- model ----------------------------------------------------------------
 
 // windowTitle is the name the terminal gives this window: the title bar a
 // window manager lists, the tab label, and the name a screen reader announces
@@ -650,8 +646,6 @@ func helpKeyName(key string) string {
 	return name
 }
 
-// --- view ------------------------------------------------------------------
-
 // View draws one frame at the model's current size, over the palette's own
 // backdrop. It is the one place every drawn path passes through, so it is
 // where the frame gets its surface; the plain report is the exception and is
@@ -711,8 +705,6 @@ func (m Model) draw() string {
 	)
 	return composeFrame(m.withStale(body), m.renderFooter(), m.w, m.h)
 }
-
-// --- helpers ---------------------------------------------------------------
 
 // composeFrame pads body so the footer sits on the last row, then clips every
 // line to the pane: bubbletea wraps an over-wide line and drags every row
