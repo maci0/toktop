@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -188,23 +189,26 @@ const agyHistoryLineMax = 1 << 20
 
 // openAgyFile opens path through a root at its own directory, so a symlink
 // beside the store cannot redirect the read somewhere else. The root is
-// returned for the caller to close alongside the file.
-func openAgyFile(path string) (*os.Root, *os.File, bool) {
+// returned for the caller to close alongside the file. The error is kept:
+// a missing index is ordinary, a present-but-unreadable one is reported by
+// the caller (auditIndexRead) instead of reading as an idle agent.
+func openAgyFile(path string) (*os.Root, *os.File, error) {
 	r, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
-		return nil, nil, false
+		return nil, nil, err
 	}
 	f, err := r.Open(filepath.Base(path))
 	if err != nil {
 		r.Close()
-		return nil, nil, false
+		return nil, nil, err
 	}
-	return r, f, true
+	return r, f, nil
 }
 
 func loadAgyHistory(path string) (map[string]string, bool) {
-	r, f, ok := openAgyFile(path)
-	if !ok {
+	r, f, err := openAgyFile(path)
+	if err != nil {
+		auditIndexRead(path, err)
 		return nil, false
 	}
 	defer r.Close()
@@ -227,8 +231,10 @@ func loadAgyHistory(path string) (map[string]string, bool) {
 		ids[rec.ConversationID] = rec.Workspace
 	}
 	if err := sc.Err(); err != nil {
+		auditIndexRead(path, err)
 		return nil, false
 	}
+	noteIndexReadOK(path)
 	return ids, true
 }
 
@@ -237,20 +243,28 @@ func loadAgyHistory(path string) (map[string]string, bool) {
 // JSON object is not parsed: a truncated object would drop the ids at the end,
 // which are the ones this file is read for.
 func loadAgyLast(path string) (map[string]string, bool) {
-	r, f, ok := openAgyFile(path)
-	if !ok {
+	r, f, err := openAgyFile(path)
+	if err != nil {
+		auditIndexRead(path, err)
 		return nil, false
 	}
 	defer r.Close()
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, agyIndexCap+1))
-	if err != nil || len(b) > agyIndexCap {
+	if err != nil {
+		auditIndexRead(path, err)
+		return nil, false
+	}
+	if len(b) > agyIndexCap {
+		auditIndexRead(path, fmt.Errorf("%s: over %d bytes", path, agyIndexCap))
 		return nil, false
 	}
 	var raw map[string]string
 	if err := json.Unmarshal(bytes.TrimPrefix(b, utf8BOM), &raw); err != nil {
+		auditIndexRead(path, err)
 		return nil, false
 	}
+	noteIndexReadOK(path)
 	ids := make(map[string]string, len(raw))
 	// Two workspaces can name the same conversation id, and only one of them
 	// is recorded. Go randomizes map iteration, so ranging over raw would pick

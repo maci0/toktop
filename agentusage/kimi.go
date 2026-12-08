@@ -162,16 +162,23 @@ const kimiStateCap = 1 << 20
 
 // readKimiState reads the cwd state.json records in dir.
 func readKimiState(dir string) (string, bool) {
-	b, ok := readRootedCapped(dir, "state.json", kimiStateCap)
-	if !ok {
+	path := filepath.Join(dir, "state.json")
+	b, err := readRootedCapped(dir, "state.json", kimiStateCap)
+	if err != nil {
+		auditIndexRead(path, err)
 		return "", false
 	}
 	var st struct {
 		Cwd string `json:"cwd"`
 	}
-	if err := json.Unmarshal(b, &st); err != nil || st.Cwd == "" {
+	if err := json.Unmarshal(b, &st); err != nil {
+		auditIndexRead(path, err)
 		return "", false
 	}
+	if st.Cwd == "" {
+		return "", false
+	}
+	noteIndexReadOK(path)
 	return st.Cwd, true
 }
 
@@ -219,11 +226,16 @@ func kimiStoreDirs(store string, now time.Time) []string {
 	}
 	entries, err := os.ReadDir(store)
 	if err != nil {
+		// A missing store is "no kimi yet"; any other failure would blank
+		// every kimi session with nothing naming the store. Latched like
+		// the other attribution reads, and cleared on the next listing.
+		auditIndexRead(store, err)
 		kimiListMu.Lock()
 		delete(kimiListMap, store)
 		kimiListMu.Unlock()
 		return nil
 	}
+	noteIndexReadOK(store)
 	dirs := make([]string, 0, len(entries))
 	for _, e := range entries {
 		if e.IsDir() {

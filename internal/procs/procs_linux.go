@@ -3,6 +3,8 @@
 package procs
 
 import (
+	"errors"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -76,7 +78,17 @@ func (w *procWalk) read(pid int, name string) (b []byte, truncated bool, err err
 	for n < len(w.buf) {
 		r, rerr := f.Read(w.buf[n:])
 		n += r
-		if rerr != nil || r == 0 {
+		if rerr != nil {
+			if errors.Is(rerr, io.EOF) {
+				truncated = false
+				break
+			}
+			// A mid-read failure is not EOF: returning the fragment as a
+			// whole file parsed a partial cmdline as the process's
+			// identity and a partial stat positionally, silently.
+			return nil, false, rerr
+		}
+		if r == 0 {
 			truncated = false
 			break
 		}

@@ -6,6 +6,7 @@ package agentusage
 import (
 	"bytes"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 )
 
@@ -98,10 +99,12 @@ func geminiSessionCwd(path string) (string, bool) {
 }
 
 func readGeminiRoot(dir string) (string, bool) {
-	b, ok := readRootedCapped(dir, geminiProjectFile, geminiRootCap)
-	if !ok {
+	b, err := readRootedCapped(dir, geminiProjectFile, geminiRootCap)
+	if err != nil {
+		auditIndexRead(filepath.Join(dir, geminiProjectFile), err)
 		return "", false
 	}
+	noteIndexReadOK(filepath.Join(dir, geminiProjectFile))
 	// Only the line terminator comes off. strings.TrimSpace trims every rune
 	// Unicode calls a space, U+00A0 and U+3000 among them, and a directory
 	// may legally end in one: a checkout at "/work/toktop\u00a0" is a
