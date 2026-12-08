@@ -1,8 +1,9 @@
-// Locale detection for the one user-facing ordering this program makes:
-// agent names tied on rate, which sortRates orders, and the header the
-// dashboard draws them in. There is no catalog and no locale setting to
-// switch: the locale is read once from the environment the operator already
-// has, LC_ALL then LANG, falling back to the root collation.
+// Locale detection for the user-facing ordering and number formatting
+// this program makes: agent names tied on rate, which sortRates orders,
+// and the dashboard's decimals and percents, which internal/ui renders.
+// There is no catalog and no locale setting to switch: the locale is
+// read once from the environment the operator already has, following
+// POSIX category precedence, falling back to the root collation.
 //
 // The detection is beside the ordering it serves, in core, because the
 // sort lives here and the UI only renders its result. An unknown or
@@ -35,17 +36,45 @@ var agentCollator = sync.OnceValue(func() *collate.Collator {
 })
 
 var displayTagOnce = sync.OnceValue(displayTagFromEnv)
+var numericTagOnce = sync.OnceValue(func() language.Tag {
+	return displayTagFromEnvCategory("LC_NUMERIC")
+})
+var collateTagOnce = sync.OnceValue(func() language.Tag {
+	return displayTagFromEnvCategory("LC_COLLATE")
+})
 
 // DisplayTag is the locale the dashboard orders names in: the operator's
 // LANG (LC_ALL wins, as POSIX requires), matched against the root so an
 // unknown language still collates by its script instead of failing.
 func DisplayTag() language.Tag { return displayTagOnce() }
 
-func displayTag() language.Tag { return DisplayTag() }
+// NumericTag is the locale the dashboard renders numbers in. POSIX gives
+// LC_NUMERIC precedence over LC_ALL over LANG for this category alone, so
+// LC_NUMERIC=de_DE with LANG=en_US renders decimals with a comma while
+// names still collate as English.
+func NumericTag() language.Tag { return numericTagOnce() }
+
+// CollateTag is the locale the dashboard orders names in, by the same
+// category rule with LC_COLLATE in LC_NUMERIC's place.
+func CollateTag() language.Tag { return collateTagOnce() }
+
+func displayTag() language.Tag { return CollateTag() }
 
 func displayTagFromEnv() language.Tag {
-	for _, env := range LocaleEnvVars {
-		v := strings.TrimSpace(os.Getenv(env))
+	return displayTagFromEnvCategory("")
+}
+
+func displayTagFromEnvCategory(category string) language.Tag {
+	return displayTagFromEnvLookup(category, os.Getenv)
+}
+
+func displayTagFromEnvLookup(category string, getenv func(string) string) language.Tag {
+	envs := append([]string(nil), LocaleEnvVars...)
+	if category != "" {
+		envs = append([]string{category}, envs...)
+	}
+	for _, env := range envs {
+		v := strings.TrimSpace(getenv(env))
 		if v == "" {
 			continue
 		}

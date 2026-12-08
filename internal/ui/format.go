@@ -20,8 +20,8 @@ import (
 	"github.com/maci0/toktop/internal/core"
 )
 
-// numPrinter renders the dashboard's numbers in the display locale
-// (core.DisplayTag): the decimal separator and percent placement follow the
+// numPrinter renders the dashboard's numbers in the numeric locale
+// (core.NumericTag): the decimal separator and percent placement follow the
 // operator's locale (de renders 1,5 and "42 %"; ar-EG renders percent with
 // its marks) instead of Go's invariant ".". Grouping stays off
 // (number.NoSeparator): the compact capital suffixes (1.0k, 12.5M) are the
@@ -36,7 +36,7 @@ import (
 // allocates per cell (see TestStaticFrameAllocBudget) and number.Decimal
 // allocates several objects per call. Any other locale pays that cost on
 // the numbers it actually formats.
-var numPrinter = message.NewPrinter(core.DisplayTag())
+var numPrinter = message.NewPrinter(core.NumericTag())
 
 // numInvFast reports whether the display locale's number patterns are the
 // invariant ones ("." separator, "42%" percent): the root tag and English,
@@ -44,7 +44,7 @@ var numPrinter = message.NewPrinter(core.DisplayTag())
 // the frame budget requires; any other locale renders through
 // x/text/number. Computed once: the tag is fixed at startup.
 var numInvFast = func() bool {
-	tag := core.DisplayTag()
+	tag := core.NumericTag()
 	if tag.IsRoot() {
 		return true
 	}

@@ -72,7 +72,9 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   `LANG`): decimals take the locale separator and percents its placement, and
   agent names tied on rate order the way a reader of that locale orders them,
   so `Éclair` sits beside `eclair` instead of after `zebra`. A root or English
-  locale renders exactly as before.
+  locale renders exactly as before. `LC_NUMERIC` and `LC_COLLATE` now outrank
+  `LC_ALL` and `LANG` for numbers and name ordering respectively, following
+  POSIX category precedence.
 - A streaming probe that reports its refusal only in a delta is now read as a
   refusal instead of an empty answer.
 - The system strip and the plain report now show the 15-minute load average
