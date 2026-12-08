@@ -96,6 +96,15 @@ func With(lock, owner string, p Policy, redact func(string) string, fn func() er
 		f, cerr := os.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if cerr == nil {
 			_, werr := f.WriteString(token)
+			if werr == nil {
+				// The token is what a peer breaking this lock stale
+				// reads to tell a live holder from debris, and what
+				// the release compares against its own acquisition.
+				// An unflushed token can vanish in a crash that keeps
+				// the directory entry, leaving a lock no holder can
+				// identify; flush it like every other staged write.
+				werr = f.Sync()
+			}
 			if closeErr := f.Close(); werr == nil {
 				werr = closeErr
 			}
@@ -105,6 +114,19 @@ func With(lock, owner string, p Policy, redact func(string) string, fn func() er
 				// failure to clear it rides along with the failure that
 				// left it there.
 				lerr := fmt.Errorf("cannot write the lock %s: %w", redact(lock), redactPathErr(redact, werr))
+				if rerr := os.Remove(lock); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+					lerr = errors.Join(lerr,
+						fmt.Errorf("left a lock file at %s that must be deleted: %w", redact(lock), redactPathErr(redact, rerr)))
+				}
+				return lerr
+			}
+			// The create is a change to the directory like the rename
+			// core.SyncDir exists to flush: unflushed, a crash can lose
+			// the entry and admit a second holder into the section
+			// this lock serializes while the first still runs.
+			if serr := core.SyncDir(filepath.Dir(lock)); serr != nil {
+				lerr := fmt.Errorf("took the lock at %s, but its creation is not durable and a crash can admit a second holder: %w",
+					redact(lock), redactPathErr(redact, serr))
 				if rerr := os.Remove(lock); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 					lerr = errors.Join(lerr,
 						fmt.Errorf("left a lock file at %s that must be deleted: %w", redact(lock), redactPathErr(redact, rerr)))

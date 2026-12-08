@@ -16,6 +16,7 @@ import (
 
 	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/lockfile"
+	"github.com/maci0/toktop/internal/logcfg"
 )
 
 // Apply downloads, verifies, and installs the release over the running
@@ -107,7 +108,18 @@ func applyTo(ctx context.Context, rel *Release, self string) (installed string, 
 		// delete it is a condition the next install retries, not a failed
 		// update.
 		if runtime.GOOS == "windows" {
-			_ = os.Remove(self + displacedSuffix)
+			displaced := self + displacedSuffix
+			if rerr := os.Remove(displaced); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+				logcfg.Logger().Warn("toktop: previous update file not removed",
+					"path", logcfg.Field(core.RedactHome(displaced), logcfg.FieldCap),
+					"error", logcfg.Field(rerr.Error(), logcfg.FieldCap))
+			} else if rerr == nil {
+				if serr := core.SyncDir(filepath.Dir(self)); serr != nil {
+					logcfg.Logger().Warn("toktop: previous update file removed but removal not durable",
+						"path", logcfg.Field(core.RedactHome(displaced), logcfg.FieldCap),
+						"error", logcfg.Field(serr.Error(), logcfg.FieldCap))
+				}
+			}
 		}
 		return self, nil
 	}
