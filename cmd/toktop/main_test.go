@@ -1742,6 +1742,112 @@ func TestExplicitHelpArgScan(t *testing.T) {
 	}
 }
 
+// '--json=false' used to force JSON and conflict with -o text: presence in
+// the FlagSet was read as the choice. The last spelling wins, like the
+// bool the FlagSet itself parses, and a conflicting pair reports in the
+// JSON envelope whichever side came first.
+func TestJSONBoolSpellings(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		args []string
+		want string // want modeName, "" when an error is wanted
+	}{
+		{"false beside text", []string{"--json=false", "-o", "text"}, "text"},
+		{"true then false undoes it", []string{"--json", "--json=false"}, "auto"},
+		{"false then true", []string{"--json=false", "--json"}, "json"},
+		{"false keeps an output json", []string{"-o", "json", "--json=false"}, "json"},
+		{"single dash false", []string{"-json=false", "-o", "text"}, "text"},
+		{"conflict text then json", []string{"-o", "text", "--json"}, ""},
+		{"conflict json then text", []string{"--json", "-o", "text"}, ""},
+		{"invalid value", []string{"--json=yes"}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, spec, err := peelLeadingOutput(tt.args)
+			rest, mode, scanErr := dropOutputFlagsMode(append([]string{"--interval", "0"}, tt.args...))
+			_ = rest
+			// A leading run and a trailing run fold the same spellings.
+			for name, e := range map[string]error{"peel": err, "scan": scanErr} {
+				if tt.want == "" {
+					if e == nil {
+						t.Fatalf("%s %v: no error, want a usage error", name, tt.args)
+					}
+					continue
+				}
+				if e != nil {
+					t.Fatalf("%s %v: %v, want mode %s", name, tt.args, e, tt.want)
+				}
+			}
+			if tt.want != "" && scanErr == nil && mode != tt.want {
+				t.Fatalf("scan %v mode = %q, want %q", tt.args, mode, tt.want)
+			}
+			if tt.want == "" {
+				// Both folds name the JSON format for the envelope.
+				if got := spec.modeName(); got != "json" && tt.name != "invalid value" {
+					t.Fatalf("peel %v error mode = %q, want json", tt.args, got)
+				}
+			}
+		})
+	}
+}
+
+// The plain subcommands read their flags by hand. An undefined flag there
+// is named as one, not as a shell or a command, and the '=false' spellings
+// the flag-package commands accept mean the same not-asked-for here.
+func TestPlainSubcommandFlagSpellings(t *testing.T) {
+	t.Run("completion names an unknown flag", func(t *testing.T) {
+		var code int
+		got := captureStderr(t, func() { code = runCompletion(io.Discard, []string{"--bogus"}) })
+		if code != 2 || !strings.Contains(got, "flag provided but not defined: --bogus") {
+			t.Fatalf("code = %d, stderr = %q; want 2 naming the flag", code, got)
+		}
+	})
+	t.Run("completion --help=false still prints the script", func(t *testing.T) {
+		var out bytes.Buffer
+		var code int
+		got := captureStderr(t, func() { code = runCompletion(&out, []string{"--help=false", "bash"}) })
+		if code != 0 || got != "" || !strings.Contains(out.String(), "bash completion") {
+			t.Fatalf("code = %d, stderr = %q, stdout starts %q; want the script", code, got, out.String()[:min(40, out.Len())])
+		}
+	})
+	t.Run("version names an unknown flag", func(t *testing.T) {
+		var code int
+		got := captureStderr(t, func() { code = runVersion(io.Discard, []string{"--bogus=1"}) })
+		if code != 2 || !strings.Contains(got, "flag provided but not defined: --bogus") {
+			t.Fatalf("code = %d, stderr = %q; want 2 naming the flag", code, got)
+		}
+	})
+	t.Run("version --version=false prints the version", func(t *testing.T) {
+		var out bytes.Buffer
+		var code int
+		got := captureStderr(t, func() { code = runVersion(&out, []string{"--version=false"}) })
+		if code != 0 || got != "" || !strings.HasPrefix(out.String(), "toktop ") {
+			t.Fatalf("code = %d, stderr = %q, stdout = %q; want the version", code, got, out.String())
+		}
+	})
+	t.Run("schema names an unknown flag", func(t *testing.T) {
+		var code int
+		got := captureStderr(t, func() { code = runSchema(io.Discard, []string{"--bogus"}, "text") })
+		if code != 2 || !strings.Contains(got, "flag provided but not defined: --bogus") {
+			t.Fatalf("code = %d, stderr = %q; want 2 naming the flag", code, got)
+		}
+	})
+	t.Run("schema --output=text --help prints help", func(t *testing.T) {
+		var out bytes.Buffer
+		var code int
+		got := captureStderr(t, func() { code = runSchema(&out, []string{"--output=text", "--help"}, "text") })
+		if code != 0 || got != "" || !strings.Contains(out.String(), "Usage:") {
+			t.Fatalf("code = %d, stderr = %q, stdout has Usage: %v; want the screen", code, got, strings.Contains(out.String(), "Usage:"))
+		}
+	})
+	t.Run("an invalid bool value names the flag", func(t *testing.T) {
+		var code int
+		got := captureStderr(t, func() { code = runVersion(io.Discard, []string{"--help=foo"}) })
+		if code != 2 || !strings.Contains(got, `invalid boolean value "foo" for flag --help`) {
+			t.Fatalf("code = %d, stderr = %q; want the invalid value named", code, got)
+		}
+	})
+}
+
 func TestInformationalCommandsRejectExtraArguments(t *testing.T) {
 	for _, tt := range []struct {
 		name string

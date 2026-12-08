@@ -58,7 +58,7 @@ func runMain() int {
 	// how a caller selects the format without knowing which word comes first.
 	args, leading, peelErr := peelLeadingOutput(os.Args[1:])
 	if peelErr != nil {
-		reportError(leading.mode, "usage", peelErr.Error(), "see 'toktop --help'")
+		reportError(leading.modeName(), "usage", peelErr.Error(), "see 'toktop --help'")
 		return exitUsage
 	}
 	forceOnce := false
@@ -100,8 +100,10 @@ func runMain() int {
 	// output flags. A bad value still reports itself, in the mode those
 	// flags selected, or in auto when they did not.
 	format := leading.modeName()
+	absorbedSpec := leading
 	if absorbed, aerr := absorbOutput(leading, args); aerr == nil {
 		format = absorbed.modeName()
+		absorbedSpec = absorbed
 	}
 	// An unknown flag does not swallow a --help or --version written beside
 	// it: `toktop --help --bogus` printed the screen and exited 0 where it
@@ -142,19 +144,25 @@ func runMain() int {
 	}
 	merged, ferr := mergeOutput(leading, f, explicit, args)
 	if ferr != nil {
-		reportError(leading.mode, "usage", ferr.Error(), "see 'toktop --help'")
+		reportError(merged, "usage", ferr.Error(), "see 'toktop --help'")
 		return exitUsage
 	}
 	format = merged
 	// JSON for the snapshot only when the selected format is json. auto on a
 	// terminal stays text, and a piped auto becomes json here. The explicit
 	// set is not marked "json" for that, so a warning about --json does not
-	// fire for a caller who never passed it.
+	// fire for a caller who never passed it. Presence in the FlagSet is not
+	// the choice either: '--json=false' visits "json" with a false value,
+	// so the effective last value decides, and a false one warns about
+	// nothing.
+	jsonFlag := absorbedSpec.json || f.jsonOut
 	if resolvedFormat(format) == "json" {
 		f.jsonOut = true
 	}
-	if leading.json {
+	if jsonFlag {
 		explicit["json"] = true
+	} else {
+		delete(explicit, "json")
 	}
 
 	if err := validateFlags(f.once, f.interval, f.probeSecs, f.frames); err != nil {

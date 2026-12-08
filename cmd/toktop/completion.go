@@ -109,7 +109,9 @@ a file wherever a completion belongs.
 func unknownFlagIn(args []string) error {
 	for _, a := range args {
 		if strings.HasPrefix(a, "-") && !isHelpArg(a) && !isVersionArg(a) {
-			return errors.New(unknownFlagPrefix + strings.TrimPrefix(a, "-"))
+			// A '=value' on an unknown flag is not part of its name.
+			name, _, _ := strings.Cut(a, "=")
+			return errors.New(unknownFlagPrefix + strings.TrimPrefix(name, "-"))
 		}
 	}
 	return nil
@@ -130,13 +132,34 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 		completionUsage(os.Stderr)
 		return exitUsage
 	}
-	args = rest
+	args, dropErr = dropFalseBoolFlags(rest)
+	if dropErr != nil {
+		msg := "toktop completion: " + dropErr.Error()
+		if isJSONFormat(mode) {
+			return usageError(mode, msg, "see 'toktop completion --help'")
+		}
+		fmt.Fprintln(os.Stderr, msg)
+		completionUsage(os.Stderr)
+		return exitUsage
+	}
 	switch explicitHelpArg(args, unknownFlagIn(args)) {
 	case "help":
 		return outputStatus(completionUsage(out))
 	case "version":
 		_, err := fmt.Fprintln(out, "toktop", version)
 		return outputStatus(err)
+	}
+	// A word shaped like a flag is not a shell. Naming it as one sent
+	// `--bogus` back as an unknown shell; the flag package would call it
+	// undefined, and so does this.
+	if ferr := unknownFlagIn(args); ferr != nil {
+		msg := "toktop completion: " + flagParseError(ferr)
+		if isJSONFormat(mode) {
+			return usageError(mode, msg, "see 'toktop completion --help'")
+		}
+		fmt.Fprintln(os.Stderr, msg)
+		completionUsage(os.Stderr)
+		return exitUsage
 	}
 	if len(args) > 0 {
 		if isHelpArg(args[0]) {

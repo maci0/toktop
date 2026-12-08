@@ -10,23 +10,37 @@ import (
 // credentials, and no network: the document is this binary's own description.
 
 func runSchema(out io.Writer, args []string, mode string) int {
-	if len(args) > 0 && (isHelpArg(args[0]) || args[0] == "help") {
-		if len(args) > 1 {
-			return rejectExtraMode(mode, "toktop schema", args[1])
-		}
-		return outputStatus(usage(out))
-	}
-	if len(args) > 0 && isVersionArg(args[0]) {
-		if len(args) > 1 {
-			return rejectExtraMode(mode, "toktop schema", args[1])
-		}
-		_, err := fmt.Fprintln(out, "toktop", version)
-		return outputStatus(err)
-	}
 	rest, ownMode, err := dropOutputFlagsMode(args)
 	mode = mergeCallerMode(mode, ownMode)
 	if err != nil {
 		reportError(mode, "usage", err.Error(), "see 'toktop --help'")
+		return exitUsage
+	}
+	rest, err = dropFalseBoolFlags(rest)
+	if err != nil {
+		reportError(mode, "usage", err.Error(), "see 'toktop --help'")
+		return exitUsage
+	}
+	// Help and version are answered from the args that remain, not only
+	// args[0]: 'schema --output=text --help' dropped its output flag and
+	// read "--help" as a command name.
+	if len(rest) > 0 && (isHelpArg(rest[0]) || rest[0] == "help") {
+		if len(rest) > 1 {
+			return rejectExtraMode(mode, "toktop schema", rest[1])
+		}
+		return outputStatus(usage(out))
+	}
+	if len(rest) > 0 && isVersionArg(rest[0]) {
+		if len(rest) > 1 {
+			return rejectExtraMode(mode, "toktop schema", rest[1])
+		}
+		_, err := fmt.Fprintln(out, "toktop", version)
+		return outputStatus(err)
+	}
+	// A flag-shaped command word is an undefined flag, not a missing
+	// command: 'schema --bogus' said no command "--bogus".
+	if len(rest) > 0 && strings.HasPrefix(rest[0], "-") {
+		reportError(mode, "usage", "flag provided but not defined: "+flagToken(rest[0]), "see 'toktop --help'")
 		return exitUsage
 	}
 	path := strings.Join(rest, " ")

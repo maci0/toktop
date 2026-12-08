@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	"golang.org/x/term"
@@ -24,8 +25,14 @@ type outputSpec struct {
 	mode     string
 	explicit bool
 	json     bool
+	// jsonMode records mode == "json" came from --json, and byOutput that it
+	// came from -o/--output. --json=false undoes only the first: it clears
+	// the json choice, not an -o json beside it.
+	jsonMode bool
+	byOutput bool
 }
 
+// apply folds an -o/--output value in.
 func (s *outputSpec) apply(mode string) error {
 	switch mode {
 	case "auto", "text", "json":
@@ -33,6 +40,12 @@ func (s *outputSpec) apply(mode string) error {
 		return fmt.Errorf("--output must be auto, text, or json, not %q", mode)
 	}
 	if s.explicit && s.mode != "auto" && mode != "auto" && s.mode != mode {
+		if mode == "json" {
+			// The error is reported in the format the caller asked for
+			// second; recording it here keeps '-o text --json' in the
+			// JSON envelope '--json -o text' already gets.
+			s.json = true
+		}
 		return fmt.Errorf("--output given twice with different values (%s and %s)", s.mode, mode)
 	}
 	if s.json && mode == "text" {
@@ -40,9 +53,51 @@ func (s *outputSpec) apply(mode string) error {
 	}
 	if mode != "auto" {
 		s.mode = mode
+		s.byOutput = true
+		s.jsonMode = false
 	}
 	s.explicit = true
 	return nil
+}
+
+// setJSON folds --json (bare, true) and --json=<bool> in, last one wins the
+// way the FlagSet's bool does. False is not the flag absent: '--json=false
+// -o text' is a text run, not a conflict, and '--json --json=false' undoes
+// the first. An invalid value names the flag the FlagSet would.
+func (s *outputSpec) setJSON(v bool) error {
+	if !v {
+		s.json = false
+		if s.jsonMode && !s.byOutput {
+			s.mode = "auto"
+			s.explicit = false
+		}
+		s.jsonMode = false
+		return nil
+	}
+	if s.explicit && s.mode != "auto" && s.mode != "json" {
+		s.json = true
+		return fmt.Errorf("--output given twice with different values (%s and json)", s.mode)
+	}
+	s.json = true
+	s.jsonMode = true
+	s.mode = "json"
+	s.explicit = true
+	return nil
+}
+
+// parseJSONBool reads a --json=<v> value; isForm is false when arg is not
+// that flag.
+func parseJSONBool(arg string) (bool, bool, error) {
+	for _, prefix := range [...]string{"--json=", "-json="} {
+		if v, ok := strings.CutPrefix(arg, prefix); ok {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				return false, true, fmt.Errorf("invalid boolean value %q for flag --json: parse error", v)
+			}
+			return b, true, nil
+		}
+	}
+	return false, false, nil
 }
 
 // modeName is the format spec selects: --json overrides whatever --output
@@ -62,14 +117,23 @@ func peelLeadingOutput(args []string) ([]string, outputSpec, error) {
 	spec := outputSpec{mode: "auto"}
 	for len(args) > 0 {
 		a := args[0]
-		switch {
-		case a == "--json":
-			if err := spec.apply("json"); err != nil {
+		if b, isJSON, err := parseJSONBool(a); isJSON {
+			if err != nil {
 				return nil, spec, err
 			}
-			spec.json = true
+			if err := spec.setJSON(b); err != nil {
+				return nil, spec, err
+			}
 			args = args[1:]
-		case a == "--output" || a == "-o":
+			continue
+		}
+		switch {
+		case a == "--json" || a == "-json":
+			if err := spec.setJSON(true); err != nil {
+				return nil, spec, err
+			}
+			args = args[1:]
+		case a == "--output" || a == "-o" || a == "-output":
 			if len(args) < 2 || outputValueMissing(args[1]) {
 				return nil, spec, fmt.Errorf("%s needs a value (auto, text, or json)", longOutput(a))
 			}
@@ -77,8 +141,9 @@ func peelLeadingOutput(args []string) ([]string, outputSpec, error) {
 				return nil, spec, err
 			}
 			args = args[2:]
-		case strings.HasPrefix(a, "--output="):
-			if err := spec.apply(strings.TrimPrefix(a, "--output=")); err != nil {
+		case strings.HasPrefix(a, "--output=") || strings.HasPrefix(a, "-output="):
+			v := a[strings.Index(a, "=")+1:]
+			if err := spec.apply(v); err != nil {
 				return nil, spec, err
 			}
 			args = args[1:]
@@ -112,7 +177,7 @@ func dropOutputFlagsMode(args []string) ([]string, string, error) {
 	var rest []string
 	spec, err := scanOutputFlags(args, outputSpec{mode: "auto"}, func(a string) { rest = append(rest, a) })
 	if err != nil {
-		return nil, "auto", err
+		return nil, spec.modeName(), err
 	}
 	return rest, spec.modeName(), nil
 }
@@ -137,6 +202,15 @@ func absorbOutput(spec outputSpec, args []string) (outputSpec, error) {
 func scanOutputFlags(args []string, spec outputSpec, keep func(string)) (outputSpec, error) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		if b, isJSON, jerr := parseJSONBool(a); isJSON {
+			if jerr != nil {
+				return spec, jerr
+			}
+			if err := spec.setJSON(b); err != nil {
+				return spec, err
+			}
+			continue
+		}
 		switch {
 		case a == "--":
 			if keep != nil {
@@ -145,12 +219,11 @@ func scanOutputFlags(args []string, spec outputSpec, keep func(string)) (outputS
 				}
 			}
 			return spec, nil
-		case a == "--json":
-			if err := spec.apply("json"); err != nil {
+		case a == "--json" || a == "-json":
+			if err := spec.setJSON(true); err != nil {
 				return spec, err
 			}
-			spec.json = true
-		case a == "--output" || a == "-o":
+		case a == "--output" || a == "-o" || a == "-output":
 			if i+1 >= len(args) || outputValueMissing(args[i+1]) {
 				return spec, fmt.Errorf("%s needs a value (auto, text, or json)", longOutput(a))
 			}
@@ -158,8 +231,9 @@ func scanOutputFlags(args []string, spec outputSpec, keep func(string)) (outputS
 				return spec, err
 			}
 			i++
-		case strings.HasPrefix(a, "--output="):
-			if err := spec.apply(strings.TrimPrefix(a, "--output=")); err != nil {
+		case strings.HasPrefix(a, "--output=") || strings.HasPrefix(a, "-output="):
+			v := a[strings.Index(a, "=")+1:]
+			if err := spec.apply(v); err != nil {
 				return spec, err
 			}
 		case strings.HasPrefix(a, "-o="):
@@ -182,6 +256,10 @@ func scanOutputFlags(args []string, spec outputSpec, keep func(string)) (outputS
 // choice here; absorbOutput over the original args restates the conflict
 // the same way peelLeadingOutput does for leading values, so placement
 // after another flag or the subcommand cannot hide it.
+//
+// On error the returned mode is the format the error is reported in, so
+// '-o text --json' and '--json -o text' both land in the JSON envelope
+// instead of whichever spelling happened to come first.
 func mergeOutput(spec outputSpec, f *cliFlags, explicit map[string]bool, args ...[]string) (string, error) {
 	// The scan restates every trailing conflict and folds the trailing
 	// values over the leading spec, so the resolved mode below is that
@@ -194,9 +272,10 @@ func mergeOutput(spec outputSpec, f *cliFlags, explicit map[string]bool, args ..
 		var err error
 		merged, err = absorbOutput(spec, args[0])
 		if err != nil {
-			return "", err
+			return merged.modeName(), err
 		}
 	}
+	errMode := merged.modeName()
 	mode := "auto"
 	set := false
 	if merged.explicit {
@@ -207,13 +286,19 @@ func mergeOutput(spec outputSpec, f *cliFlags, explicit map[string]bool, args ..
 		switch f.output {
 		case "auto", "text", "json":
 		default:
-			return "", fmt.Errorf("--output must be auto, text, or json, not %q", f.output)
+			if f.output != "" {
+				errMode = "json"
+			}
+			return errMode, fmt.Errorf("--output must be auto, text, or json, not %q", f.output)
 		}
 		if set && mode != "auto" && f.output != "auto" && mode != f.output {
-			return "", fmt.Errorf("--output given twice with different values (%s and %s)", mode, f.output)
+			if mode == "json" || f.output == "json" {
+				errMode = "json"
+			}
+			return errMode, fmt.Errorf("--output given twice with different values (%s and %s)", mode, f.output)
 		}
-		if spec.json && f.output == "text" {
-			return "", fmt.Errorf("--json conflicts with --output text")
+		if merged.json && f.output == "text" {
+			return "json", fmt.Errorf("--json conflicts with --output text")
 		}
 		// Only a non-auto FlagSet value replaces the folded mode. The
 		// scan already folded it when it agreed; an auto here is the
@@ -223,9 +308,13 @@ func mergeOutput(spec outputSpec, f *cliFlags, explicit map[string]bool, args ..
 		}
 		set = true
 	}
-	if spec.json || explicit["json"] {
+	// Effective --json is its last value: the scan's fold over the peeled
+	// leading spec, or the FlagSet's parse of a spelling the scan does
+	// not fold. Presence alone meant '--json=false' forced JSON and
+	// conflicted with -o text.
+	if merged.json || f.jsonOut {
 		if set && mode != "auto" && mode != "json" {
-			return "", fmt.Errorf("--json conflicts with --output %s", mode)
+			return "json", fmt.Errorf("--json conflicts with --output %s", mode)
 		}
 		mode = "json"
 	}

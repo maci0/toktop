@@ -373,9 +373,58 @@ func valueHint(err error) string {
 // one is dropped before the long form is put back.
 func longFlag(name string) string { return "--" + strings.TrimPrefix(name, "-") }
 
-// isHelpArg reports whether arg is one of Go's supported help flag spellings.
+// helpFlags are the spellings of --help isHelpArg accepts.
+var helpFlags = []string{"-h", "--h", "-help", "--help"}
+
+// boolFlagForm reports whether arg is a <name>=<value> spelling of one of
+// names, and the value's truth. valid is false when the value does not
+// parse as a boolean, the way the flag package reports it.
+func boolFlagForm(arg string, names []string) (value, isForm, valid bool) {
+	for _, name := range names {
+		if v, ok := strings.CutPrefix(arg, name+"="); ok {
+			b, err := strconv.ParseBool(v)
+			return b, true, err == nil
+		}
+	}
+	return false, false, false
+}
+
+// dropFalseBoolFlags takes '<name>=false' spellings of the help and version
+// flags out of a plain subcommand's args. The flag-package commands parse
+// '--help=false' as the flag not asked for; the hand-rolled ones read every
+// token, so without this the spelling was an unknown shell, topic, or
+// command. A true spelling stays and isHelpArg/isVersionArg answer it; an
+// unparseable value is the flag package's invalid-boolean error.
+func dropFalseBoolFlags(args []string) ([]string, error) {
+	rest := make([]string, 0, len(args))
+	for _, a := range args {
+		drop := false
+		for _, names := range [][]string{helpFlags, versionFlags} {
+			v, isForm, valid := boolFlagForm(a, names)
+			if !isForm {
+				continue
+			}
+			if !valid {
+				raw := a[strings.Index(a, "=")+1:]
+				return nil, fmt.Errorf("invalid boolean value %q for flag %s: parse error", raw, flagToken(a))
+			}
+			drop = !v
+		}
+		if !drop {
+			rest = append(rest, a)
+		}
+	}
+	return rest, nil
+}
+
+// isHelpArg reports whether arg asks for help: one of Go's supported help
+// flag spellings, bare or with a true '=value' the flag package parses.
 func isHelpArg(arg string) bool {
-	return arg == "-h" || arg == "--h" || arg == "-help" || arg == "--help"
+	if slices.Contains(helpFlags, arg) {
+		return true
+	}
+	v, isForm, valid := boolFlagForm(arg, helpFlags)
+	return isForm && valid && v
 }
 
 // versionFlags are the spellings of --version that every command carrying it
@@ -383,8 +432,23 @@ func isHelpArg(arg string) bool {
 // parses, and the -v short form declared in flagAliases.
 var versionFlags = []string{"--version", "-version", "-v"}
 
-// isVersionArg reports whether arg is one of the spellings of --version.
-func isVersionArg(arg string) bool { return slices.Contains(versionFlags, arg) }
+// isVersionArg reports whether arg is one of the spellings of --version,
+// bare or with a true '=value'.
+func isVersionArg(arg string) bool {
+	if slices.Contains(versionFlags, arg) {
+		return true
+	}
+	v, isForm, valid := boolFlagForm(arg, versionFlags)
+	return isForm && valid && v
+}
+
+// flagToken renders a flag-like argument the way an undefined-flag error
+// names it: the long spelling, without any '=value'. (longFlag drops one
+// dash, as the flag package prints one; an argument may carry two.)
+func flagToken(arg string) string {
+	name, _, _ := strings.Cut(arg, "=")
+	return "--" + strings.TrimLeft(name, "-")
+}
 
 // unknownFlagName is the flag name out of the flag package's unknown-flag
 // message, and empty for every other parse failure, so subcommandFlagHint is
@@ -450,7 +514,10 @@ func runHelpMode(out io.Writer, args []string, callerMode string) int {
 	if dropErr != nil {
 		return usageError(mode, "toktop: "+dropErr.Error(), "see 'toktop --help'")
 	}
-	args = rest
+	args, dropErr = dropFalseBoolFlags(rest)
+	if dropErr != nil {
+		return usageError(mode, "toktop: "+dropErr.Error(), "see 'toktop --help'")
+	}
 	if len(args) == 0 || isHelpArg(args[0]) || args[0] == "help" {
 		if len(args) > 1 {
 			return rejectExtraMode(mode, "toktop help", args[1])
@@ -534,7 +601,10 @@ func runVersionMode(out io.Writer, args []string, callerMode string) int {
 	if dropErr != nil {
 		return usageError(mode, "toktop version: "+dropErr.Error(), "see 'toktop version --help'")
 	}
-	args = rest
+	args, dropErr = dropFalseBoolFlags(rest)
+	if dropErr != nil {
+		return usageError(mode, "toktop version: "+dropErr.Error(), "see 'toktop version --help'")
+	}
 	if len(args) > 0 {
 		if isVersionArg(args[0]) {
 			if len(args) > 1 {
@@ -548,6 +618,14 @@ func runVersionMode(out io.Writer, args []string, callerMode string) int {
 				return rejectExtraMode(mode, "toktop version", args[1])
 			}
 			return outputStatus(usage(out))
+		}
+		if strings.HasPrefix(args[0], "-") {
+			msg := fmt.Sprintf("toktop version: flag provided but not defined: %s (see 'toktop version --help')", flagToken(args[0]))
+			if isJSONFormat(mode) {
+				return usageError(mode, msg, "see 'toktop version --help'")
+			}
+			fmt.Fprintln(os.Stderr, msg)
+			return exitUsage
 		}
 		return rejectExtraMode(mode, "toktop version", args[0])
 	}
