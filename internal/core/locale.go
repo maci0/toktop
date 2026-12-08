@@ -22,13 +22,20 @@ import (
 	"golang.org/x/text/language"
 )
 
-// LocaleEnvVars returns the environment variables the display locale is
-// read from, in precedence order: LC_ALL wins over LANG, as POSIX
-// requires. Named here beside the reader, so --help, the README table
-// and the near-miss check cannot drift from the names this code actually
-// reads. A func, not a var: a mutable exported slice let any caller
-// reorder or append to the precedence this package parses with.
-func LocaleEnvVars() []string { return []string{"LC_ALL", "LANG"} }
+// LocaleEnvVars returns every environment variable the display locale
+// is read from, in precedence order: LC_NUMERIC and LC_COLLATE each win
+// for their own category, then LC_ALL wins over LANG, as POSIX requires.
+// Named here beside the reader, so --help, the README table and the
+// near-miss check cannot drift from the names this code actually reads.
+// A func, not a var: a mutable exported slice let any caller reorder or
+// append to the precedence this package parses with.
+func LocaleEnvVars() []string {
+	return []string{"LC_NUMERIC", "LC_COLLATE", "LC_ALL", "LANG"}
+}
+
+// localeFallbackEnvVars is the chain every category falls through:
+// LC_ALL, then LANG, as POSIX requires.
+func localeFallbackEnvVars() []string { return []string{"LC_ALL", "LANG"} }
 
 // agentCollator is built once, lazily, from the process locale. Collation
 // is per comparison dear, so the built collator is shared; it is safe for
@@ -57,7 +64,7 @@ func displayTagFromEnvCategory(category string) language.Tag {
 }
 
 func displayTagFromEnvLookup(category string, getenv func(string) string) language.Tag {
-	envs := append([]string(nil), LocaleEnvVars()...)
+	envs := append([]string(nil), localeFallbackEnvVars()...)
 	if category != "" {
 		envs = append([]string{category}, envs...)
 	}

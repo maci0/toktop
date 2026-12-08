@@ -2906,7 +2906,7 @@ func TestKnownForeignEnvCoversEveryReader(t *testing.T) {
 	// fires on Path, TERM and ProgramFiles rather than on a misspelling. The
 	// exclusion is asserted so the list cannot quietly grow to cover them and
 	// turn every ordinary variable into a warning.
-	for _, name := range []string{"HOME", "USER", "USERNAME", "PROCESSOR_IDENTIFIER", "WINDIR", "LC_ALL", "LANG"} {
+	for _, name := range []string{"HOME", "USER", "USERNAME", "PROCESSOR_IDENTIFIER", "WINDIR", "LC_NUMERIC", "LC_COLLATE", "LC_ALL", "LANG"} {
 		if slices.Contains(known, name) {
 			t.Errorf("nearMissNames() lists $%s, which is too short or platform-named to check", name)
 		}

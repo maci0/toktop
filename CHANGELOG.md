@@ -31,9 +31,11 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   (`--json`); the reading is absent until the engine reports one, the same
   rule `ttft_ms` already followed. A loaded model keeps its last reported
   KV value; an unloaded engine reports none.
-- `LC_ALL` / `LANG` are now documented in `--help` and the README
-  environment table as the display-locale variables they are: `LC_ALL`
-  wins, and an unparsable value falls back to the root locale.
+- `LC_ALL` / `LANG` / `LC_NUMERIC` / `LC_COLLATE` are now documented in
+  `--help` and the README environment table as the display-locale
+  variables they are: `LC_NUMERIC` wins for numbers and `LC_COLLATE`
+  for ordering, then `LC_ALL`, then `LANG`, and an unparsable value
+  falls back to the root locale.
 - `OPENCODE_DB=:memory:` with `--opencode-db` is now named at startup
   instead of silently leaving opencode reporting no tokens.
 - `LC_NUMERIC` and `LC_COLLATE` now outrank `LC_ALL` and `LANG` for
