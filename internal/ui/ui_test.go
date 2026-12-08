@@ -3016,6 +3016,127 @@ func TestPanelTitlesShowHiddenCount(t *testing.T) {
 // engines to swap to) used to be swallowed. A user who remembers it from
 // another run gets a dropped-keystroke read instead, so each one answers on
 // the footer line and then times itself out.
+//
+// The same rule covers keys bound nowhere: arrows, enter and typos on the
+// dashboard answer with the same footer notice instead of silence, and a
+// scroll press at either end of the help box answers on its mute line
+// (helpNote) instead of looking dropped.
+func TestUnboundKeysExplainThemselves(t *testing.T) {
+	m := New(Config{Version: "t", Prober: func() {}}, nil)
+	m.w, m.h, m.ready = 110, 36, true
+	m.snap = core.Snapshot{Providers: []core.ProviderSnapshot{{Label: "ollama", OK: true}}}
+	for _, k := range []string{"x", "up", "enter"} {
+		m.notice, m.noticeAt = "", time.Time{}
+		nm, _ := m.Update(keyMsg(k))
+		m = nm.(Model)
+		if m.notice == "" {
+			t.Errorf("unbound key %q set no notice", k)
+		}
+		if !strings.Contains(strip(m.renderFooter()), strip(m.notice)) {
+			t.Errorf("footer hides the notice for %q:\n%s", k, strip(m.renderFooter()))
+		}
+	}
+	// Inside help, a muted action key names itself on the mute line.
+	m.help, m.w, m.h = true, 110, 36
+	nm, _ := m.Update(keyMsg(" "))
+	m = nm.(Model)
+	if !strings.Contains(m.helpNote, "muted") || !strings.Contains(m.helpNote, "space") {
+		t.Errorf("muted space in help set no note: %q", m.helpNote)
+	}
+	if out := strip(m.View()); !strings.Contains(out, "muted here") {
+		t.Errorf("help box hides the mute note:\n%s", out)
+	}
+	// At the bottom, down/home/end that cannot move say so; a move clears it.
+	// A short pane, so the list outgrows the window and can scroll at all.
+	m.w, m.h = 40, 10
+	m.helpScroll = m.helpScrollMax()
+	if m.helpScrollMax() <= 0 {
+		t.Fatal("test needs a scrollable help list")
+	}
+	nm, _ = m.Update(keyMsg("down"))
+	m = nm.(Model)
+	if m.helpNote != "end of the list" {
+		t.Errorf("down at the bottom set note %q, want end of the list", m.helpNote)
+	}
+	nm, _ = m.Update(keyMsg("home"))
+	m = nm.(Model)
+	if m.helpNote != "" {
+		t.Errorf("home that moved left note %q standing", m.helpNote)
+	}
+}
+
+// A closed snapshot channel ends every future frame. The last frame must
+// stop reading as live in every layout (full, agents, compact, plain),
+// and a collector death arriving on the feed channel must not be
+// relabelled a feed error or overwritten by a later feed close.
+func TestClosedSnapshotChannelSaysNumbersStopped(t *testing.T) {
+	busy := busySnap()
+	for _, tc := range []struct {
+		name string
+		cfg  Config
+		w, h int
+	}{
+		{"full", Config{Version: "t"}, 110, 36},
+		{"agents", Config{Version: "t", Agents: true}, 110, 36},
+		{"compact", Config{Version: "t"}, 50, 24},
+		{"plain", Config{Version: "t", Plain: true}, 110, 36},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := New(tc.cfg, nil)
+			m.w, m.h, m.ready = tc.w, tc.h, true
+			nm, _ := m.Update(snapMsg(busy))
+			m = nm.(Model)
+			nm, cmd := m.Update(snapClosedMsg{})
+			m = nm.(Model)
+			if cmd != nil {
+				t.Error("snapClosedMsg scheduled another read")
+			}
+			if !m.snapClosed {
+				t.Fatal("snapClosedMsg did not latch")
+			}
+			if out := strip(m.View()); !strings.Contains(out, "numbers stopped") {
+				t.Errorf("stale frame missing the stopped line:\n%s", out)
+			}
+			assertFitsPane(t, tc.name+" stale", m.View(), tc.w, tc.h)
+		})
+	}
+	// The setup card too (no engines, no agents): it composes through
+	// withStale like the full frame.
+	m := New(Config{Version: "t"}, nil)
+	m.w, m.h, m.ready = 110, 36, true
+	nm, _ := m.Update(snapClosedMsg{})
+	m = nm.(Model)
+	if out := strip(m.View()); !strings.Contains(out, "numbers stopped") {
+		t.Errorf("empty stale frame missing the stopped line:\n%s", out)
+	}
+	assertFitsPane(t, "empty stale", m.View(), 110, 36)
+}
+
+func TestCollectorDeathIsNotAFeedError(t *testing.T) {
+	m := New(Config{Version: "t"}, nil)
+	m.w, m.h, m.ready = 110, 36, true
+	nm, _ := m.Update(snapMsg(busySnap()))
+	m = nm.(Model)
+	nm, _ = m.Update(feedDownMsg("collector stopped: boom"))
+	m = nm.(Model)
+	out := strip(m.View())
+	if !strings.Contains(out, "collector stopped: boom") {
+		t.Errorf("collector reason missing:\n%s", out)
+	}
+	if strings.Contains(out, "feed error") {
+		t.Errorf("collector death relabelled a feed error:\n%s", out)
+	}
+	if !strings.Contains(out, "numbers stopped") {
+		t.Errorf("collector badge missing:\n%s", out)
+	}
+	// A later close keeps the first reason instead of hiding it.
+	nm, _ = m.Update(feedClosedMsg{})
+	m = nm.(Model)
+	if m.feedDown != "collector stopped: boom" {
+		t.Errorf("feed close overwrote the collector reason: %q", m.feedDown)
+	}
+}
+
 func TestInertKeysExplainThemselves(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := New(Config{Version: "t", Prober: func() {}}, nil)

@@ -277,7 +277,7 @@ func (m Model) renderAgentsOnly() string {
 		panel(title, strings.Join(rows, "\n"), w, midIn),
 		panel(m.feedTitle(w, 0, 0, nil), strings.Join(feed, "\n"), w, feedIn),
 	)
-	return composeFrame(body, m.renderFooter(), m.w, m.h)
+	return composeFrame(m.withStale(body), m.renderFooter(), m.w, m.h)
 }
 
 // agentDenseHist buckets unattributed agent tokens onto a uniform cadence

@@ -81,8 +81,10 @@ func (m Model) feedTitle(w, statsN, nRows int, rates []core.AgentRate) string {
 		// Not "ingest down": the feed channel carries whatever took the agent
 		// event stream down, and a bad engine address reaches it beside a
 		// perfectly healthy ingest endpoint. The badge names the condition,
-		// not the subsystem the message itself identifies.
-		add("  " + styleBad.Render("✗ feed error"))
+		// not the subsystem the message itself identifies. A collector
+		// death is not a feed error at all: the numbers froze, so the
+		// badge says so (feedBadge) rather than blaming the feed panel.
+		add("  " + styleBad.Render(feedBadge(m.feedDown)))
 	}
 	if statsN == 0 {
 		if s := agentSummary(rates); s != "" {
@@ -172,6 +174,42 @@ func feedEmptyForms(cfg Config, where string) []string {
 			"no agent activity yet: run with --agents",
 		}
 	}
+}
+
+// feedBadge is the AGENT FEED title's failure badge for a recorded
+// feedDown reason. A collector death shares the channel (its numbers
+// froze; the feed may be fine), so it must not read "feed error":
+// the badge names the frozen numbers instead. Every other reason
+// keeps the existing badge and its tests.
+func feedBadge(reason string) string {
+	if strings.HasPrefix(reason, "collector stopped") {
+		return "✗ numbers stopped"
+	}
+	return "✗ feed error"
+}
+
+// staleNote is the line every live view carries once the snapshot
+// channel has closed: no new frame will arrive, so the last numbers
+// stopped updating and the frame must say so instead of freezing as
+// if live. The plain report spells the same words unstyled
+// (renderPlain); the compact strip clips the styled line (renderMinimal).
+func (m Model) staleNote() string {
+	if !m.snapClosed {
+		return ""
+	}
+	return "✗ numbers stopped; press q and restart toktop"
+}
+
+// withStale prefixes the stale line to a drawn frame that composes as
+// body + footer, so the line always lands just above the footer row
+// (composeFrame pads the body above it). Help is not routed through
+// here: it replaces the frame, and the stale line returns with the
+// dashboard when the box closes.
+func (m Model) withStale(body string) string {
+	if line := m.staleNote(); line != "" {
+		return styleBad.Render(shorten(line, max(m.w, 1))) + "\n" + body
+	}
+	return body
 }
 
 // kindMarks is each event kind's glyph and color. A kind missing from the

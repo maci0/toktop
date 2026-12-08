@@ -61,7 +61,12 @@ type Model struct {
 	// helpScroll is the first key row the help box shows. A pane too short for
 	// the whole reference scrolls it: the rows it cannot show are the flags at
 	// the bottom, and clipping them left no key that could reach them.
-	helpScroll  int
+	helpScroll int
+	// helpNote is the one-press answer inside the help box ("end of the
+	// list", a muted action key), drawn on the mute line. The box has no
+	// footer notice slot, so without it a press at either end, or a
+	// muted space/p, reads as a dropped keystroke.
+	helpNote    string
 	focusAgents bool // agents get the panel estate; engines keep header, charts, strip
 	clock       time.Time
 	// now is the clock a tick stamps itself with, nil when the dashboard runs
@@ -79,8 +84,13 @@ type Model struct {
 	chartCompressed bool
 	probeReq        time.Time // manual probe awaiting its first result
 	feedDown        string    // set once the agent event stream has degraded
-	notice          string    // one-shot explanation of a key that changed nothing
-	noticeAt        time.Time
+	// snapClosed latches when the snapshot channel closes: no new frame
+	// will ever arrive, so the last frame must stop reading as live.
+	// Without it a dead collector leaves a frozen dashboard that only
+	// the header clock (still ticking) moves on.
+	snapClosed bool
+	notice     string // one-shot explanation of a key that changed nothing
+	noticeAt   time.Time
 	// sum is the agent feed accounted once for the frame being drawn. The
 	// header, charts, feed, footer and agents view each need a different
 	// slice of it, and the feed holds up to AgentHistoryLen events, so
@@ -230,11 +240,19 @@ type feedDownMsg string
 // re-arming would spin a goroutine per frame for the rest of the run.
 type feedClosedMsg struct{}
 
+// snapClosedMsg reports that the snapshot channel itself closed. The wait
+// is not re-issued from it: a receive on a closed channel returns at
+// once, so re-arming would spin. It latches snapClosed so the frame can
+// say it stopped (see staleNote in the draw paths) instead of freezing
+// silently; bubbletea drops a nil message, so waitSnap must not return
+// nil for this.
+type snapClosedMsg struct{}
+
 func waitSnap(ch <-chan core.Snapshot) tea.Cmd {
 	return func() tea.Msg {
 		snap, ok := <-ch
 		if !ok {
-			return nil
+			return snapClosedMsg{}
 		}
 		return snapMsg(snap)
 	}
@@ -355,11 +373,27 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tickClock()
 
 	case feedDownMsg:
-		m.feedDown = string(msg)
+		// One failure slot, first reason wins: the channel carries every
+		// subsystem (ingest, agent watch, collector), and a later line
+		// must not overwrite the first cause with a consequential one, nor
+		// rename a collector death a feed error in the badge. feedBadge
+		// derives the badge from the stored text, so correcting the text
+		// corrects every view without a second field to keep in step.
+		if m.feedDown == "" {
+			m.feedDown = string(msg)
+		}
 		return m, waitFeedErr(m.cfg.FeedErr)
 
 	case feedClosedMsg:
-		m.feedDown = "agent feed closed"
+		// A closed channel with a reason already recorded keeps that
+		// reason: "agent feed closed" would hide which subsystem died.
+		if m.feedDown == "" {
+			m.feedDown = "agent feed closed"
+		}
+		return m, nil
+
+	case snapClosedMsg:
+		m.snapClosed = true
 		return m, nil
 
 	case snapMsg:
@@ -508,6 +542,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// publishes: the reference covers the whole frame, so the title
 			// says so rather than letting the repaint stand in for it.
 			return m, m.titleCmd()
+		default:
+			// Unbound key (arrows, enter, F-keys, typos): silence reads as a
+			// dropped keystroke, and the footer is already the place inert
+			// p/t/a explain themselves. Name the key and the way out so the
+			// next press has somewhere to go. Keys bubbletea cannot name
+			// (String()=="") say so generically rather than printing "".
+			if key == "" {
+				m.setNotice("key not bound here; press ? for keys")
+			} else {
+				m.setNotice(key + ": not bound here; press ? for keys")
+			}
+			return m, nil
 		}
 	}
 	return m, nil
@@ -519,10 +565,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // generations), so every key ends here, and only the dismiss, toggle and
 // scroll keys are live.
 func (m Model) updateHelpKey(key string) (Model, tea.Cmd) {
+	// atEnd says why a scroll press that moved nothing moved nothing; the
+	// box has no footer to carry a notice, so the feedback rides the mute
+	// line instead (see helpNote). A scroll that moves scrolls silently:
+	// the indicator row already shifts.
+	atEnd := ""
 	switch key {
 	case "q", "Q", "ctrl+c", "esc", "?", "h", "H", "enter":
 		m.help = false
 		m.helpScroll = 0
+		m.helpNote = ""
 		// The box is a full-screen replacement, so leaving it is a state
 		// change the title's own segments track: a screen reader that was
 		// pointed at the reference has to be told the dashboard is back.
@@ -531,26 +583,71 @@ func (m Model) updateHelpKey(key string) (Model, tea.Cmd) {
 		// left is up's partner on a keyboard with no arrow-as-page: the
 		// reference is a list read top to bottom, so the horizontal pair
 		// pages it the way the vertical pair walks it (WCAG 2.1.1).
-		m.helpScroll = max(m.helpScroll-1, 0)
+		if m.helpScroll <= 0 {
+			atEnd = "top of the list"
+		} else {
+			m.helpScroll = max(m.helpScroll-1, 0)
+		}
 	case "down", "ctrl+n", "right":
-		m.helpScroll = min(m.helpScroll+1, m.helpScrollMax())
+		if m.helpScroll >= m.helpScrollMax() {
+			atEnd = "end of the list"
+		} else {
+			m.helpScroll = min(m.helpScroll+1, m.helpScrollMax())
+		}
 	// Page keys move a window, not a row: on the pane that needs
 	// scrolling at all, a row at a time is dozens of presses to reach
 	// the flag list, and each press looks like the key was dropped.
 	case "pgup":
-		m.helpScroll = max(m.helpScroll-m.helpWindow(), 0)
+		if m.helpScroll <= 0 {
+			atEnd = "top of the list"
+		} else {
+			m.helpScroll = max(m.helpScroll-m.helpWindow(), 0)
+		}
 	case "pgdown":
-		m.helpScroll = min(m.helpScroll+m.helpWindow(), m.helpScrollMax())
+		if m.helpScroll >= m.helpScrollMax() {
+			atEnd = "end of the list"
+		} else {
+			m.helpScroll = min(m.helpScroll+m.helpWindow(), m.helpScrollMax())
+		}
 	// The ends are a jump, because the flags at the bottom of the list
 	// are what a reader who had to scroll opened the box for.
 	case "home":
-		m.helpScroll = 0
+		if m.helpScroll <= 0 {
+			atEnd = "top of the list"
+		} else {
+			m.helpScroll = 0
+		}
 	case "end":
-		m.helpScroll = m.helpScrollMax()
+		if m.helpScroll >= m.helpScrollMax() {
+			atEnd = "end of the list"
+		} else {
+			m.helpScroll = m.helpScrollMax()
+		}
+	default:
+		// Action keys are muted here and the box says so, but a press that
+		// names itself beats a mute line that has scrolled out of sight:
+		// "q"/"?"/"esc" already close above, so anything reaching here
+		// (space, p, t, a) had no effect.
+		atEnd = "muted here; " + helpKeyName(key) + " acts on the dashboard"
 	}
+	m.helpNote = atEnd
 	// A scroll changes no title segment, so it publishes none: the title goes
 	// out on the transitions that alter it, and on nothing else.
 	return m, nil
+}
+
+// helpKeyName spells an unbound-in-help key for the mute note. Space arrives
+// as " "/"space"; everything else is the press's own name, sanitised to one
+// line so pasted text cannot inject a second row into the box.
+func helpKeyName(key string) string {
+	if key == " " || key == "space" {
+		return "space"
+	}
+	name := core.SingleLine(key)
+	if name == "" {
+		return "that key"
+	}
+	return name
 }
 
 // --- view ------------------------------------------------------------------
@@ -612,7 +709,7 @@ func (m Model) draw() string {
 		m.renderMidRow(),
 		m.renderFeed(),
 	)
-	return composeFrame(body, m.renderFooter(), m.w, m.h)
+	return composeFrame(m.withStale(body), m.renderFooter(), m.w, m.h)
 }
 
 // --- helpers ---------------------------------------------------------------

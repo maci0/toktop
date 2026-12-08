@@ -191,7 +191,7 @@ func (m Model) renderEmpty() string {
 	// Footer sits on the last row; Place into the remaining height so the
 	// centered card plus keys still fit the pane.
 	body := lipgloss.Place(m.w, max(m.h-2, 1), lipgloss.Center, lipgloss.Center, card)
-	return composeFrame(body, m.renderFooter(), m.w, m.h)
+	return composeFrame(m.withStale(body), m.renderFooter(), m.w, m.h)
 }
 
 // helpChromeRows is what the key box spends around its rows: the border and
@@ -236,7 +236,11 @@ func (m Model) renderHelp() string {
 	// line: "↓ 3 more" names the key that reaches the rows a short pane cannot
 	// show, and it stays inside the box on a pane this narrow. A hint spelled
 	// out here was the longest line in it, and clipped the box.
-	b.WriteString(dim("action keys are muted here") + "\n")
+	muteLine := "action keys are muted here"
+	if m.helpNote != "" {
+		muteLine = m.helpNote
+	}
+	b.WriteString(styleWarn.Render(shorten(muteLine, helpMuteWidth(m.w))) + "\n")
 	// A pane too short for the whole list is scrolled, not clipped: dropping
 	// the tail from the bottom left the flag list unreachable with no key that
 	// could reach it (WCAG 2.1.1).
@@ -273,6 +277,12 @@ func (m Model) renderPlainHelp() string {
 	var b strings.Builder
 	b.WriteString("KEYS\n")
 	b.WriteString("action keys are muted here\n")
+	if m.helpNote != "" {
+		// The drawn box answers an inert press on its mute line; the
+		// report scrolls, so the answer is its own next line and a
+		// screen-reader frame announces it with the reference.
+		b.WriteString(m.helpNote + "\n")
+	}
 	for _, r := range wide.helpRows() {
 		if r[0] == "" && r[1] == "" {
 			continue
@@ -280,6 +290,14 @@ func (m Model) renderPlainHelp() string {
 		b.WriteString(strings.TrimRight(padTo(r[0], 12)+r[1], " ") + "\n")
 	}
 	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// helpMuteWidth bounds the mute line to the box's inner width at pane
+// width w (border + padding excluded, as in renderHelp's own clipping):
+// a note wider than the box would widen it past a narrow pane and the
+// clipBlock fallback would cut the note instead of shortening it.
+func helpMuteWidth(w int) int {
+	return max(w-8, 1)
 }
 
 // helpScrollLabel says what up and down will reach, so the reader knows the
@@ -543,6 +561,9 @@ func (m Model) renderMinimal() string {
 	// indistinguishable from a feed that stalled.
 	if m.paused {
 		lines = append(lines, clip(styleWarn.Render("‖ PAUSED"), m.w))
+	}
+	if line := m.staleNote(); line != "" {
+		lines = append(lines, clip(styleBad.Render(line), m.w))
 	}
 	if r := m.probeReadout(); r != "" {
 		lines = append(lines, clip(r, m.w))

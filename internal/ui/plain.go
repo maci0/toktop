@@ -121,6 +121,9 @@ func (m Model) renderPlain() string {
 	if m.paused {
 		body += "\n‖ PAUSED"
 	}
+	if line := m.staleNote(); line != "" {
+		body += "\n" + line
+	}
 	if m.feedDown != "" {
 		// The drawn frame puts the degraded-stream message in the feed panel.
 		// The plain report has no panel titles to point at it, so it says
