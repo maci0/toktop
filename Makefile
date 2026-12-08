@@ -912,21 +912,24 @@ bench: ## run benchmarks in the shipped (optimized, no -race) mode: [PKG=./...] 
 	fi; \
 	set -o pipefail; \
 	out=$$(CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -run '^$$' -bench "$(or $(BENCH),.)" -benchtime "$(or $(BENCHTIME),1s)" $(if $(filter 1,$(BENCHMEM)),-benchmem )"$(or $(PKG),./...)" 2>&1) || { printf '%s\n' "$$out"; exit 1; }; \
+	expected=$$(CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -run '^$$' -bench "$(or $(BENCH),.)" -benchtime=1x "$(or $(PKG),./...)" 2>/dev/null | awk '/^Benchmark.*ns\/op/{n=$$1; sub(/-[0-9]+$$/,"",n); if(index(n,"/")){split(n,a,"/"); par[a[1]]=1; subs++} else plain[n]=1} END{c=subs; for(p in plain) if(!(p in par)) c++; print c+0}' || true); \
+	if [ -z "$$expected" ] || [ "$$expected" = "0" ]; then expected=$$listed; fi; \
 	printf '%s\n' "$$out"; \
-	got=$$(printf '%s\n' "$$out" | grep -c '^Benchmark.*ns/op' || true); \
-	if [ "$$got" -lt "$$listed" ]; then \
-		echo "make bench: printed $$got Benchmark result lines for $$listed listed benchmarks; a benchmark that skipped itself or a sub-benchmark table that emptied reads as a full run from go test's exit alone" >&2; \
+	got=$$(printf '%s\n' "$$out" | awk '/^Benchmark.*ns\/op/{n=$$1; sub(/-[0-9]+$$/,"",n); if(index(n,"/")){split(n,a,"/"); par[a[1]]=1; subs++} else plain[n]=1} END{c=subs; for(p in plain) if(!(p in par)) c++; print c+0}' || true); \
+	if [ "$$got" -lt "$$expected" ]; then \
+		echo "make bench: printed $$got Benchmark result lines for $$expected cases ($$listed listed benchmarks plus their sub-benchmarks, counted by a 1x run); a benchmark that skipped itself or printed no line for a counted case reads as a full run from go test's exit alone" >&2; \
 		exit 1; \
 	fi
 	@if [ -n "$(BOTH_HALVES)" ]; then \
 		echo "make bench: also running the tagged half (set TESTTAGS to run one half)"; \
 		set -o pipefail; \
 		out=$$(CGO_ENABLED=0 $(GO) test -mod=readonly $(GOTAGS) -run '^$$' -bench "$(or $(BENCH),.)" -benchtime "$(or $(BENCHTIME),1s)" $(if $(filter 1,$(BENCHMEM)),-benchmem )"$(PKG)" 2>&1) || { printf '%s\n' "$$out"; exit 1; }; \
+		tagged_expected=$$(CGO_ENABLED=0 $(GO) test -mod=readonly $(GOTAGS) -run '^$$' -bench "$(or $(BENCH),.)" -benchtime=1x "$(PKG)" 2>/dev/null | awk '/^Benchmark.*ns\/op/{n=$$1; sub(/-[0-9]+$$/,"",n); if(index(n,"/")){split(n,a,"/"); par[a[1]]=1; subs++} else plain[n]=1} END{c=subs; for(p in plain) if(!(p in par)) c++; print c+0}' || true); \
+		if [ -z "$$tagged_expected" ] || [ "$$tagged_expected" = "0" ]; then tagged_expected=$$($(GO) test -mod=readonly $(GOTAGS) -list "$(or $(BENCH),.)" "$(PKG)" 2>/dev/null | grep -c '^Benchmark' || true); fi; \
 		printf '%s\n' "$$out"; \
-		tagged=$$(printf '%s\n' "$$out" | grep -c '^Benchmark.*ns/op' || true); \
-		tagged_listed=$$($(GO) test -mod=readonly $(GOTAGS) -list "$(or $(BENCH),.)" "$(PKG)" 2>/dev/null | grep -c '^Benchmark' || true); \
-		if [ "$$tagged" -lt "$$tagged_listed" ]; then \
-			echo "make bench: the tagged half printed $$tagged Benchmark result lines for $$tagged_listed listed benchmarks; a case dropped by the sqlite tag reads as a full run from go test's exit alone" >&2; \
+		tagged=$$(printf '%s\n' "$$out" | awk '/^Benchmark.*ns\/op/{n=$$1; sub(/-[0-9]+$$/,"",n); if(index(n,"/")){split(n,a,"/"); par[a[1]]=1; subs++} else plain[n]=1} END{c=subs; for(p in plain) if(!(p in par)) c++; print c+0}' || true); \
+		if [ "$$tagged" -lt "$$tagged_expected" ]; then \
+			echo "make bench: the tagged half printed $$tagged Benchmark result lines for $$tagged_expected cases (listed benchmarks plus their sub-benchmarks, counted by a 1x run); a case that printed no line for a counted case reads as a full run from go test's exit alone" >&2; \
 			exit 1; \
 		fi; \
 	fi

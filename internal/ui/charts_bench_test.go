@@ -49,12 +49,25 @@ func benchWithAgents() core.Snapshot {
 func BenchmarkTimedSeriesEnginesOnly(b *testing.B) {
 	s := benchEnginesOnly()
 	b.ReportAllocs()
+	wantNewest := stamps(s.At, core.HistoryLen, time.Second)[core.HistoryLen-1]
+	var sink int
 	for b.Loop() {
 		tv := timedSeries(s, true, time.Second)
 		if len(tv) == 0 || newestOf(tv).IsZero() {
 			b.Fatal("empty series")
 		}
+		// No agent feed appends nothing, so the series is exactly the three
+		// providers' samples. A lenient emptiness check would pass a build
+		// that placed one sample per provider and timed that instead.
+		if want := 3 * core.HistoryLen; len(tv) != want {
+			b.Fatalf("series len = %d, want %d", len(tv), want)
+		}
+		if got := newestOf(tv); !got.Equal(wantNewest) {
+			b.Fatalf("series newest = %v, want %v", got, wantNewest)
+		}
+		sink += len(tv)
 	}
+	_ = sink
 }
 
 // BenchmarkTimedSeriesWithAgents is the same series over a feed that does
@@ -62,6 +75,7 @@ func BenchmarkTimedSeriesEnginesOnly(b *testing.B) {
 func BenchmarkTimedSeriesWithAgents(b *testing.B) {
 	s := benchWithAgents()
 	b.ReportAllocs()
+	var sink int
 	for b.Loop() {
 		tv := timedSeries(s, true, time.Second)
 		if len(tv) == 0 || newestOf(tv).IsZero() {
@@ -71,5 +85,7 @@ func BenchmarkTimedSeriesWithAgents(b *testing.B) {
 		if want := 3*core.HistoryLen + core.HistoryLen; len(tv) != want {
 			b.Fatalf("series len = %d, want %d", len(tv), want)
 		}
+		sink += len(tv)
 	}
+	_ = sink
 }

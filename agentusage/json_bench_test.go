@@ -18,21 +18,39 @@ var genericRecords = [][]byte{
 	[]byte(`{"type":"session.start","timestamp":"2026-09-28T09:59:58.000Z","data":{"context":{"cwd":"/home/dev/proj","model":"claude-sonnet-4"}}}`),
 }
 
+// genericRecordsOutput is pinned beside the corpus, not derived from it: of
+// the six records only the two assistant turns carry usage, and their
+// output_tokens sum to 412+96. Deriving the expectation from a live pass
+// would bless whatever the prefilter accepted that day.
+const genericRecordsOutput = 412 + 96
+
 // BenchmarkParseGeneric measures one full pass over genericRecords, the work
 // one poll of a copilot, cursor-agent or clanker transcript does between two
 // reads. It exists to keep the prefilter honest: the win is on the records that
 // carry no counters, so a corpus that held only usage records would report
 // nothing.
+//
+// The pass must accept exactly those two turns and sum exactly their
+// output. An accepted-count or total that moved would read as a prefilter
+// win while the benchmark timed the decode of records it then dropped:
+// the emptier the corpus parses, the faster the figure.
 func BenchmarkParseGeneric(b *testing.B) {
 	b.ReportAllocs()
 	var sink int
 	for b.Loop() {
+		accepted, out := 0, 0
 		for _, rec := range genericRecords {
 			v, _, ok := parseGeneric(rec)
-			if ok {
-				sink += v.output
+			if !ok {
+				continue
 			}
+			accepted++
+			out += v.output
 		}
+		if accepted != 2 || out != genericRecordsOutput {
+			b.Fatalf("parseGeneric accepted %d records summing %d output, want 2 summing %d: the pass did not do the corpus's work", accepted, out, genericRecordsOutput)
+		}
+		sink += out
 	}
 	_ = sink
 }
