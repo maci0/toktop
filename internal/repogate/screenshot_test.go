@@ -130,8 +130,10 @@ func TestScreenshotHonorsAnExplicitColumnCount(t *testing.T) {
 // The renderer keeps a per-character face table and this asserts the table
 // resolves, through the module the renderer itself uses, for CJK, Hangul,
 // Cyrillic, Arabic and the box-drawing glyph the primary face already covers.
-// A machine with none of the named Noto faces installed skips rather than
-// failing on what it cannot render at all.
+// A machine with none of the named CJK faces installed skips those
+// characters rather than failing on what it cannot render at all; the
+// generic Mono fallback below them can be present without carrying CJK,
+// so presence alone is not coverage.
 func TestScreenshotFallsBackPerCharacter(t *testing.T) {
 	py := screenshotPython(t)
 	probe := `
@@ -142,7 +144,8 @@ import screenshot as s
 regular, bold = s.resolve_fonts()
 faces = [s.load_fonts(regular, bold, 16)[0]]
 faces += s.load_fallback_fonts(s.resolve_fallback_fonts(), 16)
-if len(faces) < 2:
+has_cjk = any("cjk" in p.lower() for p in s.resolve_fallback_fonts())
+if len(faces) < 2 or not has_cjk:
     print("NOFALLBACK")
 else:
     for ch in sys.argv[2]:

@@ -276,6 +276,17 @@ func mergeOutput(spec outputSpec, f *cliFlags, explicit map[string]bool, args ..
 		}
 	}
 	errMode := merged.modeName()
+	// With no scan args (`mergeOutput` called on the FlagSet parse
+	// alone) the scan fold carries nothing, so the FlagSet visit is
+	// the only record that --json was given — and a caller there sets
+	// jsonOut with it. With scan args the fold already carries the
+	// last --json value including a false one, so presence must not
+	// count again or '--json=false' would conflict with -o text. The
+	// FlagSet bool is the last value either way.
+	jsonFromFlags := f.jsonOut
+	if len(args) == 0 && explicit["json"] {
+		jsonFromFlags = true
+	}
 	mode := "auto"
 	set := false
 	if merged.explicit {
@@ -297,7 +308,7 @@ func mergeOutput(spec outputSpec, f *cliFlags, explicit map[string]bool, args ..
 			}
 			return errMode, fmt.Errorf("--output given twice with different values (%s and %s)", mode, f.output)
 		}
-		if merged.json && f.output == "text" {
+		if (merged.json || jsonFromFlags) && f.output == "text" {
 			return "json", fmt.Errorf("--json conflicts with --output text")
 		}
 		// Only a non-auto FlagSet value replaces the folded mode. The
@@ -314,8 +325,7 @@ func mergeOutput(spec outputSpec, f *cliFlags, explicit map[string]bool, args ..
 	// conflicted with -o text, so the FlagSet half reads its value too.
 	// A caller with no args to scan (a direct call) hands the set alone:
 	// there the visit is the last word, as it was before the fold landed.
-	jsonSeen := explicit["json"] && (f.jsonOut || len(args) == 0)
-	if merged.json || jsonSeen {
+	if merged.json || jsonFromFlags {
 		if set && mode != "auto" && mode != "json" {
 			return "json", fmt.Errorf("--json conflicts with --output %s", mode)
 		}
