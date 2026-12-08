@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"log/slog"
+	"net"
+	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"golang.org/x/text/unicode/norm"
@@ -230,11 +233,38 @@ func (c *Collector) providerSnapshot(p provider.Provider, r result, now time.Tim
 // "http://café:11434" in both forms is one engine. Keying the raw bytes
 // made New keep both providers, poll both, and sum one engine's tokens
 // twice, with a separate rate baseline and history ring for each spelling.
+//
+// Scheme and host are ASCII-folded on top of the composition, bearer
+// originOf's fold: "http://LOCALHOST:11434" and "http://localhost:11434"
+// are one engine under two spellings, and keying them apart polled and
+// summed it twice the same way. The fold stops at the host — a path is
+// case-sensitive — and a host that does not fold (an address that is not
+// a URL) keys on its composed bytes as before.
 func providerKey(p provider.Provider) string {
 	if addr := p.Addr; addr != "" {
-		return norm.NFC.String(addr)
+		return endpointKey(addr)
 	}
 	return p.Label
+}
+
+// endpointKey is providerKey's endpoint half: the composed address with
+// its scheme and host ASCII-folded.
+func endpointKey(addr string) string {
+	composed := norm.NFC.String(addr)
+	u, err := url.Parse(composed)
+	if err != nil || u.Host == "" {
+		return composed
+	}
+	host := core.FoldASCII(u.Hostname())
+	if port := u.Port(); port != "" {
+		host = net.JoinHostPort(host, port)
+	} else if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	u.Scheme = core.FoldASCII(u.Scheme)
+	u.Host = host
+	u.User = nil
+	return u.String()
 }
 
 // changeKind is which boundary an engine crossed on the last poll. A poll can

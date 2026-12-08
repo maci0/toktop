@@ -172,6 +172,31 @@ func TestParseTargetsCollapsesNormalizationVariants(t *testing.T) {
 	}
 }
 
+// The host fold is simple case folding over the composed form, so a
+// capital accented host keys with its lowercase spelling (the pin and the
+// ssh_config block the operator wrote lowercase), while the runes a full
+// case mapping would erase onto ASCII stay distinct hosts.
+func TestFoldHostCases(t *testing.T) {
+	same := [][2]string{
+		{"CAF\u00c9.example", "caf\u00e9.example"},
+		{"STRASSE.example", "strasse.example"},
+	}
+	for _, pair := range same {
+		if foldHost(pair[0]) != foldHost(pair[1]) {
+			t.Errorf("foldHost(%q) = %q, foldHost(%q) = %q; want one key", pair[0], foldHost(pair[0]), pair[1], foldHost(pair[1]))
+		}
+	}
+	distinct := [][2]string{
+		{"\u0130.example", "i.example"},            // U+0130 folds to itself, not "i"
+		{"stra\u00dfe.example", "strasse.example"}, // ß folds to itself, not "ss"
+	}
+	for _, pair := range distinct {
+		if foldHost(pair[0]) == foldHost(pair[1]) {
+			t.Errorf("foldHost folded %q onto %q (%q): distinct hosts must not match", pair[0], pair[1], foldHost(pair[0]))
+		}
+	}
+}
+
 // A target named twice must attach once. Attaching it twice opens a second
 // ssh connection, forwards the same remote ports onto a second set of local
 // listeners, and lists that host's engines again under different local

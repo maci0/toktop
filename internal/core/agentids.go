@@ -10,9 +10,13 @@ package core
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"strconv"
 	"time"
+	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // The dedup window for event ids, and its bounds.
@@ -66,21 +70,40 @@ type AgentIDLedger struct {
 	order []agentIDEntry
 }
 
+// ledgerKey brings an event id to the one form the ledger keys on: NFC,
+// ill-formed bytes dropped. Callers already store NFC ids (wireEventID and
+// both recorders), but the ledger is the identity boundary: an id a future
+// caller hands it decomposed must not split from the composed spelling the
+// feed stored. Empty stays empty, so an id-less event derives before Add.
+func ledgerKey(id string) string {
+	if id == "" || !utf8.ValidString(id) {
+		if id == "" {
+			return ""
+		}
+		return norm.NFC.String(dropIllFormed(id))
+	}
+	if norm.NFC.IsNormalString(id) {
+		return id
+	}
+	return norm.NFC.String(id)
+}
+
 // Seen reports whether id is still in the ledger, dropping first whatever the
 // window has moved past. An id the horizon has retired is not a duplicate.
 func (l *AgentIDLedger) Seen(id string, now time.Time) bool {
 	l.forget(now.Add(-AgentIDHorizon))
-	_, dup := l.ids[id]
+	_, dup := l.ids[ledgerKey(id)]
 	return dup
 }
 
 // Add records id as stored at now.
 func (l *AgentIDLedger) Add(id string, now time.Time) {
+	key := ledgerKey(id)
 	if l.ids == nil {
 		l.ids = make(map[string]time.Time)
 	}
-	l.ids[id] = now
-	l.order = append(l.order, agentIDEntry{id: id, at: now})
+	l.ids[key] = now
+	l.order = append(l.order, agentIDEntry{id: key, at: now})
 	l.forget(now.Add(-AgentIDHorizon))
 }
 
@@ -97,7 +120,7 @@ func (l *AgentIDLedger) Tracked() int { return len(l.order) }
 // out. It is for reading the ledger back, not for the dedup decision, which
 // goes through Seen so a stale id is not read as a duplicate.
 func (l *AgentIDLedger) Held(id string) bool {
-	_, ok := l.ids[id]
+	_, ok := l.ids[ledgerKey(id)]
 	return ok
 }
 
@@ -121,10 +144,21 @@ func (l *AgentIDLedger) forget(cutoff time.Time) {
 
 // DerivedAgentID is the dedup key for an event that carried no id of its
 // own: a hash of everything the sender put in the event, so resending the
-// same send byte for byte lands on the same key and the ledger above
-// answers it as the duplicate it is. It lives beside the ledger because
-// both recorders of the feed must derive it identically, or a replay
-// answered by the demo source would not match the live collector's key.
+// same send lands on the same key and the ledger above answers it as the
+// duplicate it is. It lives beside the ledger because both recorders of
+// the feed must derive it identically, or a replay answered by the demo
+// source would not match the live collector's key.
+//
+// Each text field is first brought to the stored form its producer writes
+// (SingleLine, then ClampField to that field's cap, exactly as
+// eventFromWire and AgentNameField do), and the hash writes a length
+// prefix before every field. Both matter: a retry re-spelled NFD by the
+// sender's platform ("cafe" + U+0301 for "café") is the same send the feed
+// stored NFC, so hashing the raw spelling derived two keys for one event
+// and the replay counted twice; and a NUL separator alone lets an agent
+// "a\x00b" with model "c" collide with agent "a" and model "b\x00c", so a
+// distinct turn was dropped as a duplicate. A length prefix cannot
+// collide that way, whatever bytes a field holds.
 //
 // The event's own timestamp is part of the hash, and the arrival stamp is
 // not: a retry after a lost response carries the sender's clock on both
@@ -139,20 +173,25 @@ func (l *AgentIDLedger) forget(cutoff time.Time) {
 // bounded.
 func DerivedAgentID(ev AgentEvent) string {
 	h := sha256.New()
+	var lenBuf [binary.MaxVarintLen64]byte
 	field := func(s string) {
+		n := binary.PutUvarint(lenBuf[:], uint64(len(s)))
+		h.Write(lenBuf[:n])
 		h.Write([]byte(s))
-		h.Write([]byte{0})
 	}
 	num := func(n int64) { field(strconv.FormatInt(n, 10)) }
-	field(ev.Agent)
-	field(ev.Model)
-	field(ev.Kind)
+	// Agent through AgentNameField so the anonymous collapse and the
+	// mixed-script fold agree with the stored name; the rest through the
+	// same SingleLine+ClampField caps eventFromWire applies.
+	field(AgentNameField(ev.Agent))
+	field(ClampField(SingleLine(ev.Model), AgentModelMax))
+	field(ClampField(SingleLine(ev.Kind), AgentKindMax))
 	num(ev.PromptTokens)
 	num(ev.OutputTokens)
 	num(ev.ThinkingTokens)
 	num(ev.Span.Nanoseconds())
-	field(ev.ViaEngine)
-	field(ev.Note)
+	field(ClampField(SingleLine(ev.ViaEngine), AgentViaMax))
+	field(ClampField(SingleLine(ev.Note), AgentNoteMax))
 	field(strconv.FormatInt(ev.At.UnixNano(), 10))
 	sum := h.Sum(nil)
 	return "auto:" + hex.EncodeToString(sum[:16])

@@ -15,17 +15,22 @@ import (
 )
 
 // foldHost is the fold every host name is keyed and matched by: case-folded
-// like DNS, and NFC-composed first. FoldASCII alone leaves every non-ASCII
-// byte alone, which is right for a name that is ASCII by construction and
-// wrong for a hostname, which may carry an IDN in U-label form. A macOS
-// terminal hands the operator the NFD spelling of an accented host; DNS and
-// ssh_config both speak the composed one, so without the composition
-// ssh://café.example typed one way is a second target (ParseTargets keys
-// on it), a second ssh_config block that never matches, and a second
-// trust-on-first-use pin for a host the operator already pinned. This is
-// the same pairing internal/bearer uses for a host name it compares.
+// like DNS, and NFC-composed first. A hostname may carry an IDN in U-label
+// form, so the fold is core.FoldCase, not FoldASCII: FoldASCII leaves É
+// alone, and ssh://CAFÉ.example then missed the Host café.example block,
+// split the target dedup, and took a second trust-on-first-use pin for a
+// host already pinned in lowercase. Simple folding (FoldCase) keeps the
+// distinctions a full mapping erases — U+0130 stays itself rather than
+// becoming "i", ß stays itself rather than "ss" — the same ruling the
+// directory folds make. A macOS terminal hands the operator the NFD
+// spelling of an accented host; DNS and ssh_config both speak the composed
+// one, so without the composition ssh://café.example typed one way is a
+// second target (ParseTargets keys on it), a second ssh_config block that
+// never matches, and a second pin for a host the operator already pinned.
+// This is not the bearer allowlist's fold: that one compares against ASCII
+// literals and stays FoldASCII so a lookalike rune cannot reach an entry.
 func foldHost(s string) string {
-	return core.FoldASCII(norm.NFC.String(s))
+	return core.FoldCase(norm.NFC.String(s))
 }
 
 // portMax is the highest port a target or an ssh_config entry may name.

@@ -2357,6 +2357,21 @@ func TestProviderKey(t *testing.T) {
 	if providerKey(nfc) != providerKey(nfd) {
 		t.Errorf("providerKey(NFC) = %q, providerKey(NFD) = %q, want one key", providerKey(nfc), providerKey(nfd))
 	}
+
+	// Host case is not identity either: one engine named
+	// http://LOCALHOST:11434 and again http://localhost:11434 is one
+	// provider, not two baselines summing one engine twice. The fold
+	// stops at the host, so a case-sensitive path stays distinct.
+	upper := provider.Provider{Label: "x", Addr: "http://LOCALHOST:11434"}
+	lower := provider.Provider{Label: "x", Addr: "http://localhost:11434"}
+	if providerKey(upper) != providerKey(lower) {
+		t.Errorf("providerKey host case: %q vs %q, want one key", providerKey(upper), providerKey(lower))
+	}
+	pathA := provider.Provider{Label: "x", Addr: "http://localhost:11434/V1"}
+	pathB := provider.Provider{Label: "x", Addr: "http://localhost:11434/v1"}
+	if providerKey(pathA) == providerKey(pathB) {
+		t.Errorf("providerKey folded a case-sensitive path: %q", providerKey(pathA))
+	}
 }
 
 func TestUnloadedModelClearsCachedKVPct(t *testing.T) {
