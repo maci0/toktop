@@ -11,6 +11,7 @@ package probe
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"math"
@@ -131,10 +132,16 @@ func Run(ctx context.Context, r Request) core.ProbeSample {
 		evalDur time.Duration
 		err     error
 	)
+	// One key for this logical generation, minted before either dialect
+	// POSTs: a shape walk or a gateway-front retry of the same probe
+	// re-presents the same key, so the gateway can dedup a generation
+	// whose first attempt billed before its response was lost. See
+	// newProbeKey.
+	idemKey := newProbeKey()
 	if r.Kind == core.KindOllama {
-		tokens, evalDur, ttft, err = probeOllama(ctx, r, &s)
+		tokens, evalDur, ttft, err = probeOllama(ctx, r, &s, idemKey)
 	} else {
-		tokens, ttft, err = probeOpenAI(ctx, r, &s)
+		tokens, ttft, err = probeOpenAI(ctx, r, &s, idemKey)
 	}
 	total := time.Since(start)
 	if err != nil {
@@ -304,12 +311,46 @@ func engineErrorText(s string) string {
 	return core.ClampField(core.SingleLine(s), core.SnippetCap)
 }
 
-func postJSON(ctx context.Context, url string, body []byte) (*http.Response, error) {
+// newProbeKey mints the Idempotency-Key for one logical probe generation:
+// 16 random bytes, hex-encoded. It is generated once per logical operation
+// (one Run), never per attempt, so every retry of that operation carries
+// the same key and a gateway honouring it collapses a retry whose first
+// attempt may have generated server-side before its response was lost onto
+// one billed generation. Distinct logical probes get distinct keys, so
+// two separate waves are never collapsed into one. Nothing is stored
+// server-side by toktop and nothing grows without bound: the key lives
+// only for the duration of the one Run that minted it, and the gateway's
+// retention window is its own. A generation that cannot mint a key
+// (crypto/rand unavailable) POSTs without one rather than failing the
+// probe outright: the header is an optimisation against duplicate billing
+// on gateways that support it, not a precondition for measuring.
+func newProbeKey() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return ""
+	}
+	const hexdigits = "0123456789abcdef"
+	var sb strings.Builder
+	sb.Grow(2 * len(b))
+	for _, c := range b {
+		sb.WriteByte(hexdigits[c>>4])
+		sb.WriteByte(hexdigits[c&0x0f])
+	}
+	return sb.String()
+}
+
+// postJSONKeyed POSTs body carrying idemKey, the Idempotency-Key minted
+// once for the logical probe this POST belongs to. An empty key POSTs
+// without the header, the rand-failure fallback above.
+func postJSONKeyed(ctx context.Context, url string, body []byte, idemKey string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", url, err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if idemKey != "" {
+		req.Header.Set("Idempotency-Key", idemKey)
+	}
 	bearer.Apply(req)
 	resp, err := client.Do(req)
 	if err != nil {

@@ -19,9 +19,9 @@ import (
 // probeOpenAI measures a generation against the OpenAI-compatible chat
 // completions dialect, whose stream is SSE and whose usage field, when the
 // server sends one at all, counts completion tokens rather than decode time.
-func probeOpenAI(ctx context.Context, r Request, s *core.ProbeSample) (tokens int, ttft time.Duration, err error) {
+func probeOpenAI(ctx context.Context, r Request, s *core.ProbeSample, idemKey string) (tokens int, ttft time.Duration, err error) {
 	url := r.Base + "/v1/chat/completions"
-	resp, err := postOpenAI(ctx, url, r.Model, r.Base)
+	resp, err := postOpenAI(ctx, url, r.Model, r.Base, idemKey)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -312,7 +312,14 @@ func forgetShapeUpTo(base string, refused openaiShape) {
 // changed what it accepts, so the walk resumes where the memo left off, a
 // shape that answers rewrites it, and a refusal at or before the memo drops it
 // so the next wave starts over rather than paying that refusal every wave.
-func postOpenAI(ctx context.Context, url, model, base string) (*http.Response, error) {
+//
+// Every attempt in the walk carries idemKey, minted once for this logical
+// probe in Run: a refused shape is free only when the refusal truly
+// precedes generation, and the key is what lets a gateway collapse the
+// walk onto one generation when a refusal (or a lost response) arrives
+// only after dispatch. A per-attempt key would make every retry look like
+// a new operation and bill each one.
+func postOpenAI(ctx context.Context, url, model, base, idemKey string) (*http.Response, error) {
 	from, memoized := memoShape(base)
 	if !memoized {
 		from = 0 // an engine with no memo is always walked from the top
@@ -324,7 +331,7 @@ func postOpenAI(ctx context.Context, url, model, base string) (*http.Response, e
 			return nil, fmt.Errorf("%s: %w", url, berr)
 		}
 		var resp *http.Response
-		if resp, err = postJSON(ctx, url, body); err == nil {
+		if resp, err = postJSONKeyed(ctx, url, body, idemKey); err == nil {
 			rememberShape(base, shape)
 			return resp, nil
 		}

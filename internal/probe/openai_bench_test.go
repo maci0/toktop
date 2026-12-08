@@ -52,7 +52,7 @@ func BenchmarkOpenAIStreamFrames(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		n, _, err := probeOpenAI(context.Background(), Request{Base: url, Model: "m"}, openAISample())
+		n, _, err := probeOpenAI(context.Background(), Request{Base: url, Model: "m"}, openAISample(), "")
 		if err != nil {
 			b.Fatalf("probe stream: %v", err)
 		}
@@ -82,7 +82,7 @@ func BenchmarkOpenAIStreamFramesReasoning(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		n, _, err := probeOpenAI(context.Background(), Request{Base: url, Model: "m"}, openAISample())
+		n, _, err := probeOpenAI(context.Background(), Request{Base: url, Model: "m"}, openAISample(), "")
 		if err != nil {
 			b.Fatalf("probe stream: %v", err)
 		}

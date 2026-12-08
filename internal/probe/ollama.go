@@ -36,7 +36,7 @@ type ollamaBodyOpts struct {
 // probeOllama measures a generation against the Ollama /api/generate dialect,
 // whose terminal frame carries the engine's own eval_count and eval_duration
 // and whose stream is NDJSON rather than SSE.
-func probeOllama(ctx context.Context, r Request, s *core.ProbeSample) (tokens int, evalDur, ttft time.Duration, err error) {
+func probeOllama(ctx context.Context, r Request, s *core.ProbeSample, idemKey string) (tokens int, evalDur, ttft time.Duration, err error) {
 	body, err := json.Marshal(ollamaRequest{
 		Model:   r.Model,
 		Prompt:  promptText,
@@ -47,7 +47,7 @@ func probeOllama(ctx context.Context, r Request, s *core.ProbeSample) (tokens in
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("encode probe request for %s: %w", r.Base, err)
 	}
-	resp, err := postJSON(ctx, r.Base+"/api/generate", body)
+	resp, err := postJSONKeyed(ctx, r.Base+"/api/generate", body, idemKey)
 	if err != nil {
 		return 0, 0, 0, err
 	}
