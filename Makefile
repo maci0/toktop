@@ -362,8 +362,11 @@ LDFLAGS     := -s -w -buildid= -bindnow -X main.version=$(VERSION)
 GOFMT = "$$($(GO) env GOROOT)/bin/gofmt"
 
 # nounset/errexit/pipefail on every recipe. bash because Debian's /bin/sh
-# is dash, which has no pipefail; macOS /bin/bash 3.2 does.
-SHELL := /bin/bash
+# is dash, which has no pipefail; macOS /bin/bash 3.2 does. Resolved through
+# env rather than the literal /bin/bash: a host that keeps bash elsewhere
+# (NixOS, a chroot, a nonstandard prefix) has no /bin/bash, and make then
+# fails every recipe with "No such file or directory" before any check runs.
+SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 
 # crush and opencode keep sessions in SQLite rather than JSONL, so reading
