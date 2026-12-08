@@ -78,14 +78,18 @@ func setRetryAfter(w http.ResponseWriter) int {
 // the ones that applied here. Deadline setting is best effort; on
 // ResponseWriters without support the body degrades to volume-only capping.
 //
-// now is the server's clock, taken as a value rather than called through the
-// Server on every read: a read that took the server lock per chunk would put
-// the collector's own lock between the peer and its deadline. handlePost is
-// the only constructor and always supplies it.
+// The deadlines are dated on the wall clock (time.Now in Read, and until,
+// which handlePost captures from it), never on the server's event clock:
+// SetReadDeadline hands the instant to a kernel timer that compares it
+// against real time, so a pinned demo origin dated in 2023 arms an
+// already-expired deadline and every POST is reaped at its first read as a
+// stall, while a future origin arms one that never fires and a silent peer
+// pins its goroutine and descriptor past the bound meant to reap it. The
+// write bound in handlePost is wall-clock for the same reason; the event
+// clock stamps events, and the two timelines meet only in the audit line.
 type progressBody struct {
 	io.ReadCloser
 	rc    *http.ResponseController
-	now   func() time.Time
 	idle  time.Duration // no progress for this long reaps the body
 	life  time.Duration // the whole POST's lifetime, named by the 408
 	until time.Time     // the absolute end, until the lifetime
@@ -108,7 +112,7 @@ func (b *progressBody) arm(deadline time.Time) error {
 }
 
 func (b *progressBody) Read(p []byte) (int, error) {
-	next := b.now().Add(b.idle)
+	next := time.Now().Add(b.idle)
 	if next.After(b.until) {
 		next = b.until
 	}
@@ -258,8 +262,8 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
 			append([]any{"in_flight", len(slots), "slot_cap", cap(slots)}, writeArm...)...)
 		return
 	}
-	until := s.instant().Add(life)
-	progress := &progressBody{ReadCloser: r.Body, rc: rc, now: s.instant, idle: idle, life: life, until: until}
+	until := time.Now().Add(life)
+	progress := &progressBody{ReadCloser: r.Body, rc: rc, idle: idle, life: life, until: until}
 	_ = progress.arm(until) // covers reads before the first progress extension
 	r.Body = http.MaxBytesReader(w, progress, maxEventBody)
 	br := bufio.NewReader(r.Body)
