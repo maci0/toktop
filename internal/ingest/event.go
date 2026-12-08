@@ -366,7 +366,14 @@ func parseTokenJSON(raw json.RawMessage, field string) (int64, error) {
 	}
 	f, err := strconv.ParseFloat(s, 64)
 	if err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) && math.Trunc(f) == f {
-		if n, ok := exactWholeInt(s, f); ok {
+		if n, ok, fractional := exactWholeInt(s, f); fractional {
+			// The exact reading is not a whole number, but the float
+			// reading is: at this magnitude a fractional remainder is
+			// smaller than one ulp and rounded away. The spelling is
+			// fractional, so it is the fractional refusal, not the
+			// rounded count the sender never wrote.
+			return 0, fmt.Errorf("bad json: %s must be an integer", field)
+		} else if ok {
 			if n.Cmp(minInt64Big) < 0 || n.Cmp(maxInt64Big) > 0 {
 				return 0, outOfRange(field)
 			}
@@ -399,20 +406,36 @@ var (
 // rounded value cannot tell -2^63 (inside the range) from the integers below
 // it (outside). Below exactFloatRange a float64 holds every integer of that
 // magnitude exactly, so there is nothing to read back and the caller keeps its
-// value. A spelling big.Rat reads as something other than a whole JSON number
+// value -- but a fractional remainder there is still lost once the ulp
+// reaches 1 (2^52), where a ".5" rounds onto the even integer and the float
+// reading alone would call the spelling whole. That case is reported
+// fractional rather than read back as a count: below 2^52 the float reading
+// preserves the fraction, so the caller never reaches here fractional. A
+// spelling big.Rat reads as something other than a whole JSON number
 // is refused here rather than loosened into a count.
-func exactWholeInt(s string, f float64) (*big.Int, bool) {
-	if math.Abs(f) < exactFloatRange {
-		return nil, false
+func exactWholeInt(s string, f float64) (*big.Int, bool, bool) {
+	// Below 2^52 the float reading preserves both the integer and any
+	// fraction exactly, so there is nothing to read back. From 2^52 a
+	// fraction may already have rounded away; from 2^53 the integer
+	// itself may have.
+	if math.Abs(f) < fractionalFloatRange {
+		return nil, false, false
 	}
 	if !isJSONNumber(s) {
-		return nil, false
+		return nil, false, false
 	}
 	r, ok := new(big.Rat).SetString(s)
-	if !ok || !r.IsInt() {
-		return nil, false
+	if !ok {
+		return nil, false, false
 	}
-	return r.Num(), true
+	if !r.IsInt() {
+		return nil, false, true
+	}
+	if math.Abs(f) < exactFloatRange {
+		// Whole and already exact in the float; the caller keeps its value.
+		return nil, false, false
+	}
+	return r.Num(), true, false
 }
 
 // exactFloatRange is 2^53, the magnitude past which a float64's ulp is 2 and
@@ -421,6 +444,10 @@ func exactWholeInt(s string, f float64) (*big.Int, bool) {
 // written by a sender is a real count, and a float64 rounds it to
 // 700000000000999936, a number the sender never wrote.
 const exactFloatRange = 9.007199254740992e+15
+
+// fractionalFloatRange is 2^52, the magnitude where a float64's ulp first
+// reaches 1 and a ".5" remainder rounds away onto the integer beside it.
+const fractionalFloatRange = 4.503599627370496e+15
 
 // isJSONNumber reports whether s is a JSON number, the one spelling
 // big.Rat.SetString would otherwise also read: it also takes a rational like

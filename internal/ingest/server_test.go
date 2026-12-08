@@ -1279,6 +1279,15 @@ func TestIngestClampsOutOfRangeSpan(t *testing.T) {
 		{"int64-overflowing-negative", `-18446744073710`, http.StatusAccepted},
 		{"float-overflow", `1e400`, http.StatusBadRequest},
 		{"fractional", `1.5`, http.StatusBadRequest},
+		// A fractional remainder past 2^53 is smaller than one float64 ulp
+		// there, so the float reading rounds onto a whole number. The
+		// spelling is still fractional, and the integer contract refuses it
+		// the way it refuses 1.5: the exact read-back must not fall through
+		// to the rounded float as though nothing was lost.
+		{"fractional-huge", `1152921504606846976.5`, http.StatusBadRequest},
+		// The ulp is already 1 at 2^52, so a .5 there rounds onto the even
+		// integer inside the range exactWholeInt otherwise skips.
+		{"fractional-2^52", `4503599627370496.5`, http.StatusBadRequest},
 		{"string", `"2s"`, http.StatusBadRequest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
