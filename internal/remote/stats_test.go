@@ -490,6 +490,11 @@ func TestScriptSectionsCoverParser(t *testing.T) {
 			t.Errorf("vitalsScript writes a %q section, which parseVitals never reads", name)
 		}
 	}
+	// The os-release read must stay data extraction: sourcing it would run
+	// the peer's file as shell code in the peer's login shell every poll.
+	if strings.Contains(vitalsScript(), ". /etc/os-release") {
+		t.Error("vitalsScript sources /etc/os-release; extract PRETTY_NAME as data instead")
+	}
 }
 
 // Run must actually poll over the wire: against the in-process sshd it

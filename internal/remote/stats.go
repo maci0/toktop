@@ -133,7 +133,14 @@ cpu=$(sed -n 's/^model name[[:space:]]*:[[:space:]]*//p' /proc/cpuinfo 2>/dev/nu
 echo "$cpu"
 echo ` + sectionMark + secOS + `
 os=""
-[ -r /etc/os-release ] && . /etc/os-release && os="$PRETTY_NAME"
+# Read PRETTY_NAME as data, never source the file: this script runs in the
+# peer's login shell as its account, so a sourced os-release is shell code
+# that account (or whoever wrote the image) executes on every poll, with
+# $(...) expansions running even when the value is never used. sed extracts
+# the one field; the parser unquotes it like the local reader.
+if [ -r /etc/os-release ]; then
+  os=$(sed -n 's/^PRETTY_NAME=//p' /etc/os-release 2>/dev/null | sed -n 1p)
+fi
 if [ -z "$os" ] && command -v sw_vers >/dev/null 2>&1; then
   os="macOS $(sw_vers -productVersion 2>/dev/null)"
 fi

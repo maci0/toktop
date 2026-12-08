@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -92,6 +93,23 @@ func lookup(name string) (string, bool) {
 		}
 	}
 	p, err := lookPath(name)
+	// Absolutize before caching and refuse a cwd hit (exec.ErrDot,
+	// returned alongside the relative path, not instead of it): caching a
+	// bare or relative name means exec re-resolves it in whatever cwd the
+	// sampler runs in at exec time, so a vendor-named plant in a project
+	// directory toktop was launched from would run as the operator on the
+	// first poll. internal/procs refuses the same plant for its Windows
+	// shell; a vendor CLI is no safer.
+	if errors.Is(err, exec.ErrDot) {
+		p, err = "", exec.ErrNotFound
+	} else if err == nil {
+		abs, aerr := filepath.Abs(p)
+		if aerr != nil {
+			p, err = "", aerr
+		} else {
+			p = abs
+		}
+	}
 	ti := &toolInfo{path: p, ok: err == nil, at: instant()}
 	tools.Store(name, ti)
 	return ti.path, ti.ok

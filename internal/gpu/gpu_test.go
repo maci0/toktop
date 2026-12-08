@@ -367,6 +367,41 @@ func TestLookupRetriesExpiredHit(t *testing.T) {
 	}
 }
 
+// A LookPath hit in the working directory (exec.ErrDot, returned alongside
+// the relative path) is a plant, not the vendor CLI: caching it would run
+// ./nvidia-smi from whatever directory toktop was launched in. A hit
+// elsewhere is absolutized before caching so exec cannot re-resolve a bare
+// name in a later cwd.
+func TestLookupRefusesCwdHitAndAbsolutizes(t *testing.T) {
+	name := "toktop-cwd-gpu-tool"
+	tools.Delete(name)
+	orig := lookPath
+	t.Cleanup(func() {
+		lookPath = orig
+		tools.Delete(name)
+	})
+
+	lookPath = func(string) (string, error) {
+		return "./" + name, exec.ErrDot
+	}
+	if path, ok := lookup(name); ok || path != "" {
+		t.Fatalf("cwd hit = %q, %v; want a miss", path, ok)
+	}
+
+	rel := filepath.Join("relbin", name)
+	lookPath = func(string) (string, error) { return rel, nil }
+	v, _ := tools.Load(name)
+	v.(*toolInfo).at = time.Now().Add(-toolRetry - time.Second)
+	path, ok := lookup(name)
+	want, err := filepath.Abs(rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok || path != want || !filepath.IsAbs(path) {
+		t.Fatalf("relative hit = %q, %v; want absolutized %q", path, ok, want)
+	}
+}
+
 // Sample on the host running the test. The ordering property is asserted
 // against a known device set in TestSampleOrdersVendorsAndIndices, which
 // needs no real accelerator; a CI runner has none, so the loop below proves
