@@ -502,7 +502,7 @@ export TZ := UTC
 export GZIP :=
 export TAR_OPTIONS :=
 export TAPE :=
-export POSIXLY_CORRECT :=
+unexport POSIXLY_CORRECT
 
 # One timestamp for archive metadata: SOURCE_DATE_EPOCH when the caller sets
 # it, otherwise this commit's time, so two builds of the same source agree.
