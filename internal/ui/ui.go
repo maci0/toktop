@@ -896,10 +896,13 @@ func (m Model) draw() string {
 // below it out of alignment. Concatenating the footer onto unpadded body
 // made it ride the last content line.
 func composeFrame(body, footer string, w, h int) string {
-	if gap := h - lipgloss.Height(body) - lipgloss.Height(footer) - 1; gap > 0 {
-		body += strings.Repeat("\n", gap)
+	gap := h - lipgloss.Height(body) - lipgloss.Height(footer) - 1
+	if gap <= 0 {
+		return clipBlock(body+"\n"+footer, w, -1)
 	}
-	return clipBlock(body+"\n"+footer, w, -1)
+	// One concatenation instead of body+=pad then body+"\n"+footer (two
+	// full-frame copies into fresh strings before clipBlock copies again).
+	return clipBlock(body+strings.Repeat("\n", gap)+"\n"+footer, w, -1)
 }
 
 // clipBlock clips s to at most w visible columns and, when h >= 0, at most
@@ -909,14 +912,25 @@ func clipBlock(s string, w, h int) string {
 	if h == 0 || w < 0 {
 		return ""
 	}
-	lines := strings.Split(s, "\n")
-	if h > 0 && len(lines) > h {
-		lines = lines[:h]
+	// Stream lines into one buffer instead of Split + per-line clip +
+	// Join: Split allocated a slice and a string per line, and Join copied
+	// the whole frame into a fresh string, every frame. clip returns its
+	// input unchanged when it already fits, so the common line is written
+	// verbatim here.
+	var out strings.Builder
+	out.Grow(len(s))
+	row := 0
+	for ln := range strings.SplitSeq(s, "\n") {
+		if h > 0 && row >= h {
+			break
+		}
+		if row > 0 {
+			out.WriteByte('\n')
+		}
+		out.WriteString(clip(ln, w))
+		row++
 	}
-	for i, ln := range lines {
-		lines[i] = clip(ln, w)
-	}
-	return strings.Join(lines, "\n")
+	return out.String()
 }
 
 func upCount(providers []core.ProviderSnapshot) (up, total int) {

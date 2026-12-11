@@ -56,7 +56,7 @@ func probeOpenAI(ctx context.Context, r Request, s *core.ProbeSample, idemKey st
 		if !ok {
 			continue
 		}
-		if bytes.Equal(payload, []byte("[DONE]")) {
+		if string(payload) == "[DONE]" {
 			break
 		}
 		var chunk openaiChunk

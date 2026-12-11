@@ -6,7 +6,6 @@ package ui
 import (
 	"math"
 	"math/bits"
-	"sort"
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
@@ -391,9 +390,20 @@ func compressWithCum(tv []timedVal, cum []time.Duration, total time.Duration, en
 			continue
 		}
 		x := total - offset
-		// x is in (0, total] and cum[w] == total, so the predicate holds at
-		// j = w-1 and Search cannot return w.
-		j := sort.Search(w, func(j int) bool { return cum[j+1] >= x })
+		// First j with cum[j+1] >= x. x is in (0, total] and cum[w] == total,
+		// so the predicate holds at j = w-1 and the search cannot return w.
+		// Inlined over cum directly: sort.Search pays a closure call per
+		// probe, and this runs per sample on both charts of every frame.
+		lo, hi := 0, w-1
+		for lo < hi {
+			mid := int(uint(lo+hi) >> 1)
+			if cum[mid+1] < x {
+				lo = mid + 1
+			} else {
+				hi = mid
+			}
+		}
+		j := lo
 		at := j*nEngines + sample.engine
 		sums[at] += sample.rate
 		cnts[at]++

@@ -22,6 +22,13 @@ func tailCols(vals []float64, w int) ([]float64, float64) {
 	if vMax <= 0 {
 		vMax = 1
 	}
+	// When the tail already fills the width it is the columns verbatim:
+	// copying it into a same-sized slice every frame was a full-chart copy
+	// (and an allocation) that left the caller's series untouched anyway.
+	// brailleChart only reads the result.
+	if len(vs) == w {
+		return vs, vMax
+	}
 	pad := max(w-len(vs), 0)
 	cols := make([]float64, pad+len(vs))
 	copy(cols[pad:], vs)
@@ -285,7 +292,10 @@ func brailleChart(vals []float64, w, h int, st chartStyle) string {
 		})
 	}
 
-	rows := make([]strings.Builder, h)
+	// Build into one buffer rather than one Builder per row plus a
+	// strings.Join copy: the rows are joined with "\n" immediately, so the
+	// per-row Builders, the row-string slice and the Join's fresh copy were
+	// three allocations (and two full-chart copies) for one chart string.
 	// A drawn cell is the color run, the 3-byte braille rune, and the reset
 	// run; a blank cell is one byte. The budget is the widest drawn cell, taken
 	// from the runs themselves, because a fixed per-cell constant under-reserves
@@ -296,8 +306,12 @@ func brailleChart(vals []float64, w, h int, st chartStyle) string {
 	for _, sd := range colSides {
 		cellBytes = max(cellBytes, len(sd[0])+brailleRuneBytes+len(sd[1]))
 	}
+	var out strings.Builder
+	out.Grow(h * (w*cellBytes + 1))
 	for cy := range h {
-		rows[cy].Grow(w * cellBytes)
+		if cy > 0 {
+			out.WriteByte('\n')
+		}
 		for cx := range w {
 			level := levels[cx]
 			pattern := 0
@@ -312,20 +326,16 @@ func brailleChart(vals []float64, w, h int, st chartStyle) string {
 				pattern = brailleGuideDot
 			}
 			if pattern == 0 {
-				rows[cy].WriteByte(' ')
+				out.WriteByte(' ')
 				continue
 			}
 			sd := colSides[cx]
-			rows[cy].WriteString(sd[0])
-			rows[cy].WriteRune(0x2800 + rune(pattern))
-			rows[cy].WriteString(sd[1])
+			out.WriteString(sd[0])
+			out.WriteRune(0x2800 + rune(pattern))
+			out.WriteString(sd[1])
 		}
 	}
-	out := make([]string, h)
-	for i := range rows {
-		out[i] = rows[i].String()
-	}
-	return strings.Join(out, "\n")
+	return out.String()
 }
 
 // gaugeBar renders "━━━━── 62%": a heavy rule for the filled part, a dim one
