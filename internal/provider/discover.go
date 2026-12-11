@@ -274,6 +274,11 @@ func probeContains(ctx context.Context, base, path string, needles ...string) bo
 // spells it "ok" and the engine went unidentified, which is the same failure
 // in the other direction as the U+0130 match probeContains refuses to make.
 func probeContainsWord(ctx context.Context, base, path, needle string) bool {
+	if needle == "" {
+		// An empty needle matches at every offset, and the scan below advances
+		// by len(needle), so it would never leave the first byte.
+		return false
+	}
 	text, err := getText(ctx, scanClient, base+path)
 	if err != nil {
 		return false
@@ -311,10 +316,25 @@ func isWordByteAt(s string, i int) bool {
 	if b := s[i]; b < utf8.RuneSelf {
 		return b >= 'a' && b <= 'z' || b >= '0' && b <= '9'
 	}
-	for i > 0 && !utf8.RuneStart(s[i]) {
-		i--
+	// i is inside the rune ending at i+1 (a continuation byte), so back up to
+	// that rune's lead byte and decode the whole rune. A byte range that
+	// opens mid-rune or is truncated decodes to RuneError, which is not a
+	// letter, so a stray continuation byte is a boundary rather than part of
+	// the preceding word.
+	start := i
+	for start > 0 && !utf8.RuneStart(s[start]) {
+		start--
 	}
-	r, _ := utf8.DecodeRuneInString(s[i:])
+	r, size := utf8.DecodeRuneInString(s[start:])
+	if r == utf8.RuneError {
+		return false
+	}
+	// Only the rune that actually ends at i+1 counts: a lead byte whose
+	// sequence runs past i (an overlong or truncated spelling) is not the
+	// character there.
+	if start+size != i+1 {
+		return false
+	}
 	return unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
