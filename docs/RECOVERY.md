@@ -313,8 +313,14 @@ rather than replacing the pin to make the connect succeed.
 
 The store's integrity pass runs at startup, whether or not this run dials an
 ssh host: `cmd/toktop` calls `remote.CheckStore` once after the config line
-(`internal/remote/knownhosts.go`), which is `tofu`'s own pass factored out
-into `settleStore`. It ran only on a connect before, so a run that only
+on the dashboard path, and before the top-level, `version`-word and
+`update` version answers through `versionStatus`/`settleStoreOnVersion`
+(cmd/toktop/main.go; `0bcb94e`, pinned
+by `TestVersionSettlesThePinStore` in cmd/toktop/version_settle_test.go), so
+the `toktop --version` restore step below settles the store rather than only
+printing the version (`internal/remote/knownhosts.go`), which is `tofu`'s
+own pass factored out into `settleStore`. Help, completion and `schema`
+stay store-free. It ran only on a connect before, so a run that only
 attached to http:// endpoints, ran `--demo`, or did a local `--once` left a
 store whose copy was missing, damaged or a write behind exactly as it found
 it, silently, for the whole run. That is the wrong place to leave it: the
