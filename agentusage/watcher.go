@@ -651,7 +651,11 @@ func (w *Watcher) Run(ctx context.Context, every time.Duration, onChange func(Sa
 			auditLogger().Error("agent watcher panic",
 				"tool", w.tool,
 				"error", core.Snippet([]byte(core.RedactHome(fmt.Sprintf("panic: %v", recov)))),
-				"stack", string(debug.Stack()))
+				// Capped like the ingest and TickWith stacks: a host
+				// logger need not be toktop's HomeHandler, so without
+				// this cap the line carries the build machine's home
+				// and an unbounded multiline dump.
+				"stack", core.ClampField(core.RedactHome(string(debug.Stack())), 2048))
 		}
 	}()
 	if every <= 0 {

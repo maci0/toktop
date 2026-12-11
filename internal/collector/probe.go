@@ -2,7 +2,10 @@ package collector
 
 import (
 	"context"
+	"fmt"
 	"math"
+	"net/http"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -272,6 +275,26 @@ func (c *Collector) probeWave(cadenced bool) {
 	// clock or a frozen/seeded replay would carry a second timeline.
 	for _, t := range live {
 		go func(t probeTarget) {
+			// A panic in probe.Run, auditProbe or RecordProbe kills this
+			// goroutine bare: defers still run, but the process dies with
+			// only a runtime trace and no audit line naming the engine.
+			// Recover and audit it like the TickWith and watcher loops,
+			// with the same target fields auditProbe carries, so the
+			// operator can tell which dependency failed. The inflight
+			// delete and probeWG.Done below still run on the way out.
+			defer func() {
+				if recov := recover(); recov != nil {
+					if recov == http.ErrAbortHandler {
+						panic(recov)
+					}
+					audit().Error("toktop: probe panic",
+						"engine", logcfg.Field(t.label, 128),
+						"addr", logcfg.Field(t.req.Base, logcfg.FieldCap),
+						"model", logcfg.Field(t.req.Model, 128),
+						"error", logcfg.Field(core.RedactHome(fmt.Sprintf("panic: %v", recov)), logcfg.FieldCap),
+						"stack", core.ClampField(core.RedactHome(string(debug.Stack())), 2048))
+				}
+			}()
 			defer c.probeWG.Done()
 			defer func() {
 				c.probeMu.Lock()

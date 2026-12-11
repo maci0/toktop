@@ -171,7 +171,14 @@ func TickWith(ctx context.Context, p Pacer, every time.Duration, warm, refresh f
 				}
 				slog.Default().Error("toktop: background loop panic",
 					"error", Snippet([]byte(RedactHome(fmt.Sprintf("panic: %v", recov)))),
-					"stack", string(debug.Stack()))
+					// Capped like the ingest stack: a panic line must
+					// not carry the build machine's home or an
+					// unbounded multiline dump into a pasted report.
+					// ClampField alone keeps newlines (the ingest
+					// Field fold collapses them), so the dump stays
+					// readable and the slog text handler quotes the
+					// attribute as one value.
+					"stack", ClampField(RedactHome(string(debug.Stack())), 2048))
 			}
 		}()
 		t := p.New(every)
