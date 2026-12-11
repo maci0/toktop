@@ -16,6 +16,7 @@
 package bearer
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net"
@@ -99,8 +100,15 @@ func Allow(base string) error {
 }
 
 // Apply sets the Authorization header when a token is configured and the
-// request is bound for an allowed destination.
+// request is bound for an allowed destination, and stamps the request's
+// correlation id so the engine can join a toktop audit line to the request
+// it answered. The stamp is unconditional: the id is not a credential, it
+// admits nothing, and a request made without a token still benefits from
+// the join. A request the caller already stamped keeps its own value, so a
+// caller that names the logical operation across retries does not have the
+// name replaced per attempt.
 func Apply(req *http.Request) {
+	StampCorrelation(req)
 	mu.RLock()
 	t := tok
 	mu.RUnlock()
@@ -108,6 +116,40 @@ func Apply(req *http.Request) {
 		return
 	}
 	req.Header.Set("Authorization", "Bearer "+t)
+}
+
+// StampCorrelation sets X-Request-Id on req when the caller has not stamped
+// one, minting a fresh correlation id per request. It is the one minting
+// site for outgoing engine requests, so a poll, a discovery scan and a probe
+// generation each carry an id an engine log can be joined on, and a retry
+// that rebuilds the request gets a new one rather than reusing the failed
+// attempt's. The header is set directly rather than through a RoundTripper
+// so a redirect chain carries the first request's id, the way the credential
+// does. The id is hex from crypto/rand; when that read fails the request
+// goes unstamped rather than failing over a correlation handle, the same
+// fallback the probe's Idempotency-Key takes.
+func StampCorrelation(req *http.Request) {
+	if req == nil || req.Header == nil || req.Header.Get("X-Request-Id") != "" {
+		return
+	}
+	if id := newCorrelationID(); id != "" {
+		req.Header.Set("X-Request-Id", id)
+	}
+}
+
+func newCorrelationID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return ""
+	}
+	const hexdigits = "0123456789abcdef"
+	var sb strings.Builder
+	sb.Grow(2 * len(b))
+	for _, c := range b {
+		sb.WriteByte(hexdigits[c>>4])
+		sb.WriteByte(hexdigits[c&0x0f])
+	}
+	return sb.String()
 }
 
 // CheckRedirect is the redirect policy for every engine request, so it carries

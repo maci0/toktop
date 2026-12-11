@@ -244,3 +244,38 @@ func TestCheckRedirectFollowsSameOriginChain(t *testing.T) {
 		t.Errorf("Authorization = %q on the same-origin hop, want the token", a)
 	}
 }
+
+// Every engine request carries a correlation id an engine log can be joined
+// on, token or no token: the id admits nothing, and withholding it until a
+// credential exists would leave the unauthenticated poll, the common case,
+// with no handle at all. A caller-stamped id is kept, so a logical operation
+// named across retries is not renamed per attempt.
+func TestApplyStampsCorrelationID(t *testing.T) {
+	t.Cleanup(func() { Set(""); resetAllowed() })
+	Set("")
+
+	req, _ := http.NewRequest("GET", "http://x/metrics", nil)
+	Apply(req)
+	got := req.Header.Get("X-Request-Id")
+	if len(got) != 32 {
+		t.Fatalf("X-Request-Id = %q, want a 32-hex correlation id even without a token", got)
+	}
+	for _, c := range got {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			t.Fatalf("X-Request-Id %q is not lowercase hex", got)
+		}
+	}
+
+	req2, _ := http.NewRequest("GET", "http://x/metrics", nil)
+	Apply(req2)
+	if req2.Header.Get("X-Request-Id") == got {
+		t.Error("two requests share one correlation id, want a fresh id per request")
+	}
+
+	req3, _ := http.NewRequest("GET", "http://x/metrics", nil)
+	req3.Header.Set("X-Request-Id", "caller-named-op")
+	Apply(req3)
+	if got := req3.Header.Get("X-Request-Id"); got != "caller-named-op" {
+		t.Errorf("X-Request-Id = %q, want the caller's own kept", got)
+	}
+}

@@ -308,6 +308,7 @@ func Check(ctx context.Context, repo string) (*Release, error) {
 	if tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
+	bearer.StampCorrelation(req)
 	resp, err := client.Do(req)
 	if err != nil {
 		if resp != nil {
@@ -384,6 +385,7 @@ func fetch(ctx context.Context, url string, w io.Writer, limit int64) (string, e
 		return "", err
 	}
 	req.Header.Set("Accept-Encoding", "identity")
+	bearer.StampCorrelation(req)
 	resp, err := client.Do(req)
 	if err != nil {
 		if resp != nil {

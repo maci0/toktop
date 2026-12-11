@@ -523,7 +523,13 @@ func runMain() int {
 		if srv != nil {
 			defer func() {
 				if cerr := srv.Close(); cerr != nil {
+					// The stderr line alone reaches no record when the
+					// deferred close runs under the alt screen or after
+					// stdout was redirected to a report file, so the audit
+					// log carries the failure at error level beside it.
 					fmt.Fprintf(os.Stderr, "toktop: ingest close: %v\n", cerr)
+					logcfg.Logger().Error("toktop: ingest close failed",
+						"error", logcfg.Field(logcfg.RedactAddrs(cerr.Error()), logcfg.FieldCap))
 				}
 			}()
 		}

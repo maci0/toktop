@@ -2892,7 +2892,25 @@ func TestHealthzAuditsSaturationCrossings(t *testing.T) {
 
 	defer swapVar(t, &eventSlots, make(chan struct{}, 1))()
 	eventSlots <- struct{}{}
-	if code := probe(); code != http.StatusServiceUnavailable {
+	// A prober carrying a W3C traceparent gets its trace id on the crossing
+	// line too, so the episode-start line pivots to the prober's trace the
+	// way logRequest's access line does for a sender.
+	probeTraced := func() int {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, "http://"+s.Addr()+"/healthz", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := probeTraced(); code != http.StatusServiceUnavailable {
 		t.Fatalf("healthz = %d while every slot is held, want 503", code)
 	}
 	// Still saturated, and a second probe is the case the latch exists for.
@@ -2906,6 +2924,7 @@ func TestHealthzAuditsSaturationCrossings(t *testing.T) {
 	for _, want := range []string{
 		"level=WARN", "toktop: ingest refusing events", "status=503",
 		"in_flight=1", "slot_cap=1", `path=/healthz`,
+		"traceparent=4bf92f3577b34da6a3ce929d0e0e4736",
 	} {
 		if !strings.Contains(degraded, want) {
 			t.Errorf("degraded line missing %q: %s", want, degraded)

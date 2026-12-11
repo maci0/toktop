@@ -113,7 +113,7 @@ func (s *Server) auditHealth(r *http.Request, status, inFlight, slots int, d tim
 	if degraded {
 		level, msg = slog.LevelWarn, "toktop: ingest refusing events"
 	}
-	s.log.Log(r.Context(), level, msg,
+	attrs := []any{
 		"req", s.requestID(r),
 		"method", logcfg.Field(r.Method, 16),
 		"path", logcfg.Field(foldSenderHome(r.URL.Path), 64),
@@ -122,5 +122,13 @@ func (s *Server) auditHealth(r *http.Request, status, inFlight, slots int, d tim
 		"in_flight", inFlight,
 		"slot_cap", slots,
 		"duration", d.Round(time.Microsecond),
-	)
+	}
+	// The same pivot logRequest offers: the prober that first crossed into
+	// degraded carries its trace id here, so the episode-start line joins the
+	// prober's trace without a second system. Absent when no traceparent
+	// arrived, so a plain probe adds no blank field.
+	if tp := traceParentID(r); tp != "" {
+		attrs = append(attrs, "traceparent", tp)
+	}
+	s.log.Log(r.Context(), level, msg, attrs...)
 }
