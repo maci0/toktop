@@ -682,8 +682,6 @@ func cloneDrivers(d map[string]string) map[string]string {
 
 // cloneSnapshot detaches a snapshot's slices and Sys so a cached copy cannot
 // be mutated through a returned one (and vice versa).
-func cloneDrivers(m map[string]string) map[string]string { return maps.Clone(m) }
-
 func cloneSnapshot(snap core.Snapshot) core.Snapshot {
 	out := snap
 	if snap.Sys != nil {

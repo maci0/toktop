@@ -593,7 +593,7 @@ func runMain() int {
 		uiNow = demoSrc.Now
 	}
 
-	return runTUI(ctx, cfg, ch, uiNow, !f.noReload && !f.demo)
+	return runTUI(ctx, cfg, ch, uiNow, !f.noReload && !f.demo, f.jsonOut)
 }
 
 // startIngest binds the agent event endpoint, records the address the UI
@@ -684,7 +684,7 @@ const reloadPoll = 400 * time.Millisecond
 // header ticks on; nil leaves it on wall time. It returns the process exit
 // code: 0 for the q and Ctrl+C quit, 130 for a signal that reached the run
 // context, 1 for a dashboard that could not run.
-func runTUI(ctx context.Context, cfg ui.Config, ch <-chan core.Snapshot, now func() time.Time, hotReload bool) int {
+func runTUI(ctx context.Context, cfg ui.Config, ch <-chan core.Snapshot, now func() time.Time, hotReload bool, jsonOut bool) int {
 	self, selfErr := os.Executable()
 	var (
 		mu       sync.Mutex
@@ -753,7 +753,16 @@ func runTUI(ctx context.Context, cfg ui.Config, ch <-chan core.Snapshot, now fun
 		if code, settled := tuiExit(ctx); settled {
 			return code
 		}
-		fmt.Fprintln(os.Stderr, "toktop:", err)
+		// An explicit --output json run keeps the structured stderr
+		// contract even here: the failure line is the envelope, last on
+		// stderr, so a consumer parsing stderr sees the same failures in
+		// the same shape as the attach and snapshot paths. The redaction
+		// matches theirs too; the line previously printed the raw error.
+		if jsonOut {
+			reportError("json", "failure", "toktop: dashboard failed to run: "+core.RedactHome(err.Error()), "")
+		} else {
+			fmt.Fprintln(os.Stderr, "toktop:", err)
+		}
 		// The dashboard that could not run leaves no audit record of why:
 		// every subsystem's failure before it reached the log, and this
 		// one reached only the terminal it failed on. A report pasted

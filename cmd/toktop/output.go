@@ -360,20 +360,20 @@ type errorDoc struct {
 // usageFail reports a usage error and returns its exit code. msg may already
 // carry the "toktop: " prefix the other startup lines use; text mode prints
 // that prefix once. The hint names the help screen, so a validation failure
-// in either format says where the flags are listed; callers that already
-// embed "(see '... --help')" in msg should not repeat it via hint.
+// in either format says where the flags are listed. A caller whose msg
+// already ends with "(<hint>)" keeps the hint: reportError drops the
+// duplication per format (text prints the line once, JSON moves the advice
+// out of the message into the hint field), so the envelope carries the
+// same fields whichever spelling the caller used.
 func usageFail(mode, msg string) int {
-	hint := "see 'toktop --help'"
-	if strings.Contains(msg, "(see '") {
-		hint = ""
-	}
-	reportError(mode, "usage", strings.TrimPrefix(msg, "toktop: "), hint)
+	reportError(mode, "usage", strings.TrimPrefix(msg, "toktop: "), "see 'toktop --help'")
 	return exitUsage
 }
 
 // usageError reports a subcommand usage failure in the selected format.
-// msg keeps the wording the text path already prints; that exact text
-// becomes the envelope message, so no text is lost between formats.
+// msg keeps the wording the text path already prints; in the envelope it
+// becomes the message field (reportError moves a trailing "(hint)" into
+// the hint field), so no text is lost between formats.
 func usageError(mode, msg, hint string) int {
 	// Text mode already carries any "toktop:" prefix in msg; the envelope
 	// message drops it, matching usageFail. Callers that print text
@@ -427,6 +427,18 @@ func msgHasHintPrefix(msg, hint string) bool {
 // exists in the envelope is never lost for a terminal reader.
 func reportError(mode, kind, msg, hint string) {
 	if resolvedFormat(mode) == "json" {
+		// Several callers word the text line with its advice already in
+		// it ("no help topic for \"x\" (see 'toktop --help')") and pass
+		// the same advice as hint. In the envelope that advice belongs
+		// in the hint field alone: left in both, a consumer reads the
+		// same sentence twice, and the de-duplication text mode already
+		// does below never reached the structured form. Only the exact
+		// trailing "(hint)" is cut; advice the caller merely shortened
+		// into the message (the tty_required line) stays, as its hint
+		// field carries the fuller spelling.
+		if hint != "" {
+			msg = strings.TrimSuffix(msg, " ("+hint+")")
+		}
 		b, err := json.Marshal(errorDoc{Error: errorBody{Kind: kind, Message: msg, Hint: hint}})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "toktop: %s\n", core.SingleLine(msg))
