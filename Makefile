@@ -2232,7 +2232,7 @@ check-yaml: ## fail if a workflow, .github/dependabot.yml, docs/openapi.yaml or 
 		echo "make check-yaml: no workflow files matched .github/workflows/*.yml or *.yaml; yamllint would lint the remaining files and pass over workflows that were never named, so refuse rather than read it as clean" >&2; \
 		exit 1; \
 	fi
-	@extra=$$(find . -path ./dist -prune -o -path ./.git -prune -o -path ./.gauntlet -prune -o -path ./.toktop-site -prune -o -path ./.scratch -prune -o -type f \( -name '*.yaml' -o -name '*.yml' \) -print | sort); \
+	@extra=$$(find . -path ./dist -prune -o -path ./site/node_modules -prune -o -path ./.git -prune -o -path ./.gauntlet -prune -o -path ./.toktop-site -prune -o -path ./.scratch -prune -o -type f \( -name '*.yaml' -o -name '*.yml' \) -print | sort); \
 	for f in $(YAML_FILES); do extra=$$(printf '%s\n' "$$extra" | grep -vxF "./$$f" || true); done; \
 	if [ -n "$$extra" ]; then \
 		echo "make check-yaml: these YAML files are not in YAML_FILES, so yamllint would pass over them unlinted:" >&2; \
