@@ -327,6 +327,37 @@ func TestPlainTempLabelIsSanitized(t *testing.T) {
 	}
 }
 
+// A plain report is line-oriented: one line per engine, one per GPU/temp.
+// SanitizeText keeps newlines (right for a TUI cell), so a field folded only
+// with it let an engine-supplied model name carrying a newline plus
+// "up   forged" print a second engine row the report never had.
+func TestPlainFrameFoldsNewlinesInSingleLineFields(t *testing.T) {
+	snap := core.Snapshot{Providers: []core.ProviderSnapshot{{
+		Label: "eng\nup   forged", Kind: "ollama\nx", OK: true,
+		Models: []core.ModelInfo{{Name: "m\nup   forged-model"}},
+	}}}
+	out := PlainTextFrame(Config{Version: "t"}, snap)
+	if strings.Contains(out, "\nup   forged") {
+		t.Fatalf("plain frame forged an engine row from a label newline:\n%s", out)
+	}
+	if strings.Count(out, "up   ") != 1 {
+		t.Fatalf("plain frame has %d engine rows, want 1:\n%s", strings.Count(out, "up   "), out)
+	}
+	snap.Sys = &core.SysSample{
+		MemTotal: 32 << 30, MemUsed: 16 << 30,
+		CPUModel: "cpu\nforged-cpu", OsName: "os\nforged-os",
+		Drivers: map[string]string{"nv\nforged-drv": "1\nforged-ver"},
+		GPUs:    []core.GPUDevice{{Name: "gpu\nforged-gpu"}},
+		Temps:   []core.TempReading{{Label: "core\nforged-temp", MilliC: 64000}},
+	}
+	out = PlainTextFrame(Config{Version: "t"}, snap)
+	for _, forged := range []string{"\nforged-cpu", "\nforged-os", "\nforged-drv", "\nforged-ver", "\nforged-gpu", "\nforged-temp"} {
+		if strings.Contains(out, forged) {
+			t.Errorf("plain frame forged a line from %q:\n%s", forged, out)
+		}
+	}
+}
+
 // The SYS strip cuts a long CPU model to keep one row readable; the plain
 // report wraps to the terminal's width and has no such row to fit, so it must
 // print the model whole. A cut name there is a fact the reader cannot get

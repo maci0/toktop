@@ -216,13 +216,13 @@ func hostSegments(sy *core.SysSample, lim hostSegmentLimits, plain bool) []strin
 	}
 	var segs []string
 	if sy.CPUModel != "" {
-		segs = append(segs, muted(fitSeg(core.SanitizeText(sy.CPUModel), lim.cpu)))
+		segs = append(segs, muted(fitSeg(core.SingleLine(sy.CPUModel), lim.cpu)))
 	}
 	if sy.OsName != "" || sy.Kernel != "" {
 		// Joined from the halves that are present: a kernel-only sample came
 		// out as " · 6.11.0", a segment opening on a separator that joins
 		// nothing. A host carrying both prints the same "os · kernel".
-		osHalves := []string{core.SanitizeText(sy.OsName), core.SanitizeText(sy.Kernel)}
+		osHalves := []string{core.SingleLine(sy.OsName), core.SingleLine(sy.Kernel)}
 		osPart := strings.Join(slices.DeleteFunc(osHalves, func(s string) bool { return s == "" }), " · ")
 		segs = append(segs, muted(fitSeg(osPart, lim.os)))
 	}
@@ -235,14 +235,14 @@ func hostSegments(sy *core.SysSample, lim hostSegmentLimits, plain bool) []strin
 		// comparison for every user-facing name list.
 		keys := slices.SortedFunc(maps.Keys(sy.Drivers), core.CompareNames)
 		for _, k := range keys {
-			parts = append(parts, core.SanitizeText(k)+" "+core.SanitizeText(sy.Drivers[k]))
+			parts = append(parts, core.SingleLine(k)+" "+core.SingleLine(sy.Drivers[k]))
 		}
 		segs = append(segs, label(fitSeg(strings.Join(parts, " · "), lim.drivers)))
 	}
 	if len(sy.NPUs) > 0 {
 		names := make([]string, len(sy.NPUs))
 		for i, n := range sy.NPUs {
-			names[i] = core.SanitizeText(n)
+			names[i] = core.SingleLine(n)
 		}
 		segs = append(segs, label("npu: "+strings.Join(names, ",")))
 	}

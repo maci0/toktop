@@ -65,7 +65,7 @@ func PlainTextFrame(cfg Config, s core.Snapshot) string {
 		}
 		if cfg.IngestAddr != "" {
 			b.WriteString(fmt.Sprintf(", or POST events to http://%s/v1/events",
-				core.SanitizeText(cfg.IngestAddr)))
+				core.SingleLine(cfg.IngestAddr)))
 		}
 		b.WriteString(", or preview with --demo\n")
 		return b.String()
@@ -232,11 +232,15 @@ func spanOfStamps(oldest, newest time.Time, plotted int, cad time.Duration) time
 func writeEnginesPlain(b *strings.Builder, s core.Snapshot) {
 	b.WriteString("\nENGINES\n")
 	for _, p := range s.Providers {
-		head := core.SanitizeText(p.Label)
+		// SingleLine, not SanitizeText: this head is one line of a plain
+		// report ("up   <head>"), and SanitizeText keeps newlines, so a
+		// label/addr/kind carrying "\nup   forged" would print a second
+		// engine row the report never had. Same fold Version/Err below use.
+		head := core.SingleLine(p.Label)
 		if head == "" {
-			head = core.SanitizeText(p.Addr)
+			head = core.SingleLine(p.Addr)
 		}
-		if k := core.SanitizeText(p.Kind); k != "" {
+		if k := core.SingleLine(p.Kind); k != "" {
 			head += " (" + k + ")"
 		}
 		if p.OK {
@@ -248,7 +252,9 @@ func writeEnginesPlain(b *strings.Builder, s core.Snapshot) {
 			b.WriteString("✗ down " + head + "\n")
 		}
 		var detail []string
-		if model := core.SanitizeText(primaryModel(p)); model != "" && model != "-" {
+		// Engine-supplied model name on its own detail line: fold newlines
+		// for the same reason as the head above.
+		if model := core.SingleLine(primaryModel(p)); model != "" && model != "-" {
 			detail = append(detail, model)
 		}
 		if p.Version != "" {
@@ -320,7 +326,7 @@ func writeSystemPlain(b *strings.Builder, sy *core.SysSample) {
 	for _, g := range sy.GPUs {
 		line := "gpu " + shortVendor(g.Vendor) + fmtInt(int64(g.Index))
 		if g.Name != "" {
-			line += " " + shorten(core.SanitizeText(g.Name), 30)
+			line += " " + shorten(core.SingleLine(g.Name), 30)
 		}
 		if g.MilliC > 0 {
 			line += " " + fmtTempC(g.MilliC) +
@@ -352,7 +358,7 @@ func writeSystemPlain(b *strings.Builder, sy *core.SysSample) {
 			break
 		}
 		b.WriteString(fmt.Sprintf("temp %s %s%s\n",
-			core.SanitizeText(cpuTempLabel(t.Label)),
+			core.SingleLine(cpuTempLabel(t.Label)),
 			fmtTempC(t.MilliC),
 			severityWord(tempBand(float64(t.MilliC)/1000))))
 		shown++
@@ -466,7 +472,7 @@ func writeFeedPlain(b *strings.Builder, s core.Snapshot, cfg Config, rates []cor
 		// out; the dashboard's clause for the same run points at its own title.
 		where := ""
 		if cfg.IngestAddr != "" {
-			where = "POST events to http://" + core.SanitizeText(cfg.IngestAddr) + "/v1/events"
+			where = "POST events to http://" + core.SingleLine(cfg.IngestAddr) + "/v1/events"
 		}
 		b.WriteString(feedEmptyHint(cfg, where) + "\n")
 		return
