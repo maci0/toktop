@@ -161,6 +161,13 @@ func TestResolvedFormatAndReportError(t *testing.T) {
 	if code != exitUsage || !strings.Contains(got, "\"hint\":\"see 'toktop --help'\"") {
 		t.Fatalf("usageFail json = code %d %q, want hint in envelope", code, got)
 	}
+	// A message carrying the hint's first word mid-sentence ("seeded")
+	// does not already carry the advice; the hint still appends.
+	got = captureStderr(t, func() { code = usageFail("text", "a seeded one-shot run") })
+	if code != exitUsage || got != "toktop: a seeded one-shot run (see 'toktop --help')\n" {
+		t.Fatalf("usageFail seeded = code %d %q, want hint appended", code, got)
+	}
+
 	// writeJSONDoc appends a newline and reports marshal failure, not panic.
 	var buf bytes.Buffer
 	if code := writeJSONDoc(&buf, map[string]string{"a": "b"}); code != 0 || !strings.Contains(buf.String(), "\"a\":\"b\"") || !strings.HasSuffix(buf.String(), "\n") {

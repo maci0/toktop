@@ -58,6 +58,18 @@ func TestUnknownFlagSuggestsNearest(t *testing.T) {
 			want: `did you mean "bash"?`,
 		},
 		{
+			// The flag package spells the name "-hel"; the suggestion
+			// must measure the bare name, or a one-edit typo of a short
+			// flag reads as two edits and gets nothing.
+			name: "short typo top-level",
+			run: func(t *testing.T) (int, string) {
+				var code int
+				got := captureStderr(t, func() { code = runMainArgs(t, []string{"--hel"}) })
+				return code, got
+			},
+			want: "did you mean --help?",
+		},
+		{
 			name: "no near neighbour stays bare",
 			run: func(t *testing.T) (int, string) {
 				var code int

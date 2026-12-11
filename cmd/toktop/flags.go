@@ -47,6 +47,22 @@ var (
 	flagsOnce sync.Once
 )
 
+// resetTopFlags prepares topFS for a fresh Parse: defaults restored, visited
+// set and leftover args cleared. registerFlags only binds once, so without
+// this a second runMain in one process (every test that drives runMain)
+// inherits the first parse's values and leftovers — a mistyped-subcommand
+// failure leaves its arg in topFS.Args(), and the next parse fails on it.
+func resetTopFlags() *cliFlags {
+	cli = cliFlags{}
+	topFS = flag.NewFlagSet("toktop", flag.ContinueOnError)
+	flagsOnce = sync.Once{}
+	registerFlags()
+	return &cli
+}
+
+// registerFlags binds the top-level flags once and returns them. It is the
+// read-only registration other commands use to list flags (help, completion):
+// it never resets, because those readers share the one FlagSet runMain parses.
 func registerFlags() *cliFlags {
 	flagsOnce.Do(func() {
 		topFS.BoolVar(&cli.demo, "demo", false, "run against a simulated fleet instead of real backends")

@@ -410,14 +410,19 @@ func compactJSONIfPiped(report string) string {
 
 // msgHasHintPrefix reports whether msg already ends with the opening words
 // of hint, as the tty_required line does ("... (use --once for static
-// output)" against hint "use --once or snapshot for static output").
+// output)" against hint "use --once or snapshot for static output"). The
+// check anchors at the end of msg: a bare "see" anywhere in the message
+// (a "seeded" run) is not the "(see 'toktop --help')" advice.
 func msgHasHintPrefix(msg, hint string) bool {
 	prefix, _, _ := strings.Cut(hint, " or ")
 	prefix, _, _ = strings.Cut(prefix, " for ")
 	if prefix == hint {
 		prefix, _, _ = strings.Cut(hint, " ")
 	}
-	return prefix != "" && strings.Contains(msg, prefix)
+	trimmed := strings.TrimSpace(msg)
+	open := strings.LastIndex(trimmed, " (")
+	return prefix != "" && strings.HasSuffix(trimmed, ")") &&
+		open >= 0 && strings.HasPrefix(trimmed[open+2:], prefix)
 }
 
 // reportError writes a usage or runtime failure. Text mode is one human line

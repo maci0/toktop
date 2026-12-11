@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"slices"
+	"strings"
 )
 
 // This file gives unknown-flag and unknown-word errors a "did you mean"
@@ -134,6 +135,9 @@ func editDistance(a, b string) int {
 }
 
 // flagSuggestion is flagMisspellingHint against a FlagSet's names.
+// Callers pass the flag package's spelling ("-hel"); strip the dash so
+// the distance and budget measure the name as written (`--hel` is one
+// edit from `help`, not two from `-help`).
 func flagSuggestion(name string, fs *flag.FlagSet) string {
-	return flagMisspellingHint(name, flagSuggestionNames(fs))
+	return flagMisspellingHint(strings.TrimLeft(name, "-"), flagSuggestionNames(fs))
 }

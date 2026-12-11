@@ -92,7 +92,7 @@ func runMain() int {
 		}
 	}
 
-	f := registerFlags()
+	f := resetTopFlags()
 	// The flag package reports a bad flag in its own single-dash spelling;
 	// flagParseError restores the long form so the error names the flag as
 	// the help screen and the README document it.

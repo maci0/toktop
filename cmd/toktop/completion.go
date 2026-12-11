@@ -160,7 +160,11 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 	// undefined, and so does this.
 	if ferr := unknownFlagIn(flagArgs); ferr != nil {
 		bare, _, _ := strings.Cut(strings.TrimLeft(unknownFlagName(ferr), "-"), "=")
-		return usageFail("toktop completion: " + flagParseError(ferr) + flagMisspellingHint(bare, []string{"help", "version", "output", "json"}))
+		msg := "toktop completion: " + flagParseError(ferr) + flagMisspellingHint(bare, []string{"help", "version", "output", "json"})
+		if isJSONFormat(mode) {
+			return usageError(mode, msg, "see 'toktop completion --help'")
+		}
+		return usageFail(msg + " (see 'toktop completion --help')")
 	}
 	if len(args) > 0 && termAt != 0 {
 		if isHelpArg(args[0]) {

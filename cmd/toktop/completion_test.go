@@ -183,6 +183,16 @@ func TestRunCompletion(t *testing.T) {
 			t.Fatalf("stderr = %q, want the missing shell named", got)
 		}
 	})
+	t.Run("an undefined flag names the help screen", func(t *testing.T) {
+		var code int
+		got := captureStderr(t, func() { code = runCompletionMode(io.Discard, []string{"--bogus"}, "text") })
+		if code != 2 {
+			t.Fatalf("runCompletionMode(--bogus) = %d, want 2", code)
+		}
+		if !strings.Contains(got, "see 'toktop completion --help'") {
+			t.Fatalf("stderr = %q, want the help pointer", got)
+		}
+	})
 	t.Run("an unknown shell is a usage error naming the ones that work", func(t *testing.T) {
 		var code int
 		got := captureStderr(t, func() { code = runCompletion(io.Discard, []string{"powershell"}) })
