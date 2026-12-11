@@ -130,7 +130,6 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 			return usageError(mode, msg, "see 'toktop completion --help'")
 		}
 		fmt.Fprintln(os.Stderr, core.SanitizeText(msg))
-		completionUsage(os.Stderr)
 		return exitUsage
 	}
 	if dropErr != nil {

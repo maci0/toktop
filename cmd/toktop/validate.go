@@ -133,7 +133,7 @@ func warnIgnoredFrameEnv(once, plain, jsonOut bool) {
 		return
 	}
 	for _, e := range frameEnvVars {
-		if core.TrimASCIIWS(os.Getenv(e.name)) == "" {
+		if strings.TrimSpace(os.Getenv(e.name)) == "" {
 			continue
 		}
 		if !once {
@@ -729,7 +729,7 @@ var frameEnvVars = [...]struct {
 // means default (set is false). Surrounding whitespace is ignored so a value
 // copied with a trailing newline still parses, matching TOKTOP_LOG_LEVEL.
 func frameEnv(name string, least, most int) (n int, set bool, err error) {
-	v := core.TrimASCIIWS(os.Getenv(name))
+	v := strings.TrimSpace(os.Getenv(name))
 	if v == "" {
 		return 0, false, nil
 	}

@@ -805,7 +805,7 @@ func TestUsage(t *testing.T) {
 		"[ssh://user@host ...", // positional targets documented
 		"toktop help",          // git-style help command
 		"toktop version",       // git-style version command
-		"help [update|version|completion|schema|snapshot|dashboard]", // every topic help answers
+		"help [update|version|completion|schema|snapshot|dashboard|help]", // every topic help answers
 		"Examples:",           // worked examples section
 		"-demo",               // generated flag docs survive
 		"-interval",           // PrintDefaults, not just the examples
@@ -1257,10 +1257,10 @@ func TestRunUpdateUsageErrors(t *testing.T) {
 		{name: "unexpected argument", args: []string{"extra"}, wantSub: "unexpected argument"},
 		{name: "unexpected argument points at help", args: []string{"extra"}, wantSub: "toktop update --help"},
 		// A bad --repo is a usage error like any other, so it names the flag
-		// in the long form the help screen documents and prints that screen,
-		// the way an unparseable --check value does.
+		// in the long form the help screen documents and points at that
+		// screen on the same line, the way an unparseable --check value does.
 		{name: "repo path traversal", args: []string{"--repo", "maci0/toktop/../../../users/octocat"},
-			wantSubs: []string{`--repo "maci0/toktop/../../../users/octocat" must be owner/name`, "Usage:"}},
+			wantSubs: []string{`--repo "maci0/toktop/../../../users/octocat" must be owner/name`, "toktop update --help"}},
 		{name: "repo query string", args: []string{"--repo", "maci0/toktop?evil=1"}, wantSub: "owner/name"},
 		{name: "empty repo", args: []string{"--repo", ""}, wantSub: "owner/name"},
 	}

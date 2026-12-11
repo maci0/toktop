@@ -318,6 +318,7 @@ func newSchema(ver string) schemaDoc {
 				Description:  "Print this CLI Spec document as one JSON object and exit. Ignores the output flag on success: the document is JSON in every mode. Needs no config, credentials, or network.",
 				Effects:      "read_only",
 				Cardinality:  "single",
+				Args:         []schemaArg{{Name: "command", Type: "string", Description: "Optional command name to filter the document to."}},
 				OutputFields: schemaSelfFields(),
 				Errors:       []string{"usage"},
 			},
@@ -335,7 +336,7 @@ func newSchema(ver string) schemaDoc {
 				Effects:     "read_only",
 				OutputKind:  "opaque",
 				MediaType:   "text/plain",
-				Args:        []schemaArg{{Name: "topic", Type: "string", Description: "update, version, completion, schema, snapshot, or dashboard"}},
+				Args:        []schemaArg{{Name: "topic", Type: "string", Description: "update, version, completion, schema, snapshot, dashboard, or help"}},
 				Errors:      []string{"usage"},
 			},
 			{

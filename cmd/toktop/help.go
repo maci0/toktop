@@ -132,7 +132,7 @@ Usage:
   toktop [flags] [ssh://user@host ...]
   toktop update [--check] [--repo owner/name]   install the latest release
   toktop completion <bash|zsh|fish>              print a shell completion script
-  toktop help [update|version|completion|schema|snapshot|dashboard]
+  toktop help [update|version|completion|schema|snapshot|dashboard|help]
                                                  this screen; update and
                                                  completion have their own
   toktop version                                print version and exit

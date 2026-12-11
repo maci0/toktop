@@ -102,9 +102,7 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 		if isJSONFormat(mode) {
 			return usageError(mode, msg, "see 'toktop update --help'")
 		}
-		fmt.Fprintln(os.Stderr, msg)
-		fs, _ := updateFlagSet()
-		updateUsage(os.Stderr, fs)
+		fmt.Fprintln(os.Stderr, core.SanitizeText(msg+" (see 'toktop update --help')"))
 		return exitUsage
 	}
 	args = rest
@@ -123,14 +121,13 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 		return versionStatus(out)
 	}
 	if parseErr != nil {
-		// Reported here rather than by the package, so the message and the
-		// usage screen under it both use the long flag spelling.
+		// Reported here rather than by the package, so the message uses
+		// the long flag spelling.
 		msg := "toktop update: " + flagParseError(parseErr) + flagSuggestion(unknownFlagName(parseErr), fs)
 		if isJSONFormat(mode) {
 			return usageError(mode, msg, "see 'toktop update --help'")
 		}
-		fmt.Fprintln(os.Stderr, msg)
-		updateUsage(os.Stderr, fs)
+		fmt.Fprintln(os.Stderr, core.SanitizeText(msg+" (see 'toktop update --help')"))
 		return exitUsage
 	}
 	if fs.NArg() > 0 {
@@ -149,8 +146,7 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 		if isJSONFormat(mode) {
 			return usageError(mode, msg, "see 'toktop update --help'")
 		}
-		fmt.Fprintln(os.Stderr, msg)
-		updateUsage(os.Stderr, fs)
+		fmt.Fprintln(os.Stderr, core.SanitizeText(msg+" (see 'toktop update --help')"))
 		return exitUsage
 	}
 
@@ -167,8 +163,7 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 		if isJSONFormat(mode) {
 			return usageError(mode, msg, "see 'toktop update --help'")
 		}
-		fmt.Fprintln(os.Stderr, msg)
-		updateUsage(os.Stderr, fs)
+		fmt.Fprintln(os.Stderr, core.SanitizeText(msg+" (see 'toktop update --help')"))
 		return exitUsage
 	}
 

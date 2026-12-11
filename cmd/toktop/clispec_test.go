@@ -240,8 +240,11 @@ func TestSubcommandJSONEnvelope(t *testing.T) {
 		}
 	}
 	_, stderr, code := runToktop(t, bin, "-o", "text", "update", "--bogus")
-	if code != exitUsage || !strings.Contains(stderr, "Usage:") {
-		t.Fatalf("-o text update --bogus = %d, want 2 and the usage screen; stderr: %s", code, stderr)
+	if code != exitUsage || !strings.Contains(stderr, "--bogus") || !strings.Contains(stderr, "toktop update --help") {
+		t.Fatalf("-o text update --bogus = %d, want 2 and one line naming the flag and the help screen; stderr: %s", code, stderr)
+	}
+	if strings.Contains(stderr, "Usage:") {
+		t.Fatalf("-o text update --bogus dumps the usage screen; stderr: %s", stderr)
 	}
 	if strings.HasPrefix(strings.TrimSpace(lastLine(stderr)), "{") {
 		t.Fatalf("-o text update --bogus ends in JSON:\n%s", stderr)

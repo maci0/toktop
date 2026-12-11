@@ -123,7 +123,7 @@ func TestHelpUsageListsEveryTopic(t *testing.T) {
 	if err := usage(&buf); err != nil {
 		t.Fatal(err)
 	}
-	want := "help [update|version|completion|schema|snapshot|dashboard]"
+	want := "help [update|version|completion|schema|snapshot|dashboard|help]"
 	if !strings.Contains(buf.String(), want) {
 		t.Fatalf("usage() help line missing %q", want)
 	}
