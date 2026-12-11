@@ -1300,6 +1300,11 @@ async function handle(request, env, started) {
     // be stored; a missing or failed asset took the failure envelope above
     // rather than inheriting the day-long image policy, so a 404 cannot stick.
     headers.set("cache-control", IMAGE_CACHE);
+    // A 304 carries no body, so it states no length: the store's own length
+    // rides only on the 200 that sent those bytes, the way the page and icon
+    // 304s state none. Forwarding it would tell a cache the fresh copy is
+    // the size of a body it did not receive.
+    if (asset.status === 304) headers.delete("content-length");
     if (request.method === "HEAD") {
       return new Response(null, { status: asset.status, headers });
     }

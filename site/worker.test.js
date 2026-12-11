@@ -2239,6 +2239,42 @@ test("image revalidation forwards If-None-Match without Accept-Encoding", async 
   expect(await res.text()).toBe("");
 });
 
+test("image 304 states no length while the 200 keeps the store's", async () => {
+  const env = {
+    ASSETS: {
+      fetch() {
+        return Promise.resolve(
+          new Response("x", {
+            status: 200,
+            headers: { etag: '"abc"', "content-length": "999" },
+          }),
+        );
+      },
+    },
+  };
+  const full = await call({}, { path: "/dashboard.png", env });
+  expect(full.headers.get("content-length")).toBe("999");
+  const revalidated = {
+    ASSETS: {
+      fetch() {
+        return Promise.resolve(
+          new Response(null, {
+            status: 304,
+            headers: { etag: '"abc"', "content-length": "999" },
+          }),
+        );
+      },
+    },
+  };
+  const res = await call(
+    { "if-none-match": '"abc"' },
+    { path: "/dashboard.png", env: revalidated },
+  );
+  expect(res.status).toBe(304);
+  expect(res.headers.get("content-length")).toBeNull();
+  expect(await res.text()).toBe("");
+});
+
 test("image revalidation forwards If-Modified-Since and returns Last-Modified", async () => {
   const stamp = "Wed, 01 Jan 2026 00:00:00 GMT";
   const env = {
