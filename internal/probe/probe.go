@@ -444,7 +444,15 @@ func postJSONKeyed(ctx context.Context, url string, body []byte, idemKey string)
 		// socket to the same host for as long as the backend stayed down.
 		defer bearer.DrainAndClose(resp.Body)
 		se := &httpStatusError{status: resp.StatusCode, err: bearer.StatusError(url, resp)}
-		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
+		// 429/503 already carried this; the rest of the transient 5xx family
+		// (500/502/504 from a gateway fronting the engine) did not, so an
+		// auto-probe tick re-POSTed a generation at a broken gateway every
+		// ProbeBackendGap for the life of the run -- each attempt counted
+		// by the gateway whether or not it generated, the same spend the
+		// 404/401/400 stamps above close for their statuses. A Retry-After
+		// the gateway sends on any of these is honored (floored and capped
+		// by parseRetryAfter); without one the floor applies.
+		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
 			se.after = parseRetryAfter(resp)
 		}
 		if resp.StatusCode == http.StatusNotFound {
@@ -459,6 +467,16 @@ func postJSONKeyed(ctx context.Context, url string, body []byte, idemKey string)
 		// signals and surfaces only the last, which is this stamp.
 		if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity {
 			se.after = retryAfterBadRequest
+		}
+		// A redirect on the generation endpoint is refused by the probe
+		// client (ErrUseLastResponse: replaying a POST could bill twice),
+		// so it surfaces here as its status. Without the floor the cadence
+		// re-POSTs the same refused generation every ProbeBackendGap for
+		// the life of the run -- the same counted-request spend the 404
+		// stamp closes, and no in-run change (the address is fixed at
+		// startup) heals it.
+		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+			se.after = retryAfterNotFound
 		}
 		return nil, se
 	}

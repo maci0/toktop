@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/maci0/toktop/internal/core"
 )
@@ -69,6 +70,46 @@ func TestRunTerminal400BacksOff(t *testing.T) {
 // only in SelectModel, so no caller can spend on an id it never vetted. The
 // families that spell neither "embed" nor "rerank" (bge, e5, gte, voyage,
 // minilm) are refused the same way.
+//
+// A transient 5xx from a gateway fronting the engine carries the same
+// Retry-After floor as 429/503: without it the auto-probe tick re-POSTs a
+// generation at the broken gateway every ProbeBackendGap for the life of the
+// run, each attempt counted whether or not it generates. A Retry-After the
+// gateway sends on the 5xx is honored through the same floor/cap.
+func TestRunTransient5xxBacksOff(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		code       int
+		retryAfter string
+		want       time.Duration
+	}{
+		{name: "internal error floors", code: http.StatusInternalServerError, want: retryAfterDefault},
+		{name: "bad gateway floors", code: http.StatusBadGateway, want: retryAfterDefault},
+		{name: "gateway timeout floors", code: http.StatusGatewayTimeout, want: retryAfterDefault},
+		{name: "honors gateway Retry-After", code: http.StatusBadGateway, retryAfter: "30", want: 30 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var n int
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				n++
+				if tc.retryAfter != "" {
+					w.Header().Set("Retry-After", tc.retryAfter)
+				}
+				w.WriteHeader(tc.code)
+				fmt.Fprint(w, `{"error":"boom"}`)
+			}))
+			defer srv.Close()
+			s := Run(context.Background(), Request{Kind: core.KindVLLM, Base: srv.URL, Model: "m"})
+			if n != 1 {
+				t.Fatalf("POSTs = %d, want 1 (no retry in-run)", n)
+			}
+			if s.OK || s.RetryAfter != tc.want {
+				t.Fatalf("%d sample = %+v, want RetryAfter %s", tc.code, s, tc.want)
+			}
+		})
+	}
+}
+
 func TestRunRefusesEmbedModel(t *testing.T) {
 	for _, model := range []string{
 		"bge-m3", "bge-large-en-v1.5", "text-embedding-3-small", "e5-base-v2",

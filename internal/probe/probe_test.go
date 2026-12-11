@@ -210,6 +210,12 @@ func TestRunDoesNotReplayRedirects(t *testing.T) {
 				if s.OK || !strings.Contains(s.Err, fmt.Sprintf("http %d", status)) {
 					t.Fatalf("redirect must surface its HTTP status: %+v", s)
 				}
+				// The refused replay is only half the spend bound: without
+				// the backoff the auto-probe cadence re-POSTs the same
+				// refused generation every ProbeBackendGap forever.
+				if s.RetryAfter != retryAfterNotFound {
+					t.Fatalf("redirect sample = %+v, want RetryAfter %s", s, retryAfterNotFound)
+				}
 			})
 		}
 	}
