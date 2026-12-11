@@ -87,7 +87,14 @@ func findAmdCards(drmRoot string) []amdCard {
 		}
 		c := amdCard{dir: card}
 		if b, err := os.ReadFile(filepath.Join(dev, "product_name")); err == nil {
-			c.name = core.ModelName(string(b))
+			// The board name is firmware text: a name written in another
+			// encoding reaches ModelName as bytes, whose ill-formed
+			// sequences it drops silently, so a Latin-1 name read as
+			// "caf" with no mark of the loss. Converting at this
+			// boundary the way sysmon.kernelText and the remote vitals
+			// reader do marks each unreadable byte U+FFFD, which
+			// ModelName then keeps whole.
+			c.name = core.ModelName(strings.ToValidUTF8(string(b), "\uFFFD"))
 		}
 		out = append(out, c)
 	}

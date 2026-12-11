@@ -9,6 +9,8 @@ import (
 	"testing"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // FuzzRedactAnyUserHome drives the account-agnostic home redactor with
@@ -164,9 +166,13 @@ func assertNoHomeInvented(t *testing.T, msg, got string) {
 // indexFold, so a change to the fold's boundary rules cannot quietly make
 // this assertion agree with it.
 func foldIsAccountAt(msg string) bool {
-	scan := strings.ToLower(normalizeSpelling(msg))
+	// The fold composes to NFC on every platform now (a peer's decomposed
+	// spelling is the same account), so this plainer reading composes too:
+	// reading the raw spelling here would call a decomposed home no
+	// account and fail the fold for removing the name it correctly read.
+	scan := strings.ToLower(norm.NFC.String(msg))
 	for _, prefix := range userHomePrefixes {
-		lower := strings.ToLower(normalizeSpelling(prefix))
+		lower := strings.ToLower(norm.NFC.String(prefix))
 		for at := 0; at+len(lower) <= len(scan); {
 			i := strings.Index(scan[at:], lower)
 			if i < 0 {

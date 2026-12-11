@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 func TestRedactHomeFoldsEveryOccurrence(t *testing.T) {
@@ -215,6 +217,25 @@ func TestRedactUserHomeFoldsEveryOccurrence(t *testing.T) {
 	msg := "read /home/me/.bashrc, write /home/me/.profile"
 	if got := RedactUserHome("me", msg); strings.Contains(got, "/home/me") {
 		t.Errorf("RedactUserHome(%q) = %q, want every occurrence folded", msg, got)
+	}
+}
+
+// A peer on a normalization-insensitive filesystem reports the home under
+// its decomposed spelling while the caller read the composed account from
+// the ssh target. Off macOS the platform spelling fold is the identity, so
+// the byte fold missed it and the account reached the log whole.
+func TestRedactUserHomeFoldsDecomposedSpelling(t *testing.T) {
+	user := "café" // NFC: U+00E9
+	msg := "/home/" + norm.NFD.String(user) + "/.bashrc: No such file"
+	got := RedactUserHome(user, msg)
+	if got != "~/.bashrc: No such file" {
+		t.Errorf("RedactUserHome(%q, %q) = %q, want the decomposed home folded", user, msg, got)
+	}
+	if got := RedactAnyUserHome(msg); got != "~/.bashrc: No such file" {
+		t.Errorf("RedactAnyUserHome(%q) = %q, want the decomposed home folded", msg, got)
+	}
+	if msg := "café closed"; RedactAnyUserHome(msg) != msg {
+		t.Errorf("RedactAnyUserHome(%q) rewrote composed text with no home", msg)
 	}
 }
 

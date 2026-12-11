@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // lookupFoldsCase reports whether this platform's file systems match a path
@@ -109,7 +111,17 @@ var userHomePrefixes = []string{
 // Case and Unicode normalization are folded whatever the local platform does
 // with names, because the peer's platform is not the local one: the account
 // being hidden is the same account spelled a case away, and a fold that
-// missed it would leave the name in the text it exists to remove.
+// missed it would leave the name in the text it exists to remove. The
+// normalization here is always NFC, not the platform spelling fold
+// normalizeSpelling: that fold is the identity off macOS, where byte-equal
+// paths are different files, but the peer who wrote msg is not this host.
+// On Linux a peer's "/home/café" spelled decomposed (e + U+0301, the form a
+// macOS peer's filesystem returns) beside the composed account the caller
+// read from its ssh target survived every prefix fold and reached the log
+// whole. Composing the scan changes only the bytes of a message that names
+// the account, and a message naming no such home comes back composed:
+// composing is the identity on already-composed text, which is what every
+// producer here writes.
 func RedactUserHome(user, msg string) string {
 	// A user is one path component. A name carrying a separator or a volume
 	// would fold text the account never named, and the empty name is not an
@@ -120,8 +132,8 @@ func RedactUserHome(user, msg string) string {
 	if strings.ContainsAny(user, `/\:`) {
 		return msg
 	}
-	spelled := normalizeSpelling(user)
-	scan := normalizeSpelling(msg)
+	spelled := norm.NFC.String(user)
+	scan := norm.NFC.String(msg)
 	for _, prefix := range userHomePrefixes {
 		scan = foldUserHomePrefix(scan, prefix+spelled)
 	}
@@ -140,7 +152,13 @@ func RedactUserHome(user, msg string) string {
 // The account is read off the path rather than supplied, so a home the local
 // account's is not a prefix of still folds. Case and Unicode normalization
 // fold for the same reason RedactUserHome folds them: the platform the path
-// was written on is not knowable from here.
+// was written on is not knowable from here. The normalization is always
+// NFC, not the platform spelling fold, for the same reason RedactUserHome
+// states: off macOS the identity fold left a decomposed account in the
+// message whole. The account is read out of the composed scan, so its
+// length and boundary are measured in the form the fold writes, and a
+// message naming no home comes back composed, which changes nothing a
+// composed producer wrote.
 //
 // The prefixes overlap, /home/ being the tail of /export/home/ and
 // /nfs/home/, and folding one of them leaves a "~" with the rest of the path
@@ -155,7 +173,7 @@ func RedactAnyUserHome(msg string) string {
 	if msg == "" {
 		return msg
 	}
-	scan := normalizeSpelling(msg)
+	scan := norm.NFC.String(msg)
 	// Every pass that changes scan shrinks it: a fold replaces a prefix and
 	// its account name (at least the prefix plus one name byte) with one
 	// "~", so a changing pass is shorter by at least one byte and passes

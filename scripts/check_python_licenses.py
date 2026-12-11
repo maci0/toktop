@@ -47,7 +47,7 @@ def table_spdx() -> dict[str, str]:
         Mapping of normalized pin name to its tabled SPDX value.
     """
     table: dict[str, str] = {}
-    for line in Path("docs/DEPENDENCIES.md").read_text().splitlines():
+    for line in Path("docs/DEPENDENCIES.md").read_text(encoding="utf-8").splitlines():
         if not line.strip().startswith("|"):
             continue
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
@@ -114,7 +114,7 @@ def installed_spdx(site: Path) -> dict[str, str]:
     """
     found: dict[str, str] = {}
     for meta in sorted(site.glob("*.dist-info/METADATA")):
-        text = meta.read_text(errors="replace")
+        text = meta.read_text(encoding="utf-8", errors="replace")
         name_m = re.search(r"^Name:\s*(.+)$", text, re.MULTILINE)
         if not name_m:
             continue
