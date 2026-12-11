@@ -33,10 +33,12 @@ type Server struct {
 	now   func() time.Time // event stamps; defaults to time.Now. I/O deadlines stay wall-clock.
 	// reqSeq names the requests that arrive without an X-Request-Id, so a
 	// replay of the same requests mints the same ids. Zero value is ready.
-	reqSeq atomic.Uint64
-	srv    http.Server
-	ln     net.Listener
-	addr   string
+	reqSeq  atomic.Uint64
+	serveMu sync.Mutex
+	served  bool
+	srv     http.Server
+	ln      net.Listener
+	addr    string
 	// hostGuard refuses a request whose Host names something other than the
 	// loopback interface, and is nil when the listener was bound wider (an
 	// explicit --ingest on a routable address), where the host is whatever
@@ -193,8 +195,25 @@ func (s *Server) instant() time.Time {
 // Addr returns the actual bound address (useful when starting on :0).
 func (s *Server) Addr() string { return s.addr }
 
+// errServeInProgress is what a second concurrent Serve is refused with. A
+// Server is built for one serve: its listener, request sequence and health
+// latches all belong to that one.
+var errServeInProgress = errors.New("ingest: already serving")
+
 // Serve runs the ingest endpoint until Close. A Close from any goroutine is
 // reported as a nil error, since that is how a run ends.
+//
+// A second Serve while the first is live is refused with
+// errServeInProgress and starts nothing. http.Server.Serve accepts on the
+// same listener from every goroutine that calls it, so two loops would
+// divide one endpoint's requests between them: each accept loop's error
+// handling and connection accounting interleave on one http.Server, a
+// Close can return while the other loop still accepts, and a restart
+// attempt after Close revives a listener the caller believes stopped. This
+// is the claim internal/collector's Run takes, for the same reason and over
+// the same kind of state. The claim is never released: a Server is built
+// once per endpoint (newServer binds its listener), so a Serve after the
+// first one returned is refused rather than reviving a closed listener.
 //
 // Any other failure ends the endpoint for good, so it is audited here rather
 // than left to the caller: an accept error that only reached an ad hoc
@@ -202,6 +221,13 @@ func (s *Server) Addr() string { return s.addr }
 // line has, and under the alt screen a feed that stops accepting is a feed
 // that silently stops.
 func (s *Server) Serve() error {
+	s.serveMu.Lock()
+	if s.served {
+		s.serveMu.Unlock()
+		return errServeInProgress
+	}
+	s.served = true
+	s.serveMu.Unlock()
 	err := s.srv.Serve(s.ln)
 	if err == http.ErrServerClosed {
 		return nil

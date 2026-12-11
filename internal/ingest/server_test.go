@@ -3646,6 +3646,68 @@ func TestServeCloseIsNotAudited(t *testing.T) {
 	}
 }
 
+// A second Serve is a rerun of the operation, not a resume: http.Server.Serve
+// would accept on the same listener from the second goroutine too, dividing
+// the endpoint between two loops, and a Serve after Close would revive a
+// listener the caller believes stopped. Both are refused promptly with the
+// already-serving error, exactly as a second collector Run is.
+func TestServeSecondConcurrentRefused(t *testing.T) {
+	s, err := newServer("127.0.0.1:0", &memRecorder{}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := make(chan error, 1)
+	go func() { first <- s.Serve() }()
+	// Same settle as TestServeCloseIsNotAudited: the second Serve is only a
+	// duplicate once the first owns the listener.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		conn, err := net.DialTimeout("tcp", s.Addr(), 100*time.Millisecond)
+		if err == nil {
+			conn.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("ingest never accepted on %s: %v", s.Addr(), err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	second := make(chan error, 1)
+	go func() { second <- s.Serve() }()
+	select {
+	case err := <-second:
+		if err == nil {
+			t.Fatal("second concurrent Serve = nil, want the already-serving refusal")
+		}
+		if !strings.Contains(err.Error(), "already serving") {
+			t.Fatalf("second concurrent Serve = %v, want already serving", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("second concurrent Serve blocked instead of refusing")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-first:
+		if err != nil {
+			t.Fatalf("first Serve after Close = %v, want nil", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("first Serve did not return after Close")
+	}
+	third := make(chan error, 1)
+	go func() { third <- s.Serve() }()
+	select {
+	case err := <-third:
+		if err == nil {
+			t.Fatal("Serve after Close = nil, want the already-serving refusal")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Serve after Close blocked instead of refusing")
+	}
+}
+
 // The refusal is the one failure mode where the depth matters: a wall of
 // identical 503s says the endpoint is refusing, and in_flight beside the cap
 // says whether it is one stalled sender or the cap itself.
