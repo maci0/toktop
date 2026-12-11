@@ -43,7 +43,7 @@ func microagentElapsedMs(line []byte) int {
 	var rec struct {
 		ElapsedMs int `json:"elapsed_ms"`
 	}
-	if err := json.Unmarshal(bytes.TrimSpace(line), &rec); err != nil {
+	if err := json.Unmarshal(bytes.TrimPrefix(bytes.TrimSpace(line), utf8BOM), &rec); err != nil {
 		return 0
 	}
 	return rec.ElapsedMs

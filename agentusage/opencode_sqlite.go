@@ -210,7 +210,7 @@ func (o openCodeUntimedSource) sessionsTx(ctx context.Context, tx *sql.Tx, dirs 
 		if eventID {
 			eventKind = "(" + eventKind + ") AND m.id IS NOT NULL"
 		}
-		if !o.sessionsTxTotals(ctx, tx, dirs, fold, sessionTable, eventKind, untimed, counts) {
+		if !o.sessionsTxTotals(ctx, tx, dirs, fold, sessionTable, untimed, eventKind, counts) {
 			return nil, false
 		}
 		if !o.sessionsTxContexts(ctx, tx, dirs, fold, sessionTable, untimed, contextKind(eventKind, sequenced, baseline, eventID), eventID, contexts) {
@@ -259,7 +259,7 @@ func contextKind(eventKind string, sequenced, baseline, eventID bool) string {
 
 // sessionsTxTotals fills counts with each session's summed counters. False
 // (already audited) means the read failed and no snapshot is usable.
-func (o openCodeUntimedSource) sessionsTxTotals(ctx context.Context, tx *sql.Tx, dirs []string, fold bool, sessionTable, eventKind, untimed string, counts map[string]sessionCounts) bool {
+func (o openCodeUntimedSource) sessionsTxTotals(ctx context.Context, tx *sql.Tx, dirs []string, fold bool, sessionTable, untimed, eventKind string, counts map[string]sessionCounts) bool {
 	query := fmt.Sprintf(`SELECT session.id,
 		COALESCE(CAST(SUM(MAX(CAST(%s AS REAL), 0)) AS INTEGER), 0),
 		COALESCE(CAST(SUM(MAX(CAST(%s AS REAL), 0)) AS INTEGER), 0),
@@ -268,7 +268,7 @@ func (o openCodeUntimedSource) sessionsTxTotals(ctx context.Context, tx *sql.Tx,
 		AND %s AND %s
 		WHERE %s
 		GROUP BY session.id`, jsonToken("$.tokens.output"), jsonToken("$.tokens.input"), jsonToken("$.tokens.reasoning"),
-		sessionTable, eventKind, untimed, directoryPred(len(dirs), fold))
+		sessionTable, untimed, eventKind, directoryPred(len(dirs), fold))
 	query = openCodeV2BoundCounters(query)
 	rows, err := tx.QueryContext(ctx, query, dirArgs(dirs, fold)...)
 	if err != nil {

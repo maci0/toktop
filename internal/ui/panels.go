@@ -387,7 +387,7 @@ func probeOutcome(p core.ProbeSample, w int) string {
 		// probe did not land.
 		out := wrap(fgRun(cRed), "failed") // styleBad run, memoized
 		if msg := strings.TrimSpace(core.SanitizeText(p.Err)); msg != "" {
-			out += " " + dim(shorten(msg, max(w-24, 8)))
+			out += " " + dim(shorten(msg, max(w-9, 8)))
 		}
 		return out
 	}
