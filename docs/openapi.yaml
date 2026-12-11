@@ -47,7 +47,13 @@ info:
 
     An unknown path answers 404 naming every served endpoint and the methods
     each one takes; a wrong method on a served path answers 405 with an `Allow`
-    header and a body naming the path and the methods it takes.
+    header and a body naming the path and the methods it takes. The one
+    exception is an asterisk-form request (`OPTIONS *`), which names no path:
+    net/http answers it itself, before any handler here runs, with a bare
+    `200` and no body and no header this spec declares -- no `Allow`, no
+    `Cache-Control`, no `X-Request-Id`. A discovery probe that reads one for
+    the methods this port takes learns nothing from it and has to ask a served
+    path instead.
 
     Every answer a handler gives carries the same set of security headers,
     set ahead of routing so the answers a client handles least are covered

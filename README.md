@@ -512,7 +512,10 @@ closes DNS rebinding: a rebound page is same-origin with the endpoint, so
 the browser sends no `Origin` at all. An endpoint bound off loopback with
 `--ingest` applies no such rule, because its peers reach it under whatever
 name they use for the machine. Wrong methods on these paths answer `405` with
-`Allow` and a body naming the path and the methods it takes. A handler panic
+`Allow` and a body naming the path and the methods it takes. The one
+pathless exception is an asterisk-form `OPTIONS *`, which the Go runtime
+answers itself with a bare `200` carrying no `Allow`, `Cache-Control` or
+`X-Request-Id`. A handler panic
 answers `500` with `internal error` and nothing else, so a sender sees that
 there was a fault and no detail of it; the ERROR line on the server names the
 panic.

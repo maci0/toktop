@@ -46,3 +46,17 @@ func TestRuntimeBadRequestIsGivenOnAProbePath(t *testing.T) {
 		t.Errorf("an unparseable request line to %s answered %d, want 400", healthPath, got)
 	}
 }
+
+// An asterisk-form OPTIONS names no path, so no operation declares it; the
+// runtime answers it itself with a bare 200, and the spec's server description
+// is the one place that says so. The description naming it is what keeps a
+// generated client from treating the 200 as an answer any operation gives.
+func TestAsteriskOptionsIsTheRuntimesBare200(t *testing.T) {
+	s := startIngest(t, &memRecorder{})
+	if got := rawStatus(t, s, "OPTIONS * HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n"); got != http.StatusOK {
+		t.Fatalf("an asterisk-form OPTIONS answered %d, want the runtime bare 200", got)
+	}
+	if !strings.Contains(openapiDescription(t), "OPTIONS *") {
+		t.Error("docs/openapi.yaml does not name the asterisk-form answer its server description states for OPTIONS *")
+	}
+}
