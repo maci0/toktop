@@ -615,7 +615,8 @@ func TestWarnIgnoredXDGHome(t *testing.T) {
 		{name: "unset passes", opencodeDB: true, sshTarget: true, agents: true},
 		{name: "absolute passes", opencodeDB: true, sshTarget: true, agents: true, dataHome: abs, configHome: abs, kimiHome: kimiHome},
 		{name: "relative data home is named", opencodeDB: true, dataHome: "share", wantStderr: []string{"$XDG_DATA_HOME", "each agent's working directory"}},
-		{name: "absolute database bypasses data home", opencodeDB: true, dataHome: "share", dbPath: filepath.Join(abs, "custom.db")},
+		{name: "absolute database bypasses data home", opencodeDB: true, dataHome: "share", dbPath: filepath.Join(abs, "custom.db"), wantStderr: []string{"$OPENCODE_DB", "$XDG_DATA_HOME", "not read"}},
+		{name: "absolute database with absolute data home names data home unread", opencodeDB: true, dataHome: abs, dbPath: filepath.Join(abs, "custom.db"), wantStderr: []string{"$OPENCODE_DB", "$XDG_DATA_HOME", "not read"}},
 		{name: "memory database bypasses data home and is named", opencodeDB: true, dataHome: "share", dbPath: ":memory:", wantStderr: []string{"$OPENCODE_DB", ":memory:"}},
 		{name: "relative config home is named", sshTarget: true, configHome: "cfg", wantStderr: []string{"$XDG_CONFIG_HOME"}},
 		{name: "relative kimi home is named", agents: true, kimiHome: "kimi", wantStderr: []string{"$KIMI_CODE_HOME"}},
@@ -1559,6 +1560,9 @@ func TestWarnUnusedEnv(t *testing.T) {
 		omni       string
 		bearer     string
 		logLevel   string
+		gauntlet   string
+		kimi       string
+		opencodeDB string
 		wantSub    string
 	}{
 		{name: "unset is silent"},
@@ -1575,6 +1579,13 @@ func TestWarnUnusedEnv(t *testing.T) {
 		{name: "log level with no-ingest but a collector silent", logLevel: "warn", noIngest: true},
 		{name: "log level with ingest silent", logLevel: "warn"},
 		{name: "blank log level is the unset default", logLevel: "  ", demo: true, noIngest: true},
+		{name: "gauntlet home without agents warns", gauntlet: "/tmp/g", wantSub: "GAUNTLET_HOME"},
+		{name: "gauntlet home with agents silent", gauntlet: "/tmp/g", agents: true},
+		{name: "blank gauntlet home without agents silent", gauntlet: "  "},
+		{name: "kimi home without agents warns", kimi: "/tmp/k", wantSub: "KIMI_CODE_HOME"},
+		{name: "kimi home with agents silent", kimi: "/tmp/k", agents: true},
+		{name: "opencode db without agents warns", opencodeDB: "/tmp/x.db", wantSub: "OPENCODE_DB"},
+		{name: "opencode db with agents silent", opencodeDB: "/tmp/x.db", agents: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1582,6 +1593,9 @@ func TestWarnUnusedEnv(t *testing.T) {
 			t.Setenv("OMNIROUTE_API_KEY", tt.omni)
 			t.Setenv("TOKTOP_BEARER", tt.bearer)
 			t.Setenv("TOKTOP_LOG_LEVEL", tt.logLevel)
+			t.Setenv("GAUNTLET_HOME", tt.gauntlet)
+			t.Setenv("KIMI_CODE_HOME", tt.kimi)
+			t.Setenv("OPENCODE_DB", tt.opencodeDB)
 			got := captureStderr(t, func() {
 				warnUnusedEnv(tt.bearerFlag, tt.demo, tt.noIngest, tt.agents, tt.nAdd, tt.nRemote)
 			})

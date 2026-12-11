@@ -154,6 +154,24 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 		return exitUsage
 	}
 
+	// The subcommand validates the environment it reads the way the
+	// top-level command does: an unknown TOKTOP_* name is named rather than
+	// silently ignored, and a set-but-invalid $TOKTOP_LOG_LEVEL is refused
+	// rather than falling back to the default. Both checks are skipped
+	// above for --help/--version, which print and exit without reading
+	// either, so a capture of the help screen under a developer export
+	// stays clean.
+	warnUnknownEnv()
+	if err := validateLogLevelEnv(); err != nil {
+		msg := "toktop update: " + err.Error()
+		if isJSONFormat(mode) {
+			return usageError(mode, msg, "see 'toktop update --help'")
+		}
+		fmt.Fprintln(os.Stderr, msg)
+		updateUsage(os.Stderr, fs)
+		return exitUsage
+	}
+
 	warnBlankGitHubToken()
 
 	rel, err := selfupdate.Check(ctx, opts.repo)

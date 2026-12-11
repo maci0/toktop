@@ -67,6 +67,15 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Fixed
 
+- `toktop update` now names an unknown `TOKTOP_*` variable and refuses a
+  set-but-invalid `$TOKTOP_LOG_LEVEL` (exit 2), like the top-level command,
+  instead of silently ignoring both; `--help`/`--version` still print
+  cleanly under a developer export.
+- A run without `--agents` now names `$GAUNTLET_HOME`, `$KIMI_CODE_HOME`
+  and `$OPENCODE_DB` when set, matching the existing unused-knob warnings
+  for flags and secrets: a value exported for a `--agents` run no longer
+  reads as a broken knob in one without it. An absolute `$OPENCODE_DB`
+  likewise names `$XDG_DATA_HOME` as not read in that run.
 - An opencode store holding a failed-step event with a NULL `seq` no longer
   fails every bounded read of the agent: the retries read casts the sequence
   and drops a row with no usable one, so the well-formed events beside it

@@ -217,6 +217,12 @@ func warnIgnoredXDGHome(opencodeDB, sshTargets, agents bool) {
 	if opencodeDB && dbName == ":memory:" {
 		fmt.Fprintf(os.Stderr, "toktop: $%s is :memory:; opencode's session database cannot be read from memory, so opencode reports no tokens\n", agentusage.OpenCodeDBEnv)
 	}
+	// An absolute $OPENCODE_DB bypasses $XDG_DATA_HOME entirely, so the
+	// data home is not read in that run; a relative one is named only
+	// in its consequence below.
+	if opencodeDB && dbName != "" && strings.TrimSpace(os.Getenv(agentusage.XDGDataHomeEnv)) != "" && filepath.IsAbs(dbName) {
+		fmt.Fprintf(os.Stderr, "toktop: $%s is absolute; $%s is not read\n", agentusage.OpenCodeDBEnv, agentusage.XDGDataHomeEnv)
+	}
 	if data := strings.TrimSpace(os.Getenv(agentusage.XDGDataHomeEnv)); opencodeDB && data != "" && !filepath.IsAbs(data) && !filepath.IsAbs(dbName) && dbName != ":memory:" {
 		fmt.Fprintf(os.Stderr, "toktop: $%s is relative; OpenCode databases resolve from each agent's working directory\n", agentusage.XDGDataHomeEnv)
 	}
@@ -288,9 +294,23 @@ func warnMissingKimiStore() {
 		agentusage.KimiHomeEnv, core.RedactHome(store))
 }
 
-// warnUnusedEnv names secret and log-level variables that are set but will
-// not be read in this mode, matching warnIgnoredFlags for the flag form.
+// warnUnusedEnv names variables set but not read in this mode, matching
+// warnIgnoredFlags for the flag form. Secrets and the log level were the
+// first classes; the agent-store overrides that only --agents reads follow
+// the same rule, because a value exported for a --agents run silently does
+// nothing in one without it and reads as a broken knob. Only the names
+// specific to this program are listed: XDG_DATA_HOME and SSH_AUTH_SOCK are
+// set by ordinary shells for other tools, so naming them in every plain
+// run would warn about a correct environment. Trimmed like every reader: a
+// blank value reads as unset, so it is not warned about.
 func warnUnusedEnv(bearerFlag, demo, noIngest, agents bool, nAdd, nRemote int) {
+	if !agents {
+		for _, name := range []string{agentusage.GauntletHomeEnv, agentusage.KimiHomeEnv, agentusage.OpenCodeDBEnv} {
+			if strings.TrimSpace(os.Getenv(name)) != "" {
+				fmt.Fprintf(os.Stderr, "toktop: $%s has no effect without --agents\n", name)
+			}
+		}
+	}
 	if demo || nRemote == 0 {
 		if os.Getenv(remote.PasswordEnv) != "" {
 			if demo {
