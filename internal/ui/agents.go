@@ -69,7 +69,7 @@ const (
 // locale "2 agents" beside Arabic-digit rates would mix scripts in one row.
 func agentCountLabel(n int) string {
 	if n == 1 {
-		return "1 agent"
+		return fmtInt(1) + " agent"
 	}
 	return fmtInt(int64(n)) + " agents"
 }
