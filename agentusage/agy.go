@@ -211,8 +211,6 @@ func loadAgyHistory(path string) (map[string]string, bool) {
 		auditIndexRead(path, err)
 		return nil, false
 	}
-	defer r.Close()
-	defer f.Close()
 	sc := bufio.NewScanner(io.LimitReader(f, agyIndexCap))
 	sc.Buffer(make([]byte, 0, appendReaderBytes), agyHistoryLineMax)
 	ids := map[string]string{}
@@ -232,6 +230,22 @@ func loadAgyHistory(path string) (map[string]string, bool) {
 	}
 	if err := sc.Err(); err != nil {
 		auditIndexRead(path, err)
+		f.Close()
+		r.Close()
+		return nil, false
+	}
+	// A Close on a network or FUSE mount is where a delayed read error
+	// surfaces; an index read short by that error would drop the ids at
+	// the end and attribute the rest as if whole, so a close failure is
+	// an unreadable index, audited like a scan failure. Both closes run:
+	// skipping the root's on a file failure would leak it on this path.
+	if cerr := f.Close(); cerr != nil {
+		auditIndexRead(path, cerr)
+		r.Close()
+		return nil, false
+	}
+	if cerr := r.Close(); cerr != nil {
+		auditIndexRead(path, cerr)
 		return nil, false
 	}
 	noteIndexReadOK(path)
@@ -249,8 +263,14 @@ func loadAgyLast(path string) (map[string]string, bool) {
 		return nil, false
 	}
 	defer r.Close()
-	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, agyIndexCap+1))
+	// A Close on a network or FUSE mount is where a delayed read error
+	// surfaces; returning possibly truncated bytes would present a
+	// partial index as a whole one, so a close failure is unreadable,
+	// audited like a read failure (rooted.go's readRootedCapped rule).
+	if cerr := f.Close(); cerr != nil && err == nil {
+		err = cerr
+	}
 	if err != nil {
 		auditIndexRead(path, err)
 		return nil, false

@@ -116,7 +116,7 @@ func TestTrimASCIIWSNoAllocWhenUnpadded(t *testing.T) {
 	if got := TrimASCIIWS(already); got != already {
 		t.Fatalf("TrimASCIIWS(%q) = %q, want it unchanged", already, got)
 	}
-	if allocs := testing.AllocsPerRun(100, func() { TrimASCIIWS(already) }); allocs != 0 {
+	if allocs := testing.AllocsPerRun(100, func() { _ = TrimASCIIWS(already) }); allocs != 0 {
 		t.Errorf("TrimASCIIWS on an unpadded path allocated %.1f times, want 0", allocs)
 	}
 }

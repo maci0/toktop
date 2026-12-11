@@ -596,7 +596,11 @@ def render(src: str, out: str, scale: int, cols: int, rows: int) -> None:
             )
             x += 1
 
-    img.save(out)
+    try:
+        img.save(out)
+    except OSError as e:
+        print(f"screenshot.py: {out}: {e}", file=sys.stderr)
+        raise SystemExit(1) from e
     print(f"{out}: {img.width}x{img.height} from {cols}x{rows} cells")
     record_faces(font_path, font_bold_path, faces, fallback_paths, fallbacks)
 

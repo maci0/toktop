@@ -36,9 +36,14 @@ func fileChecksum(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
 	h := sha256.New()
 	n, err := io.Copy(h, io.LimitReader(f, maxAssetBytes+1))
+	// A Close on a network or FUSE mount is where a delayed read error
+	// surfaces; hashing possibly truncated bytes would compare an
+	// incomplete file as current, so a close failure is a failed read.
+	if cerr := f.Close(); cerr != nil && err == nil {
+		err = cerr
+	}
 	if err != nil {
 		return "", err
 	}
