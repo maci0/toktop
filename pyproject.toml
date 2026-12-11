@@ -32,17 +32,24 @@ required-version = ">=0.16.4"
 #
 # T20 is the one group left out, and it is the one the tree cannot pass:
 # this is a command-line renderer whose output is the product, and T20 flags
-# every print, which is how a CLI talks. The docstring (D), trailing comma
-# (COM), annotation-only import (TCH) and copyright (CPY) sets are all
-# selected; the convention note below is what lets D run without a
+# every print, which is how a CLI talks. DOC (pydoclint) is left out for a
+# different reason: it is preview-only, so selecting it without preview
+# warns on every run and checks nothing (measured: 14 DOC201/DOC501 findings
+# under --preview, which are docstring-completeness rewrites, not defects).
+# DJ (Django), PT (pytest-style) and PL (Pylint, spelled as its PLC/PLE/PLR/
+# PLW subgroups below is not enough on its own: the parent prefix also gates
+# the groups' umbrella) pass today measured with each forced on, so they are
+# selected rather than left at ruff's default set. The docstring (D),
+# trailing comma (COM), annotation-only import (TCH) and copyright (CPY) sets
+# are all selected; the convention note below is what lets D run without a
 # mutual-exclusion warning.
 select = [
     "A", "AIR", "ANN", "ARG", "ASYNC", "B", "BLE", "C4", "COM", "C90", "CPY", "D",
-    "DTZ", "E", "EM", "ERA", "EXE", "F", "FA", "FAST", "FBT", "FIX", "FLY",
+    "DJ", "DTZ", "E", "EM", "ERA", "EXE", "F", "FA", "FAST", "FBT", "FIX", "FLY",
     "FURB", "G", "I", "ICN", "INP", "INT", "ISC", "LOG", "N", "NPY", "PD", "PERF",
-    "PGH", "PIE", "PLC", "PLE", "PLR", "PLW", "PTH", "PYI", "Q", "RET", "RSE",
-    "RUF", "S", "SIM", "SLF", "SLOT", "T10", "TC", "TCH", "TD", "TID", "TRY",
-    "UP", "W", "YTT",
+    "PGH", "PIE", "PL", "PLC", "PLE", "PLR", "PLW", "PT", "PTH", "PYI", "Q",
+    "RET", "RSE", "RUF", "S", "SIM", "SLF", "SLOT", "T10", "TC", "TCH", "TD",
+    "TID", "TRY", "UP", "W", "YTT",
 ]
 # COM812 wants a trailing comma on the last element of a multi-line call, and
 # black decides that instead. Selected together, ruff prints a conflict

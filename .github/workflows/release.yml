@@ -164,7 +164,8 @@ jobs:
           # build rather than as a renamed artifact.
           bin="./$(make --no-print-directory host-dist VERSION="$VERSION")"
           echo "smoke test: $bin"
-          test "$("$bin" --version)" = "toktop $VERSION"
+          version_out="$("$bin" --version)"
+          test "$version_out" = "toktop $VERSION"
           set +e
           smoke="$("$bin" --agents --opencode-db --once --demo --frames 1 --no-hot-reload 2>&1)"
           status=$?

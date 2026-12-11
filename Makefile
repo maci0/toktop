@@ -325,6 +325,17 @@ COMPLETION_SHELLS := bash zsh fish
 # releases carrying the flags above, for the same reason.
 SHELLCHECK_MIN := 0.10.0
 SHELLCHECK     := shellcheck
+# Optional shellcheck checks both shell gates enable, measured against the
+# tree: avoid-negated-conditions, avoid-nullary-conditions,
+# check-extra-masked-returns, check-set-e-suppressed,
+# check-unassigned-uppercase, deprecate-which, quote-safe-variables and
+# useless-use-of-cat pass on the generated bash completion and on every
+# workflow run block. The three left off are style rewrites the tree does
+# not pass (require-double-brackets, require-variable-braces) and
+# add-default-case, which the completion's case statements would need a
+# default clause for. One string so check-shell and check-workflow-shell
+# cannot drift onto different rule sets.
+SHELLCHECK_ENABLE := avoid-negated-conditions,avoid-nullary-conditions,check-extra-masked-returns,check-set-e-suppressed,check-unassigned-uppercase,deprecate-which,quote-safe-variables,useless-use-of-cat
 ZSH_MIN        := 5.0.0
 ZSH            := zsh
 FISH_MIN       := 3.0.0
@@ -1880,6 +1891,11 @@ check-install-prefix: ## fail if PREFIX resolves to no installable prefix on a p
 # locally and remotely.
 # Every non-jsonc YAML document in the tree, so a new one has to be added here
 # deliberately rather than linting by accident on whatever a glob returned.
+# check-yaml refuses a tree where a YAML file exists outside this list, so
+# the deliberate choice cannot silently become an uncovered document: a new
+# contract file added beside the OpenAPI documents is named here or the gate
+# fails, instead of shipping unlinted while the gate reports a pass over the
+# files it was told about.
 YAML_FILES := $(WORKFLOWS) .github/dependabot.yml docs/openapi.yaml docs/openapi-site.yaml
 
 # Three shell scripts ship from this tree, one per shell in $(COMPLETION_SHELLS),
@@ -1926,7 +1942,7 @@ check-shell: ## analyze the bash, zsh and fish completion scripts 'toktop comple
 	@for shell in $(COMPLETION_SHELLS); do \
 		$(GO) run -mod=readonly $(GOTAGS) $(CMD) completion $$shell > $(DIST)/completion.$$shell || exit 1; \
 	done
-	@$(SHELLCHECK) $(DIST)/completion.bash
+	@$(SHELLCHECK) --enable=$(SHELLCHECK_ENABLE) $(DIST)/completion.bash
 	@$(ZSH) -n $(DIST)/completion.zsh
 	@$(FISH) --no-execute $(DIST)/completion.fish
 
@@ -1952,8 +1968,12 @@ check-shell: ## analyze the bash, zsh and fish completion scripts 'toktop comple
 # and the workflows' helpers are all called bare. check-unassigned-uppercase
 # is on for the same reason SC2154 is off: it warns on a read of an uppercase
 # name nothing assigned, which is a typo (GITHUB_OUTPU) even when the correct
-# spelling arrives from env. Every other default check applies, and
-# `make check` and CI run this the same way they run check-shell.
+# spelling arrives from env. The rest of $(SHELLCHECK_ENABLE) is on for the
+# same measured reason: check-extra-masked-returns caught a command
+# substitution masking a failing binary's exit status in the release smoke
+# test, which is now spelled as its own assignment. Every other default
+# check applies, and `make check` and CI run this the same way they run
+# check-shell.
 .PHONY: check-workflow-shell
 check-workflow-shell: ## run shellcheck over the bash in every workflow 'run:' block
 	@command -v $(SHELLCHECK) >/dev/null 2>&1 || { \
@@ -1976,13 +1996,21 @@ check-workflow-shell: ## run shellcheck over the bash in every workflow 'run:' b
 		echo "make check-workflow-shell: no 'run:' block extracted from $(WORKFLOWS); the extractor is not reading what CI runs" >&2; \
 		exit 1; \
 	fi; \
-	$(SHELLCHECK) -e SC2154 --enable=check-set-e-suppressed,check-unassigned-uppercase "$$@"
+	$(SHELLCHECK) -e SC2154 --enable=$(SHELLCHECK_ENABLE) "$$@"
 	@rm -rf $(WF_SHELL_DIR)
 
 .PHONY: check-yaml
 check-yaml: ## fail if a workflow, .github/dependabot.yml, docs/openapi.yaml or docs/openapi-site.yaml is invalid YAML or breaks the .yamllint rule set
 	@if [ -z "$(WORKFLOWS)" ]; then \
 		echo "make check-yaml: no workflow files matched .github/workflows/*.yml or *.yaml; yamllint would lint the remaining files and pass over workflows that were never named, so refuse rather than read it as clean" >&2; \
+		exit 1; \
+	fi
+	@extra=$$(find . -path ./dist -prune -o -path ./.git -prune -o -path ./.gauntlet -prune -o -path ./.toktop-site -prune -o -path ./.scratch -prune -o -type f \( -name '*.yaml' -o -name '*.yml' \) -print | sort); \
+	for f in $(YAML_FILES); do extra=$$(printf '%s\n' "$$extra" | grep -vxF "./$$f" || true); done; \
+	if [ -n "$$extra" ]; then \
+		echo "make check-yaml: these YAML files are not in YAML_FILES, so yamllint would pass over them unlinted:" >&2; \
+		printf '  %s\n' $$extra >&2; \
+		echo "  add each one to YAML_FILES deliberately, or remove it" >&2; \
 		exit 1; \
 	fi
 	@$(MAKE) --no-print-directory scripts-env
