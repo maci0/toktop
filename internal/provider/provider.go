@@ -591,12 +591,12 @@ func classify(fam map[string]float64, m *Metrics) {
 			cnt := lower[strings.TrimSuffix(n, "_sum")+"_count"]
 			if cnt > 0 {
 				if ms := v / cnt * 1000; ms > 0 && finite(ms) { // junk means no reading; a denormal count overflows the mean
-					m.TTFTms = ms
+					m.TTFTms = core.SatTTFTms(ms)
 				}
 			}
 		case strings.Contains(n, "throughput") && core.ContainsAny(n, "gen", "generation", "decode"):
 			if v >= 0 && finite(v) {
-				m.DirectOutPS = v
+				m.DirectOutPS = core.SatTokPS(v)
 				m.HasDirectOutPS = true
 			}
 		}

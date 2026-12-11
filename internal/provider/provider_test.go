@@ -203,6 +203,23 @@ func TestClassifySaturatesAbsurdGauges(t *testing.T) {
 	if nan.HasDirectOutPS {
 		t.Errorf("DirectOutPS = %v from a NaN gauge, want no reading", nan.DirectOutPS)
 	}
+
+	// A finite but absurd gauge saturates at the core ceiling rather than
+	// reaching fmtRate and the JSON report unbounded, the SatPower rule
+	// for PowerW applied to the throughput gauge.
+	var huge Metrics
+	classify(map[string]float64{"gen_throughput": 1e300}, &huge)
+	if huge.DirectOutPS != 100_000_000 {
+		t.Errorf("DirectOutPS = %v from a 1e300 gauge, want saturated at %v", huge.DirectOutPS, float64(100_000_000))
+	}
+	var hugeTTFT Metrics
+	classify(map[string]float64{
+		"time_to_first_token_sum":   1e300,
+		"time_to_first_token_count": 1,
+	}, &hugeTTFT)
+	if hugeTTFT.TTFTms != 24*60*60*1000 {
+		t.Errorf("TTFTms = %v from a 1e300 mean, want saturated at %v", hugeTTFT.TTFTms, float64(24*60*60*1000))
+	}
 }
 
 func TestSplitMetric(t *testing.T) {

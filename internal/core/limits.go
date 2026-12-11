@@ -229,3 +229,41 @@ func SatPower(v float64) float64 {
 	}
 	return min(v, MaxSanePowerW)
 }
+
+// MaxSaneTokPS is the largest plausible engine throughput, in tokens per
+// second: no local engine generates more than a few hundred thousand tok/s
+// even in aggregate, and a metrics gauge of 1e300 has no measurement to
+// report. DirectOutPS carries no documented range, so finite() alone admits
+// any finite positive value; that value then reaches fmtRate and the JSON
+// report verbatim, the same unbounded rendering SatPower bounds for PowerW.
+// The ceiling is generous headroom over any real fleet aggregate, not a
+// description of one engine.
+const MaxSaneTokPS = 100_000_000
+
+// SatTokPS clamps an engine-reported throughput gauge into
+// [0, MaxSaneTokPS], collapsing NaN, negatives and +Inf to zero the way
+// SatPower does, so a corrupt reading reads as no throughput rather than a
+// rate no counter could have produced.
+func SatTokPS(v float64) float64 {
+	if !(v > 0) || math.IsInf(v, 0) {
+		return 0
+	}
+	return min(v, MaxSaneTokPS)
+}
+
+// MaxSaneTTFTms is the largest plausible time-to-first-token, in
+// milliseconds: a queue-backed engine can legitimately wait minutes for a
+// first token, but no request waits a day, and a mean computed as 1e300 has
+// no measurement to report. TTFTms carries no documented range, so finite()
+// alone admits it; that value then reaches fmtMs and the JSON report
+// verbatim.
+const MaxSaneTTFTms = 24 * 60 * 60 * 1000 // one day
+
+// SatTTFTms clamps an engine-reported TTFT mean into [0, MaxSaneTTFTms],
+// collapsing NaN, negatives and +Inf to zero the way SatPower does.
+func SatTTFTms(v float64) float64 {
+	if !(v > 0) || math.IsInf(v, 0) {
+		return 0
+	}
+	return min(v, MaxSaneTTFTms)
+}
