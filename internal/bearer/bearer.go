@@ -148,10 +148,6 @@ func StampCorrelation(req *http.Request) {
 // leaves that join to timestamp guessing. Exported because
 // internal/selfupdate spells it from outside this package on its non-200
 // paths; RequestID is the same read off the request before a response.
-func correlationID(resp *http.Response) string { return CorrelationID(resp) }
-
-// CorrelationID is correlationID exported for callers outside this package
-// that render a non-200 producer's own failure line (selfupdate).
 func CorrelationID(resp *http.Response) string {
 	if resp == nil || resp.Request == nil || resp.Request.Header == nil {
 		return ""

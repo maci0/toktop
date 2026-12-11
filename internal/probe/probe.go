@@ -46,7 +46,7 @@ const probeTokens = 32
 // otherwise indistinguishable from sampling noise. The reasoning shape
 // drops it with temperature, since a model refusing sampling values
 // refuses seed the same way.
-var probeSeed int64 = 0
+const probeSeed int64 = 0
 
 // probeTemp is the probe temperature. It must be 0: a seed alone does not pin
 // sampling on every engine (some ignore seed, some honor it only at temp 0),

@@ -35,12 +35,13 @@ type ollamaBodyOpts struct {
 // whose terminal frame carries the engine's own eval_count and eval_duration
 // and whose stream is NDJSON rather than SSE.
 func probeOllama(ctx context.Context, r Request, start time.Time, idemKey string) (tokens int, evalDur, ttft time.Duration, err error) {
+	seed := probeSeed
 	body, err := json.Marshal(ollamaRequest{
 		Model:   r.Model,
 		Prompt:  promptText,
 		Stream:  true,
 		Think:   false,
-		Options: ollamaBodyOpts{NumPredict: probeTokens, Temperature: probeTemp, Seed: &probeSeed},
+		Options: ollamaBodyOpts{NumPredict: probeTokens, Temperature: probeTemp, Seed: &seed},
 	})
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("encode probe request for %s: %w", r.Base, err)

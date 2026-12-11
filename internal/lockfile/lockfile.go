@@ -292,6 +292,12 @@ func newToken() string {
 // from the same process carry different tokens.
 var nextToken atomic.Uint64
 
+// lockIs reports whether the file at path still carries exactly token.
+func lockIs(path, token string) bool {
+	b, err := os.ReadFile(path)
+	return err == nil && string(b) == token
+}
+
 // holderAlive reports whether the lock at path names a holder that is still
 // running on this host. The token's pid is the only name the file carries;
 // anything this process cannot read as another process's pid — no token, a

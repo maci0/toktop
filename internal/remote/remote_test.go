@@ -1446,10 +1446,6 @@ func TestReadKnownHostsRecoversBackupStore(t *testing.T) {
 	}
 }
 
-func pinFor(host, label string) string {
-	return host + " " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(fakePublicKey(label))))
-}
-
 // A copy that could not be written is warned about once, at the write, and a
 // run that never connects again leaves the store with no copy beside it and
 // nothing further said about it: the store becomes the only record of every
@@ -1485,7 +1481,7 @@ func TestCheckStoreCopyRewritesACopyItCannotRecoverTheStore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(backupPath(path), []byte("other:22 "+pinFor("other:22", "remembered")+"\n"), 0o600); err != nil {
+			if err := os.WriteFile(backupPath(path), []byte("other:22 "+pinLine("other:22", "remembered")+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.Chtimes(backupPath(path), st.ModTime(), st.ModTime()); err != nil {
@@ -1502,7 +1498,7 @@ func TestCheckStoreCopyRewritesACopyItCannotRecoverTheStore(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "known_hosts")
-			store := map[string]string{"h:22": pinFor("h:22", "remembered")}
+			store := map[string]string{"h:22": pinLine("h:22", "remembered")}
 			if err := writeKnownHosts(path, store); err != nil {
 				t.Fatal(err)
 			}
@@ -1542,7 +1538,7 @@ func TestCheckStoreCopyRewritesACopyItCannotRecoverTheStore(t *testing.T) {
 // backed up.
 func TestCheckStoreCopyLeavesACurrentCopyAlone(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "known_hosts")
-	if err := writeKnownHosts(path, map[string]string{"h:22": pinFor("h:22", "remembered")}); err != nil {
+	if err := writeKnownHosts(path, map[string]string{"h:22": pinLine("h:22", "remembered")}); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.Stat(backupPath(path))
