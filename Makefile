@@ -1,4 +1,13 @@
 BINARY  := toktop
+# The host binary `make build` writes and run/demo execute. Windows
+# resolves a command by its PATHEXT, so a copy without .exe runs from
+# Git Bash and from nowhere else; the artifact rules spell the same
+# extension per target, and INSTALL_NAME below reuses this name.
+ifeq ($(OS),Windows_NT)
+HOST_BINARY = $(BINARY).exe
+else
+HOST_BINARY = $(BINARY)
+endif
 CMD     := ./cmd/toktop
 DIST    := dist
 VERSION ?= dev
@@ -694,15 +703,15 @@ prereqs: ## check every tool the merge gates need, naming all gaps at once
 .PHONY: build
 build: ## build the toktop binary for this host
 	@$(CHECK_VERSION)
-	CGO_ENABLED=0 $(GO) build $(GOTAGS) $(GO_BUILDFLAGS) -ldflags "$(LDFLAGS)" -o $(BINARY) $(CMD)
+	CGO_ENABLED=0 $(GO) build $(GOTAGS) $(GO_BUILDFLAGS) -ldflags "$(LDFLAGS)" -o ./$(HOST_BINARY) $(CMD)
 
 .PHONY: run
 run: build ## build, then run against local engines
-	./$(BINARY)
+	./$(HOST_BINARY)
 
 .PHONY: demo
 demo: build ## build, then run the simulated fleet
-	./$(BINARY) --demo
+	./$(HOST_BINARY) --demo
 
 # -race and -asan both link runtime/cgo. Honor CC when set; otherwise gcc,
 # then clang (Go's search order). make build keeps CGO off; only the test
@@ -1605,7 +1614,10 @@ CI_ENV_REQUIRED := \
 # absence instead: check-ci-env fails when a workflow env block names one
 # at all, and the Makefile unexports them for its own recipes. An empty
 # assignment is a value, and these keys are never in CI_ENV_REQUIRED.
-CI_ENV_ABSENT := GOROOT GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX
+# POSIXLY_CORRECT joins them: the Makefile unexports it but cannot remove
+# it from a workflow's own step environment, where an empty value still
+# switches tar, sort, grep and ls to POSIX option parsing.
+CI_ENV_ABSENT := GOROOT GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX POSIXLY_CORRECT
 
 .PHONY: check-ci-env
 check-ci-env: ## fail unless every workflow env block pins the build inputs the Makefile exports
@@ -2317,7 +2329,7 @@ clean: ## remove build artifacts, keeping the site deploy and rollback markers
 			rm -rf "$$entry"; \
 		done; \
 	fi
-	rm -rf $(BINARY) coverage.out *.test
+	rm -rf $(BINARY) $(BINARY).exe coverage.out *.test
 
 .PHONY: check-changelog
 check-changelog: ## verify CHANGELOG.md contains release section and link for VERSION
@@ -2785,14 +2797,8 @@ repro-check-pair: ## repro-check over REPRO_PLATFORMS (what the PR gate runs)
 # a developer with both set (Git Bash, MSYS2) keeps the path they had.
 PREFIX ?= $(if $(HOME),$(HOME)/.local,$(if $(USERPROFILE),$(subst \,/,$(USERPROFILE))/.local))
 
-# The name install writes. Windows resolves a command by its PATHEXT, so a
-# copy without .exe runs from Git Bash and from nowhere else; the artifact
-# rules above already spell the same extension per target.
-ifeq ($(OS),Windows_NT)
-INSTALL_NAME = $(BINARY).exe
-else
-INSTALL_NAME = $(BINARY)
-endif
+# The name install writes: the host binary's name, spelled once above.
+INSTALL_NAME = $(HOST_BINARY)
 
 # Staging file for the install, so the copy lands beside the destination and
 # the rename below is atomic. `install` in place replaces the destination's
