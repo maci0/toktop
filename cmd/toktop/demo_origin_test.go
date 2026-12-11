@@ -242,6 +242,94 @@ func TestDemoAutoProbeReplaysByteForByte(t *testing.T) {
 	}
 }
 
+// A one-shot run that names a seed has asked to be replayable from it, and
+// the seed alone never decides the stamps: without --origin the timeline
+// starts at whatever the wall clock says, so two runs of one seed agree on
+// every value and differ in every timestamp, and the report omits the origin
+// a replay would need. Refusing the combination is what keeps a seeded
+// one-shot report honest. The gate keys on the flag being named, not on the
+// seed's value, and only fires where a report is actually rendered to bytes.
+func TestRequireSeededOrigin(t *testing.T) {
+	pinned := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	for _, tt := range []struct {
+		name    string
+		demo    bool
+		once    bool
+		seedSet bool
+		origin  time.Time
+		isErr   bool
+	}{
+		{name: "seeded one-shot without origin", demo: true, once: true, seedSet: true, isErr: true},
+		{name: "seeded one-shot with origin", demo: true, once: true, seedSet: true, origin: pinned},
+		{name: "unseeded one-shot without origin", demo: true, once: true},
+		{name: "seeded live demo without origin", demo: true, seedSet: true},
+		{name: "seeded live non-demo without origin", once: true, seedSet: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := requireSeededOrigin(tt.demo, tt.once, tt.seedSet, tt.origin)
+			if tt.isErr {
+				if err == nil {
+					t.Fatal("want an error naming --origin")
+				}
+				if !strings.Contains(err.Error(), "--origin") {
+					t.Errorf("error does not name --origin: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("requireSeededOrigin: %v", err)
+			}
+		})
+	}
+}
+
+// The report from an unpinned demo run carries both replay inputs: the seed
+// the flag named and the instant the source actually started at, read back
+// through the source's own clock. Handing those two to a fresh source must
+// reproduce the captured report byte for byte — the property a replay is
+// recorded for, on the one path (no --origin) where the flag values alone do
+// not state it.
+func TestUnpinnedDemoReportReplaysFromItsOwnFields(t *testing.T) {
+	s := demo.NewSource(10*time.Millisecond, 7)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch := make(chan core.Snapshot, 1)
+	go s.Run(ctx, ch)
+	cfg := ui.Config{Version: "test", Demo: true, DemoSeed: s.Seed(), PollEvery: 10 * time.Millisecond, Simulated: true, Now: s.Now}
+	first, err := ui.JSONFrame(cfg, <-ch)
+	if err != nil {
+		t.Fatalf("JSONFrame: %v", err)
+	}
+	var rep struct {
+		DemoSeed   int64  `json:"demo_seed"`
+		DemoOrigin string `json:"demo_origin"`
+	}
+	if err := json.Unmarshal([]byte(first), &rep); err != nil {
+		t.Fatalf("unmarshal report: %v", err)
+	}
+	if rep.DemoOrigin == "" {
+		t.Fatalf("unpinned run omitted its origin, so the report cannot replay itself:\n%s", first)
+	}
+	origin, err := parseOrigin(rep.DemoOrigin)
+	if err != nil {
+		t.Fatalf("parseOrigin(%q): %v", rep.DemoOrigin, err)
+	}
+	s2 := demo.NewSource(10*time.Millisecond, rep.DemoSeed)
+	s2.SetOrigin(origin)
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	defer cancel2()
+	ch2 := make(chan core.Snapshot, 1)
+	go s2.Run(ctx2, ch2)
+	cfg2 := ui.Config{Version: "test", Demo: true, DemoSeed: rep.DemoSeed, DemoOrigin: origin, PollEvery: 10 * time.Millisecond, Simulated: true, Now: s2.Now}
+	second, err := ui.JSONFrame(cfg2, <-ch2)
+	if err != nil {
+		t.Fatalf("JSONFrame replay: %v", err)
+	}
+	if first != second {
+		t.Fatalf("replay from the report's own fields diverged:\nfirst:\n%s\nsecond:\n%s", first, second)
+	}
+}
+
 // An unpinned run has no origin to report: the field is omitted rather than
 // rendered as a zero time, which would read as a pinned 0001-01-01.
 func TestJSONOmitsUnpinnedDemoOrigin(t *testing.T) {

@@ -455,6 +455,22 @@ func resolveOrigin(demo bool, val string) (time.Time, error) {
 	return parseOrigin(val)
 }
 
+// requireSeededOrigin is the replay contract's other half: a one-shot demo
+// run that names a seed has asked for a run a seed replays, and without a
+// pinned origin that promise is false -- the values repeat while every stamp
+// is whatever the wall clock said at launch, and the report omits the origin
+// it would take to reproduce it. Refusing the combination at parse beats
+// printing a report that looks replayable and is not. Only an explicitly
+// named --seed triggers it, so the plain interactive demo (which renders a
+// live header, not bytes to diff) keeps its wall-clock start, and a one-shot
+// demo that never named a seed keeps the default seed's unpinned timeline.
+func requireSeededOrigin(demo, once, seedSet bool, origin time.Time) error {
+	if demo && once && seedSet && origin.IsZero() {
+		return fmt.Errorf("--seed without --origin: a seeded one-shot demo run cannot be replayed byte for byte from the seed alone; add --origin <instant> to pin the timeline")
+	}
+	return nil
+}
+
 // bareUnixSeconds reads s as a Unix second, or reports that it is not one. A
 // leading minus is a pre-epoch second and has no date spelling to be confused
 // with, so the width bound is on the unsigned form only.

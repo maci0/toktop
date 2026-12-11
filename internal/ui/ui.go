@@ -151,6 +151,13 @@ func New(cfg Config, ch <-chan core.Snapshot) Model {
 	if cfg.Now != nil {
 		now = cfg.Now()
 	}
+	if cfg.Demo && cfg.DemoOrigin.IsZero() {
+		// No origin was pinned in Config, but the run still started
+		// somewhere: the instant its clock first read is the origin a
+		// replay must be handed, so the model records it there for the
+		// renderers that read DemoOrigin back (the JSON report).
+		cfg.DemoOrigin = now
+	}
 	m := Model{cfg: cfg, ch: ch, chartCompressed: chartCompressedDefault, clock: now, tickAt: now}
 	if cfg.Now != nil {
 		m.now = cfg.Now

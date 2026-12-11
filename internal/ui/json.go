@@ -22,6 +22,16 @@ import (
 // human reading a captured run. The error is returned rather than printed,
 // so the caller keeps stdout for the report alone.
 func JSONFrame(cfg Config, s core.Snapshot) (string, error) {
+	if cfg.Demo && cfg.DemoOrigin.IsZero() && cfg.Now != nil {
+		// An unpinned demo run has no flag origin to report, but it still
+		// started somewhere: the instant its injected clock reads now is
+		// its origin, and without it the report names a seed no replay can
+		// reproduce from. A live demo's clock only stamps the run it has
+		// already produced, so this reads the launch instant back; a
+		// pinned origin above is never re-read, as the clock has moved on
+		// past launch by render time.
+		cfg.DemoOrigin = cfg.Now()
+	}
 	b, err := json.MarshalIndent(jsonReportOf(cfg, s), "", "  ")
 	if err != nil {
 		return "", err

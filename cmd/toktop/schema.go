@@ -295,7 +295,7 @@ func newSchema(ver string) schemaDoc {
 					{Name: "version", Type: "string"},
 					{Name: "demo", Type: "boolean"},
 					{Name: "demo_seed", Type: "integer", Nullable: true},
-					{Name: "demo_origin", Type: "string", Nullable: true, Description: "Present only when --origin was given."},
+					{Name: "demo_origin", Type: "string", Nullable: true, Description: "Present on every demo report: the pinned --origin, or the instant an unpinned run started at."},
 					{Name: "at", Type: "string"},
 					{Name: "uptime_secs", Type: "number"},
 					{Name: "engines_up", Type: "integer"},

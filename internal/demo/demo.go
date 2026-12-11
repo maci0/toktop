@@ -177,6 +177,18 @@ func NewSource(interval time.Duration, seed int64) *Source {
 // with the same --seed.
 func (s *Source) Seed() int64 { return s.seed }
 
+// Origin is the instant the timeline started at: the pinned origin when one
+// was set, else the wall-clock instant the first frame or Now pinned. It is
+// the second replay input beside Seed: a report that names the seed but not
+// the origin its stamps were laid out from cannot be reproduced from the
+// report alone, so a caller rendering one reads it back from here. Zero
+// before the first frame has pinned anything.
+func (s *Source) Origin() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.stamp()
+}
+
 var agentNames = []string{"coder-agent", "ops-agent", "research-agent", "swarm-07"}
 var evKinds = []string{core.AgentKindTurn, core.AgentKindTool, core.AgentKindTool, core.AgentKindNote, core.AgentKindError}
 var notes = []string{

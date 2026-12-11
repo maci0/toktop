@@ -952,7 +952,13 @@ cmp run-a.json run-b.json
 ```
 
 Without `--origin` the timeline starts at the wall clock, so the values repeat
-and the timestamps do not; the JSON report then omits `demo_origin`.
+and the timestamps do not; the JSON report then carries the instant the run
+actually started at as `demo_origin`, so the captured report still replays itself
+with `--seed` and `--origin` read from its own fields. A one-shot (`--once` or
+`snapshot`) run that names `--seed` without `--origin` is refused instead: a seed
+alone never pins the stamps, so such a report could not be reproduced, and the
+flags are named together before anything renders. The interactive dashboard
+keeps its wall-clock start — it renders a live header, not bytes to diff.
 
 `--probe` keeps that promise under `--demo`: the auto-probe cadence is
 simulated too, so how many probe waves ran and the instant each is stamped

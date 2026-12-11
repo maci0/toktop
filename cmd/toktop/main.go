@@ -193,6 +193,9 @@ func runMain() int {
 	if err != nil {
 		return usageFail(format, err.Error())
 	}
+	if err := requireSeededOrigin(f.demo, f.once, explicit["seed"], origin); err != nil {
+		return usageFail(format, err.Error())
+	}
 	// A demo run's audit lines ride the simulated clock from the first
 	// record (the config line below), not only from the demo branch: a
 	// replay whose frames and later lines replay but whose first line reads
@@ -528,6 +531,16 @@ func runMain() int {
 	if demoSrc != nil {
 		cfg.DemoSeed = demoSrc.Seed()
 		cfg.DemoOrigin = origin
+		if cfg.DemoOrigin.IsZero() {
+			// No --origin pinned the timeline, so the report would omit it
+			// and name a seed no replay can reproduce from: the seed alone
+			// determines the values, never the stamps. Read the instant the
+			// source started at back through its clock seam, so the report
+			// carries both replay inputs. The pinned case above is already
+			// exact and must not be re-read: the source's clock has moved
+			// on past launch by the time the frame is rendered.
+			cfg.DemoOrigin = demoSrc.Origin()
+		}
 		// The one-shot and plain renderers read Config alone, with no Model
 		// to carry SetNow: without this seam their feed stamps localized to
 		// the process zone, so a --once --demo capture replayed in another
