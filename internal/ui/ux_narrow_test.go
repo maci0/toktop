@@ -69,3 +69,34 @@ func TestWarmupFrameNamesQuitAndHelp(t *testing.T) {
 		t.Errorf("plain warmup frame hides the exit:\n%s", out)
 	}
 }
+
+// Every notice the compact strip can raise grades to a whole short form:
+// the enlarging ones did, the rest fell through to a word cut that kept the
+// subject and cut the action, so the press that needed an answer got
+// half a sentence.
+func TestCompactStripNoticesKeepTheirAction(t *testing.T) {
+	notices := map[string][]string{
+		"p: probing is not available in this run":                      {"not available"},
+		"p: already probing, wait for the result":                      {"already probing"},
+		"t: the text report has no chart":                              {"no chart"},
+		"t: no throughput to plot yet":                                 {"to plot"},
+		"a: the text report shows engines and agents together":         {"shown together"},
+		"a: already on agents; no engines to swap back to":             {"already on agents"},
+		"a: no engines or agents shown yet; see the setup steps above": {"nothing shown"},
+	}
+	for notice, wants := range notices {
+		for _, w := range []int{30, 34, 40} {
+			m := New(Config{Version: "t", Prober: func() {}}, nil)
+			m.w, m.h, m.ready = w, 10, true
+			m.snap = core.Snapshot{Providers: []core.ProviderSnapshot{{Label: "x", OK: true}}}
+			m.setNotice(notice)
+			out := strip(m.renderMinimal())
+			for _, want := range wants {
+				if !strings.Contains(out, want) {
+					t.Errorf("w=%d notice %q lost its action %q", w, notice, want)
+				}
+			}
+		}
+	}
+}
+

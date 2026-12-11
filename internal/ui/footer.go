@@ -118,9 +118,14 @@ func (m Model) renderFooter() string {
 		}
 	}
 	// Nothing beside the notice fits, and the notice names its own key, so it
-	// takes the row on its own rather than being clipped off it.
+	// takes the row on its own rather than being clipped off it. Word-cut,
+	// not shorten: this row has room for a whole short form or none, and
+	// helpWordCut keeps the last whole word ("…press ? for…") rather than
+	// ending on half of one ("…press ? fo…") the way shorten did here, the
+	// one place the footer took the mid-word path renderFooter's own
+	// comment forbids.
 	room := max(m.w-widthOf(tag), 0)
-	return tag + m.footNotice(shorten(m.notice, room))
+	return tag + m.footNotice(helpWordCut(m.notice, room))
 }
 
 // footKey, footLabel and footNotice style the footer row, and return their
@@ -591,6 +596,24 @@ func (m Model) compactNotice(w int) string {
 	}
 	if strings.HasPrefix(m.notice, "p: probe timed out") {
 		forms = append(forms, "p: probe timed out")
+	}
+	// The other notices have no graded short form. On a pane narrower than
+	// the sentence helpWordCut kept the head and cut the action ("p: already
+	// probing, wait for…" / "a: already on agents"), so the press that
+	// needed an answer got a subject with no verb. Keep the action: the
+	// short forms drop the reason and keep what to do next, the same rule
+	// the t:/a: enlarge forms above follow.
+	short := map[string]string{
+		"p: probing is not available in this run":                      "p: not available here",
+		"p: already probing, wait for the result":                      "p: already probing",
+		"t: the text report has no chart":                              "t: no chart here",
+		"t: no throughput to plot yet":                                 "t: nothing to plot",
+		"a: the text report shows engines and agents together":         "a: shown together here",
+		"a: already on agents; no engines to swap back to":             "a: already on agents",
+		"a: no engines or agents shown yet; see the setup steps above": "a: nothing shown yet",
+	}
+	if s, ok := short[m.notice]; ok {
+		forms = append(forms, s)
 	}
 	// An unbound key on a pane that cannot carry the whole sentence keeps
 	// the way out ("press ?") over the reason it arrived at it.
