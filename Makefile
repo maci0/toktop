@@ -284,7 +284,11 @@ STATICCHECK := $(GO) tool staticcheck
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.7.0
 SBOM_TOOL   := github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0
 # bunx, not a package.json: the Worker ships with no npm dependencies, and a
-# manifest plus lockfile would exist only to pin this one linter.
+# manifest plus lockfile would exist only to pin this one linter. bunx is a
+# shim some installs provide beside bun and others do not (a bare `bun`
+# binary on PATH, no symlink), so BIOME and the wrangler calls go through
+# `bun x`, which is the same command spelled as a subcommand of the binary
+# require-bun already checks.
 BIOME_VERSION := 2.5.14
 BIOME         := @biomejs/biome@$(BIOME_VERSION)
 # The completion scripts `toktop completion <shell>` prints, the order
@@ -422,6 +426,11 @@ SQLITE_PKGS := ./agentusage/... ./internal/agentwatch/...
 # Race detector is on by default so the loop matches `make test` / CI.
 # RACE=0 skips it (and the C compiler) for a faster edit cycle.
 RACE    ?= 1
+# Whether RACE arrived on the command line rather than from the default
+# above. `make test-alloc` runs uninstrumented by construction, so it must
+# refuse an explicit RACE=1 (a contributor asking for the race build) while
+# accepting the bare invocation, whose RACE=1 is only this default.
+RACE_FROM_CMDLINE := $(if $(filter command line,$(origin RACE)),1,)
 race_flag = $(if $(filter 0,$(RACE)),,-race )
 # Lower bound for the targets that install the Python tool env
 # (`make scripts-check`, `make check-yaml`), read from the uv line of
@@ -776,7 +785,9 @@ test-asan: ## run all tests under the address sanitizer (needs cgo; not combinab
 # the allocator, so every budget test skips itself there and a regression
 # that reinstates per-cell or per-process churn passes both runs unseen.
 # This target is the only merge-gate run that asserts the numbers, so it
-# names the five budget tests explicitly and refuses RACE=1 on its own line:
+# names the five budget tests explicitly and refuses an explicit RACE=1 on
+# its own line (the bare invocation carries RACE=1 only from the global
+# default, which selects nothing here either and is therefore accepted):
 # a mode flag that selected nothing here would read as a budget verdict
 # from a build whose counts mean something else. CGO off like `make bench`,
 # so the run also matches the shipped artifact. A new budget test joins
@@ -789,7 +800,7 @@ ALLOC_BUDGET_TESTS := TestStaticFrameAllocBudget|TestSummarizeAllocBudget|TestRe
 ALLOC_BUDGET_PKGS := ./internal/ui/ ./internal/core/ ./internal/procs/ ./internal/sysmon/
 .PHONY: test-alloc
 test-alloc: ## run the allocation-budget tests on the shipped (uninstrumented) allocator
-	@if [ "$(RACE)" = "1" ]; then echo "make test-alloc: RACE=1 selects nothing here; the budgets assert on the uninstrumented allocator, so drop RACE (the -race run skips them)" >&2; exit 1; fi
+	@if [ "$(RACE)" = "1" ] && [ -n "$(RACE_FROM_CMDLINE)" ]; then echo "make test-alloc: RACE=1 selects nothing here; the budgets assert on the uninstrumented allocator, so drop RACE (the -race run skips them)" >&2; exit 1; fi
 	@for name in TestStaticFrameAllocBudget TestSummarizeAllocBudget TestRedactAnyUserHomeCopiesOnceForAMatch TestFoldScratchReuseStopsAllocatingPerProcess TestReadSensorsCheaperThanAReadFilePerSensor; do \
 		grep -rq "func $$name(t \*testing\.T)" internal/ || { echo "make test-alloc: $$name is named here but no such test exists in internal/; a renamed budget test would drop out of the -run regexp and read as a pass with nothing asserted" >&2; exit 1; }; \
 	done; \
@@ -1244,11 +1255,11 @@ site-lint: require-bun ## biome format-check and lint the files biome.jsonc incl
 		echo "make site-lint: the biome.jsonc schema URL does not name biome $(BIOME_VERSION); the pin and the schema must move together" >&2; \
 		exit 1; \
 	}
-	bunx $(BIOME) check
+	bun x $(BIOME) check
 
 .PHONY: site-fmt
 site-fmt: require-bun ## rewrite the included files with the BIOME formatter, then re-lint
-	bunx $(BIOME) check --write
+	bun x $(BIOME) check --write
 
 # The site's only deployment step, and its undo. The /health poll proves the
 # site is answering, not that this tree is the version answering, so it is an

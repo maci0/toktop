@@ -861,8 +861,15 @@ func fetchedTools(t *testing.T) []fetchedTool {
 			// `bunx` is a launcher like `uvx`, so it is read before the guard
 			// below for the same reason: a recipe is allowed to start with
 			// the launcher, and `bunx $(BIOME) check` is exactly that shape.
+			// `bun x` is the same launcher spelled as a subcommand of the
+			// `bun` binary (the form the recipes use, since not every bun
+			// install ships the bunx shim), so it is read the same way.
 			if launch(i) == "bunx" && i+1 < len(fields) {
 				fetched = append(fetched, fetchedTool{source: source, line: line, tool: fields[i+1]})
+				continue
+			}
+			if launch(i) == "bun" && i+2 < len(fields) && fields[i+1] == "x" {
+				fetched = append(fetched, fetchedTool{source: source, line: line, tool: fields[i+2]})
 				continue
 			}
 			if i == 0 || i+1 >= len(fields) {
@@ -990,6 +997,11 @@ func workflowFetchedTools(t *testing.T) []fetchedTool {
 							break
 						}
 					}
+				}
+				// `bun x` is `bunx` spelled as a subcommand, fetched the
+				// same way through the npm registry.
+				if field == "bun" && i+2 < len(fields) && fields[i+1] == "x" {
+					add(i, fields[i+2])
 				}
 				// `pip install` names its package after a run of flags, the
 				// same shape as the launchers above. A requirements file is

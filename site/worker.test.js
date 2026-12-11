@@ -1858,10 +1858,10 @@ const README_IMAGE = "docs/images/dashboard.avif";
 const README_BUDGET = 60_000;
 test("the README names a capture inside its own byte budget", () => {
   const readme = readFileSync(join(REPO, "README.md"), "utf8");
-  // The logo <img> precedes the capture in the README's front page, so the
-  // capture tag is the one naming README_IMAGE rather than the first <img>
-  // in the file: pinning the first would fail on any logo the front page
-  // gains, and pass a capture that had silently left it.
+  // The logo <img> inside the <picture> header comes first in the file, so
+  // the dashboard capture is the tag naming README_IMAGE, not the first tag:
+  // pinning the first would fail on any logo the front page gains, and pass
+  // a capture that had silently left it.
   const tag = (readme.match(/<img\b[^>]*>/g) ?? []).find((t) =>
     t.includes(`src="${README_IMAGE}"`),
   );
@@ -2486,11 +2486,7 @@ test("the site OpenAPI declares every served path and its statuses", () => {
   // content, the way the capture 404/410 HEAD answers already did. A HEAD
   // operation pointing at the GET (body-carrying) failure would tell a
   // generated client to expect a body the Worker never sends.
-  for (const head of [
-    "MethodNotAllowedHead",
-    "NotAcceptableHead",
-    "InternalErrorHead",
-  ]) {
+  for (const head of ["MethodNotAllowedHead", "NotAcceptableHead", "InternalErrorHead"]) {
     expect(spec).toContain(`#/components/responses/${head}`);
   }
   // A HEAD carries the GET's headers, so the spec's HEAD operations declare

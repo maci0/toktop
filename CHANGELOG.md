@@ -28,6 +28,14 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   `Content-Length` and `Server-Timing` on every site failure (with
   header-only HEAD twins), matching what both servers already send. No wire
   behaviour changes.
+- `make site-lint` and `make site-fmt` now run through `bun x` instead of
+  the `bunx` shim, which not every bun install provides beside the `bun`
+  binary, so the lint no longer fails with `bunx: command not found` on a
+  machine whose `bun` passes `require-bun`. The tool-pin gate reads the
+  `bun x` spelling the same way it read `bunx`.
+- `make test-alloc` now runs on the bare invocation: it refused the global
+  `RACE` default of 1, so the documented command failed before testing
+  anything. An explicit `RACE=1` is still refused.
 
 ## [0.29.0] - 2026-12-08
 
