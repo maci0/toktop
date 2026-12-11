@@ -3924,6 +3924,43 @@ func TestLogRequestTraceparent(t *testing.T) {
 	req4 := httptest.NewRequest(http.MethodPost, "/v1/events", strings.NewReader(`{}`))
 	req4.Header.Set("Traceparent", "00-00000000000000000000000000000000-00f067aa0ba902b7-01")
 	if got := traceParentID(req4); got != "" {
-		t.Fatalf("all-zero trace id parsed as %q, want absent", got)
+		t.Fatalf("all-zero trace id parsed as absent, got %q", got)
+	}
+}
+
+// errArmRefused is the sentinel a deadlineRefusingWriter refuses with.
+var errArmRefused = fmt.Errorf("refused by test")
+
+// deadlineRefusingWriter refuses SetReadDeadline, so a progressBody over
+// it records armed=false and armErr. ResponseController reaches it through
+// the HasSetReadDeadline / SetReadDeadline interfaces.
+type deadlineRefusingWriter struct{ http.ResponseWriter }
+
+func (deadlineRefusingWriter) SetReadDeadline(time.Time) error { return errArmRefused }
+
+// A deadline this endpoint cannot arm must be named, not swallowed: the
+// 408 used to say only that the server's read timeout fired, leaving the
+// sender to guess between this endpoint's idle/lifetime bounds and the
+// server's, when in fact no bound of this endpoint's ever applied because
+// arming them was refused.
+func TestStallReasonNamesArmRefusal(t *testing.T) {
+	bad := deadlineRefusingWriter{httptest.NewRecorder()}
+	b := &progressBody{
+		ReadCloser: io.NopCloser(strings.NewReader("x")),
+		rc:         http.NewResponseController(bad),
+		idle:       30 * time.Second,
+		life:       time.Minute,
+		until:      time.Now().Add(time.Minute),
+	}
+	_ = b.arm(b.until)
+	if b.armed {
+		t.Fatal("arm against a refusing writer recorded as armed")
+	}
+	reason := b.stallReason()
+	if !strings.Contains(reason, "could not set a read deadline") || !strings.Contains(reason, "refused by test") {
+		t.Fatalf("stallReason = %q, want it to name the arm refusal and its cause", reason)
+	}
+	if !strings.Contains(reason, "30s") || !strings.Contains(reason, "1m0s") {
+		t.Fatalf("stallReason = %q, want it to still name the idle and lifetime bounds that never applied", reason)
 	}
 }

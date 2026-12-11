@@ -101,6 +101,11 @@ type progressBody struct {
 	// timeout that reaches the decoder is the server's own, not one of the
 	// two below, so naming either of them would be a guess.
 	armed bool
+	// armErr is the first refusal to arm a deadline, kept so the 408 can
+	// name why this endpoint noticed nothing sooner (see stallReason). The
+	// refusal is also the reason the body could stall unbounded, so it also
+	// rides the request's audit line as a field (decodeStream).
+	armErr error
 }
 
 // arm sets the read deadline, reporting whether the writer took it. Callers
@@ -109,6 +114,8 @@ func (b *progressBody) arm(deadline time.Time) error {
 	err := b.rc.SetReadDeadline(deadline)
 	if err == nil {
 		b.armed = true
+	} else if b.armErr == nil {
+		b.armErr = err
 	}
 	return err
 }
@@ -119,6 +126,10 @@ func (b *progressBody) Read(p []byte) (int, error) {
 		next = b.until
 	}
 	b.last = next
+	// Not discarded: arm records the first refusal on b.armErr, which
+	// stallReason names to the sender and decodeStream names on the audit
+	// line. Naming it only there was the silent half: the refusal also
+	// means no deadline ever bounded this body, and neither was visible.
 	_ = b.arm(next)
 	return b.ReadCloser.Read(p)
 }
@@ -131,6 +142,10 @@ func (b *progressBody) Read(p []byte) (int, error) {
 // one of the two always fired.
 func (b *progressBody) stallReason() string {
 	if !b.armed {
+		if b.armErr != nil {
+			return fmt.Sprintf("request stalled: this endpoint could not set a read deadline (%s); the server's read timeout fired, not its %s idle / %s lifetime body limits",
+				logcfg.RedactedField(b.armErr.Error(), logcfg.FieldCap), b.idle, b.life)
+		}
 		return "request stalled: the server's read timeout fired, not this endpoint's body limits"
 	}
 	if b.last.Before(b.until) {
@@ -279,7 +294,11 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
 	}
 	until := time.Now().Add(life)
 	progress := &progressBody{ReadCloser: r.Body, rc: rc, idle: idle, life: life, until: until}
-	_ = progress.arm(until) // covers reads before the first progress extension
+	// Covers reads before the first progress extension. A refusal here is
+	// recorded on progress (armErr) and named by the 408/audit line below;
+	// discarding the bare result left a stalled body with no bound and no
+	// record that the bound was refused.
+	_ = progress.arm(until)
 	r.Body = http.MaxBytesReader(w, progress, maxEventBody)
 	br := bufio.NewReader(r.Body)
 	// A Peek error is not acted on here: a body that cannot be read fails the

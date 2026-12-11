@@ -72,22 +72,26 @@ var scanClient = &http.Client{Timeout: scanTimeout, Transport: bearer.EngineTran
 // grows the decoder until the dashboard is killed, and the ports it can
 // squat are the ones an engine would have used.
 //
-// The decoder's buffered tail is drained with the body through
-// bearer.DrainReaderAndCloseCtx, the time-bounded drain getJSON uses: a
-// synchronous copy here held the sweep on a peer that answered one JSON
-// value then paused mid-body until the client's full timeout (scanTimeout
-// on this client, but the bound must not depend on which client built the
-// request), and a trickling tail under DrainCap could hold it longer.
-// The drain closes the body at drainDeadline and returns the connection
-// undrained past the cap, which is what a bare Close did anyway.
-func decodeScanJSON(resp *http.Response, out any) bool {
-	// A hand-built response (a fuzz body) carries no Request; the drain
-	// below would dereference it for the context. Fall back to Background:
-	// the drain's own deadline still bounds it.
-	ctx := context.Background()
-	if resp.Request != nil {
-		ctx = resp.Request.Context()
-	}
+// The decoder's buffered tail is drained with the body, under the same cap
+// getJSON applies, so a successful decode still returns the connection to
+// the idle pool instead of leaving it in TIME_WAIT: discovery runs a dozen
+// requests per candidate port on every sweep, and each undrained body past
+// the JSON value cost a fresh dial plus a socket to the squatted port for
+// as long as that answer stayed unread. A failed decode drains the body
+// the same way through bearer.DrainAndCloseCtx.
+//
+// The drain goes through bearer.DrainReaderAndCloseCtx bounded by ctx and
+// the drain deadline, not a synchronous io.Copy: a synchronous copy held
+// the caller on a peer that answered one JSON value then paused mid-body
+// until the scan client's full timeout — and past it, since the request
+// ctx outliving the client timeout does not bound a copy that ignores it —
+// and a trickling tail under DrainCap could hold it longer still. The
+// bound must not depend on which client built the request. The drain
+// closes the body at the deadline and returns the connection undrained
+// past the cap, which is what a bare Close did anyway, so a caller must
+// not read the body after the decode; their deferred DrainAndClose then
+// runs over an already-closed body, which is a no-op.
+func decodeScanJSON(ctx context.Context, resp *http.Response, out any) bool {
 	br := bufio.NewReader(io.LimitReader(resp.Body, jsonBodyMax))
 	if lead, _ := br.Peek(3); len(lead) == 3 && lead[0] == 0xef && lead[1] == 0xbb && lead[2] == 0xbf {
 		_, _ = br.Discard(3)
@@ -370,7 +374,7 @@ func sglangInfoOK(ctx context.Context, base string) bool {
 	var body struct {
 		ModelPath string `json:"model_path"`
 	}
-	return decodeScanJSON(resp, &body) && body.ModelPath != ""
+	return decodeScanJSON(ctx, resp, &body) && body.ModelPath != ""
 }
 
 // idsLookMLX reports whether any served model id looks like an MLX build
@@ -414,7 +418,7 @@ func isOllama(ctx context.Context, base string) bool {
 	var body struct {
 		Models []json.RawMessage `json:"models"`
 	}
-	return decodeScanJSON(resp, &body) && body.Models != nil
+	return decodeScanJSON(ctx, resp, &body) && body.Models != nil
 }
 
 type modelsResp struct {
@@ -434,7 +438,7 @@ func getOpenAIModels(ctx context.Context, base string) *modelsResp {
 	// serving no model yet still speaks the API, and the switch in identify
 	// reaches every kind only on this branch. Absent "data" leaves the slice
 	// nil, which is the shape of an endpoint that is not a listing.
-	if !decodeScanJSON(resp, &mr) || mr.Data == nil {
+	if !decodeScanJSON(ctx, resp, &mr) || mr.Data == nil {
 		return nil
 	}
 	return &mr

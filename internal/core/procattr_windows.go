@@ -77,8 +77,16 @@ func GroupKill(cmd *exec.Cmd) {
 		}
 		// Assign first so the children the wrapper already spawned are
 		// in the job when it terminates; TerminateJobObject then takes
-		// the tree the direct-child kill would have missed.
-		assignToJob(cmd, job)
+		// the tree the direct-child kill would have missed. An assign
+		// the job refuses (already in another job that forbids nesting)
+		// used to degrade here to a bare TerminateJobObject over an
+		// empty job, which killed nothing and reported nothing: the
+		// direct-child kill is the fallback that at least ends the
+		// wrapper, and its error is the one Cancel returns, so exec
+		// does not read the deadline as handled while the tree lives.
+		if assignToJob(cmd, job) != nil {
+			return cmd.Process.Kill()
+		}
 		if err := windows.TerminateJobObject(job, 1); err != nil && !errors.Is(err, windows.ERROR_INVALID_HANDLE) && !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
 			// The job may already be empty (the whole tree exited);
 			// that is the outcome the kill wanted.
@@ -88,13 +96,19 @@ func GroupKill(cmd *exec.Cmd) {
 	}
 }
 
-// assignToJob puts cmd's direct child in job. Best-effort: a child that
-// has already exited, or a process already in another job that forbids
-// nesting (the pre-Windows-8 nested-job restriction), is left to the
-// direct kill the caller also performs.
-func assignToJob(cmd *exec.Cmd, job windows.Handle) {
+// assignToJob puts cmd's direct child in job and reports whether it did.
+// A child that has already exited reports nil: there is nothing left to
+// assign, and the tree the kill wanted is already gone. Any other refusal
+// — the process is already in a job that forbids nesting, most commonly —
+// is returned so the caller can fall back to the direct-child kill rather
+// than terminating an empty job and reporting the deadline handled while
+// the wrapper's tree keeps running; that degradation is the silent half
+// this return exists to remove. Best-effort callers that cannot act on it
+// (KillGroup's deferred terminate) may still discard it, but they now
+// discard a named result rather than an unexamined one.
+func assignToJob(cmd *exec.Cmd, job windows.Handle) error {
 	if cmd.Process == nil {
-		return
+		return nil
 	}
 	// cmd.Process is an *os.Process whose handle os/exec does not expose
 	// portably; Pid is the documented identity, and OpenProcess with
@@ -102,10 +116,13 @@ func assignToJob(cmd *exec.Cmd, job windows.Handle) {
 	// AssignProcessToJobObject.
 	ph, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.PROCESS_SET_INFORMATION, false, uint32(cmd.Process.Pid))
 	if err != nil {
-		return
+		if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
+			return nil // the child already exited; nothing to assign
+		}
+		return err
 	}
 	defer windows.CloseHandle(ph)
-	_ = windows.AssignProcessToJobObject(job, ph)
+	return windows.AssignProcessToJobObject(job, ph)
 }
 
 // KillGroup terminates the command's job and closes its handle, and
@@ -128,10 +145,19 @@ func KillGroup(cmd *exec.Cmd) {
 		return
 	}
 	job := v.(windows.Handle)
-	assignToJob(cmd, job)
-	// Terminate first: closing with KILL_ON_JOB_CLOSE would also kill,
-	// but an explicit terminate keeps the exit code path the same as
-	// the deadline Cancel above.
-	_ = windows.TerminateJobObject(job, 1)
+	// A refused assign leaves an empty job here too; TerminateJobObject
+	// over it kills nothing, so the direct kill is the fallback, named
+	// for the same reason Cancel names it. The result is discarded here
+	// because KillGroup has no error to return — the tree surviving a
+	// deferred cleanup is the ceiling this records, not a new signal.
+	assignErr := assignToJob(cmd, job)
+	if assignErr == nil {
+		// Terminate first: closing with KILL_ON_JOB_CLOSE would also kill,
+		// but an explicit terminate keeps the exit code path the same as
+		// the deadline Cancel above.
+		_ = windows.TerminateJobObject(job, 1)
+	} else if cmd.Process != nil {
+		_ = cmd.Process.Kill()
+	}
 	_ = windows.CloseHandle(job)
 }

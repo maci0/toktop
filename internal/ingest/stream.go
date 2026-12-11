@@ -56,6 +56,13 @@ func (s *Server) decodeStream(dec *json.Decoder, progress *progressBody, replayK
 				r.status, r.msg = http.StatusBadRequest, "empty body: expected one JSON object or an NDJSON stream"
 			case errors.Is(err, os.ErrDeadlineExceeded):
 				r.status, r.msg = http.StatusRequestTimeout, progress.stallReason()
+				// An unarmed deadline means this endpoint's bounds never
+				// applied; the 408 body names the refusal to the sender,
+				// and this field names it on the audit line, beside the
+				// write-deadline refusals handlePost already records.
+				if progress.armErr != nil {
+					r.extra = []any{"read_deadline_unarmed", logcfg.RedactedField(progress.armErr.Error(), logcfg.FieldCap)}
+				}
 			default:
 				return r.decodeFailure(err, keyed)
 			}

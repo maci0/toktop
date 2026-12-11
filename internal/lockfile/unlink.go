@@ -5,6 +5,7 @@ package lockfile
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -50,11 +51,19 @@ func removeIfStillLockedTo(path, expect string) (bool, error) {
 	if rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 		// Unreadable claimed file: put it back rather than drop a lock
 		// whose owner could not be identified — that is the read-error
-		// direction the release lock read always took.
-		putBack(path, aside)
+		// direction the release lock read always took. A put-back that
+		// itself fails is joined onto the read error rather than dropped:
+		// the lock then stands only under its private name, and the caller
+		// reporting "not removed" with no cause would leave the next
+		// caller to wait out a lock no reader can see.
+		if perr := putBack(path, aside); perr != nil {
+			return false, errors.Join(rerr, perr)
+		}
 		return false, nil
 	}
-	putBack(path, aside)
+	if perr := putBack(path, aside); perr != nil {
+		return false, perr
+	}
 	return false, nil
 }
 
@@ -85,25 +94,58 @@ func claimAside(path string) (string, error) {
 // successful link, or — when path was taken meanwhile — the claimed file
 // is unlinked under its private name, having already lost the name to a
 // peer's lock.
-func putBack(path, aside string) {
-	if err := os.Link(aside, path); err == nil {
-		_ = os.Remove(aside)
-		return
+//
+// The ordinary outcomes report nil: a link that fails because the name
+// was taken (ErrExist) means the claimed file was superseded, and
+// dropping its private name below is the intended end, not a loss. Any
+// other link failure, and a failure to drop the private name after a
+// successful link, is returned: the claimed inode then survives under
+// the private name alone, invisible to every reader of path, and a
+// caller told only "not removed" would wait out a lock that is not
+// there. Dir cases: a directory put back by rename whose name is taken
+// is left under its private name deliberately (renaming onto a peer's
+// fresh lock would replace it) and reports nil, as before; a rename
+// that fails while the name is free is returned.
+func putBack(path, aside string) error {
+	// The claim's type decides the branch, read first: os.Link on a
+	// directory fails EPERM/EISDIR with platform-varying errnos, and
+	// guessing them would misroute a regular claim that failed for a
+	// real reason. A claim gone already is the peer-cleaned case, nil.
+	info, serr := os.Stat(aside)
+	if serr != nil {
+		return nil // claimed file already gone; nothing to put back
 	}
-	// Link fails on a directory (and when the name was taken meanwhile).
-	// A directory claimed aside is put back by renaming it back only
-	// while the name is still free: renaming onto a peer's fresh lock
-	// would replace it, so the rename rides the same free-name check —
-	// a name that exists now is left alone and the claimed directory is
-	// renamed back only on ErrNotExist from the stat. A regular file
-	// whose name was taken is superseded debris and is dropped here.
-	if info, serr := os.Stat(aside); serr == nil && info.IsDir() {
+	if info.IsDir() {
+		// Directory claim: put it back by renaming it back only while
+		// the name is still free — renaming onto a peer's fresh lock
+		// would replace it, so the rename rides the same free-name
+		// check, and a taken name leaves the directory under its
+		// private name deliberately, as before.
 		if _, serr := os.Stat(path); errors.Is(serr, fs.ErrNotExist) {
-			_ = os.Rename(aside, path)
+			if rerr := os.Rename(aside, path); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+				return fmt.Errorf("could not put back the lock directory at %s (claimed aside as %s): %w", path, aside, rerr)
+			}
 		}
-		return
+		return nil
 	}
-	_ = os.Remove(aside)
+	err := os.Link(aside, path)
+	if err == nil {
+		if rerr := os.Remove(aside); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+			return fmt.Errorf("put back the lock at %s, but its private name %s could not be removed: %w", path, aside, rerr)
+		}
+		return nil
+	} else if errors.Is(err, fs.ErrExist) {
+		// Superseded: the name was taken meanwhile and the claimed file
+		// is debris under its private name, dropped here.
+		if rerr := os.Remove(aside); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+			return fmt.Errorf("could not drop the claimed lock name %s after supersede at %s: %w", aside, path, rerr)
+		}
+		return nil
+	}
+	// Any other Link failure (EACCES, cross-device, ...) leaves the
+	// inode under the private name only — invisible to every reader of
+	// path. Report it rather than dropping the claim silently.
+	return fmt.Errorf("could not put back the lock at %s (claimed aside as %s): %w", path, aside, err)
 }
 
 // removeIfStale unlinks path only if the file it names still carries the
@@ -127,7 +169,12 @@ func removeIfStale(path string, staleMod time.Time) (bool, error) {
 		// unlink failure itself ("directory not empty" on a stubbed
 		// lock dir), carried to the give-up message.
 		rerr := os.Remove(aside)
-		putBack(path, aside)
+		// The remove above is the error the give-up names; a put-back
+		// that fails on top of it is joined, not dropped, for the same
+		// reason as in removeIfStillLockedTo.
+		if perr := putBack(path, aside); perr != nil {
+			rerr = errors.Join(rerr, perr)
+		}
 		if rerr != nil {
 			var pe *os.PathError
 			if errors.As(rerr, &pe) {
@@ -143,6 +190,8 @@ func removeIfStale(path string, staleMod time.Time) (bool, error) {
 		}
 		return true, nil
 	}
-	putBack(path, aside)
+	if perr := putBack(path, aside); perr != nil {
+		return false, perr
+	}
 	return false, nil
 }

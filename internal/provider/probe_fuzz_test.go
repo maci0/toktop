@@ -188,7 +188,7 @@ func FuzzDecodeScanJSON(f *testing.F) {
 			}
 			defer io.NopCloser(resp.Body).Close()
 			var mr modelsResp
-			ok := decodeScanJSON(resp, &mr)
+			ok := decodeScanJSON(context.Background(), resp, &mr)
 			return ok, mr
 		}
 		ok, mr := decode()

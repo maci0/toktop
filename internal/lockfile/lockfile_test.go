@@ -637,6 +637,39 @@ func TestLockWithUnwritableDirFailsRedacted(t *testing.T) {
 		return strings.ReplaceAll(s, "private-user", "~")
 	}, func() error { ran = true; return nil })
 	if err == nil || strings.Contains(err.Error(), "private-user") {
-		t.Fatalf("redacted With error = %v, want nil-free and no account name", err)
+		t.Fatalf("redacted With error (%v), want nil-free and no account name", err)
+	}
+}
+
+// A put-back that cannot restore the claimed lock must surface, not be
+// dropped: the claimed inode then stands only under its private name,
+// invisible to every reader of the lock path, and a caller told a bare
+// "not removed" would wait out a lock no reader can see. Exercised
+// directly because the reachable non-ErrExist put-back failure needs a
+// link failure the claim rename itself would not survive.
+func TestPutBackFailureIsSurfaced(t *testing.T) {
+	dir := t.TempDir()
+	lock := filepath.Join(dir, "store.lock")
+	aside := filepath.Join(dir, "aside")
+	if err := os.WriteFile(aside, []byte("4242:9\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	blocked := filepath.Join(aside, "store.lock")
+	if err := putBack(blocked, aside); err == nil {
+		t.Fatal("putBack onto a path under a regular file = nil, want the link failure surfaced")
+	} else if !strings.Contains(err.Error(), "could not put back") {
+		t.Fatalf("putBack error = %q, want it to name the failed put-back", err)
+	}
+	if _, err := os.Stat(aside); err != nil {
+		t.Fatalf("claimed lock was dropped despite the failed put-back: %v", err)
+	}
+	if err := putBack(lock, aside); err != nil {
+		t.Fatalf("ordinary putBack = %v, want nil", err)
+	}
+	if _, err := os.Stat(aside); !os.IsNotExist(err) {
+		t.Fatalf("private name survived an ordinary put-back: %v", err)
+	}
+	if _, err := os.Stat(lock); err != nil {
+		t.Fatalf("lock not restored by the ordinary put-back: %v", err)
 	}
 }
