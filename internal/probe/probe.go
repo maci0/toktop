@@ -182,10 +182,6 @@ const retryAfterBadRequest = retryAfterDefault
 // hands that clock here via SetNow, so both land on one timeline.
 var probeClock = core.NewClock()
 
-// probeInstant reads the probe clock: the Retry-After date form and every
-// sample stamp are measured against it, never a second wall-clock read.
-func probeInstant() time.Time { return probeClock.Now() }
-
 // SetNow overrides the clock the Retry-After date form is measured against
 // and samples are stamped with, restoring the wall clock on a nil func.
 // Safe before a wave.
