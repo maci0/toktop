@@ -6,7 +6,6 @@
 package agentusage
 
 import (
-	"strings"
 	"testing"
 	"unicode/utf8"
 
@@ -55,11 +54,26 @@ func TestProcTextDropsIllFormedBytes(t *testing.T) {
 // unknown name, and canonicalTool returns it untouched rather than producing a
 // key built on an ill-formed string.
 func TestCanonicalToolOverCutNameIsValid(t *testing.T) {
-	name := canonicalTool(strings.TrimSpace(core.DropIllFormedBytes([]byte("clau\xc3"))))
+	name := canonicalTool(core.TrimASCIIWS(core.DropIllFormedBytes([]byte("clau\xc3"))))
 	if !utf8.ValidString(name) {
 		t.Errorf("canonicalTool = %q, ill-formed UTF-8 reached the agent identity", name)
 	}
 	if knownNames()[name] {
 		t.Errorf("canonicalTool = %q, a cut name must not alias a built-in agent", name)
+	}
+}
+
+// A Unicode space is not padding on an agent name: "/opt/My\u00a0Agents/claude"
+// is a different binary than "claude", so a comm or argv0 carrying a trailing
+// NBSP must not alias the built-in. ASCII padding still comes off.
+func TestCanonicalToolKeepsUnicodeSpaceEdges(t *testing.T) {
+	if got := canonicalTool("claude\u00a0"); got == "claude" {
+		t.Errorf("canonicalTool(claude+NBSP) = %q, want the NBSP kept distinct", got)
+	}
+	if got := canonicalTool("  claude \t"); got != "claude" {
+		t.Errorf("canonicalTool(padded claude) = %q, want ASCII padding trimmed", got)
+	}
+	if got := agentName("claude\u3000", nil, knownNames()); got != "" {
+		t.Errorf("agentName(claude+ideographic space) = %q, want no match", got)
 	}
 }

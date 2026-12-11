@@ -59,9 +59,12 @@ func endpointKeyOnce(addr string) string {
 	// "/ /" to "/" space-first, and either stored key re-read keys
 	// differently, so one pass of each was not idempotent on
 	// space/slash alternation at the tail.
+	// ASCII trims only: an endpoint pasted with a U+00A0 edge names a host
+	// with that rune in it, not the bare host beside it, and folding it
+	// away here would key two endpoints the dial keeps apart as one.
 	trimmed := addr
 	for {
-		next := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(trimmed), "/"))
+		next := TrimASCIIWS(strings.TrimRight(TrimASCIIWS(trimmed), "/"))
 		if next == trimmed {
 			break
 		}

@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -133,9 +132,9 @@ func (s Spec) MarshalJSON() ([]byte, error) {
 // watcher builds all agree on which field counts.
 func (s Spec) resolved() Spec {
 	out := s
-	out.Suffix = strings.TrimSpace(s.Suffix)
+	out.Suffix = core.TrimASCIIWS(s.Suffix)
 	for _, suffix := range s.Suffixes {
-		if strings.TrimSpace(suffix) != "" {
+		if core.TrimASCIIWS(suffix) != "" {
 			// A suffix list is in force, so a single suffix beside it is not.
 			out.Suffix = ""
 			break
@@ -144,13 +143,17 @@ func (s Spec) resolved() Spec {
 	return out
 }
 
-// canonicalTool is the map key for an agent name. Surrounding whitespace is
-// not part of the name, and would otherwise make Watch miss a spec registered
-// as "claude " while Discover reports "claude". The name is composed to NFC
-// so "café" spelled NFD (e + combining acute, typical of a macOS-typed
-// definitions file) and NFC (precomposed JSON) are one agent.
+// canonicalTool is the map key for an agent name. Surrounding ASCII
+// whitespace is not part of the name, and would otherwise make Watch miss
+// a spec registered as "claude " while Discover reports "claude". The
+// name is composed to NFC so "café" spelled NFD (e + combining acute,
+// typical of a macOS-typed definitions file) and NFC (precomposed JSON)
+// are one agent. Only ASCII padding comes off (core.TrimASCIIWS, the trim
+// every other identity reader here uses): strings.TrimSpace also removes
+// a U+00A0 or U+3000 edge, so a process named "claude"+NBSP would alias
+// the built-in "claude" although no known agent has that name.
 func canonicalTool(tool string) string {
-	return norm.NFC.String(strings.TrimSpace(tool))
+	return norm.NFC.String(core.TrimASCIIWS(tool))
 }
 
 // specRoots is the usable transcript directories in spec. Blank entries are
@@ -158,7 +161,7 @@ func canonicalTool(tool string) string {
 func specRoots(spec Spec) []string {
 	out := make([]string, 0, len(spec.Roots))
 	for _, r := range spec.Roots {
-		if strings.TrimSpace(r) != "" {
+		if core.TrimASCIIWS(r) != "" {
 			out = append(out, r)
 		}
 	}

@@ -20,7 +20,7 @@ import (
 func composedEndpoint(addr string) string {
 	s := addr
 	for {
-		next := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(s), "/"))
+		next := TrimASCIIWS(strings.TrimRight(TrimASCIIWS(s), "/"))
 		if next == s {
 			break
 		}

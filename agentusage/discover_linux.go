@@ -54,7 +54,7 @@ func Discover() []Process {
 		// core.DropIllFormedBytes at this boundary rather than at each use.
 		var comm string
 		if name, err := r.read(procCommFile); err == nil {
-			comm = strings.TrimSpace(core.DropIllFormedBytes(name))
+			comm = core.TrimASCIIWS(core.DropIllFormedBytes(name))
 		}
 
 		raw, err := r.read(procCmdlineFile)

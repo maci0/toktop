@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/lockfile"
@@ -163,8 +164,14 @@ func tofu() (ssh.HostKeyCallback, error) {
 		// in the NFD form a macOS terminal supplies is one host, and
 		// readKnownHosts folds it the same way.
 		storeKey := foldHost(hostname)
-		line := hostname + " " + string(ssh.MarshalAuthorizedKey(key))
-		line = strings.TrimSpace(line)
+		// The written host field is the NFC spelling the key is folded
+		// from, not the hostname as dialed: a host dialed decomposed
+		// (cafe + combining acute) pinned under that spelling reads back
+		// under the composed key here, but every other reader of the
+		// store, ssh included, splits the line on bytes and sees the
+		// decomposed host it was never handed. One spelling on disk.
+		line := norm.NFC.String(hostname) + " " + string(ssh.MarshalAuthorizedKey(key))
+		line = core.TrimASCIIWS(line)
 		// The read and the write are one critical section, across processes
 		// too: a store another toktop is rewriting under the read would make
 		// this write resurrect the snapshot and drop whatever that process

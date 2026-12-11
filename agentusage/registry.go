@@ -265,11 +265,11 @@ func specAdapter(spec Spec) (adapter, bool) {
 	// in spaces.
 	suffixes := make([]string, 0, len(spec.Suffixes))
 	for _, s := range spec.Suffixes {
-		if s = strings.TrimSpace(s); s != "" {
+		if s = core.TrimASCIIWS(s); s != "" {
 			suffixes = append(suffixes, s)
 		}
 	}
-	suffix := strings.TrimSpace(spec.Suffix)
+	suffix := core.TrimASCIIWS(spec.Suffix)
 	if len(suffixes) > 0 {
 		suffix = ""
 	} else if suffix == "" {
