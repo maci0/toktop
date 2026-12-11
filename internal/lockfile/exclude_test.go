@@ -18,10 +18,18 @@ import (
 // when the break landed between its token read and its remove, admitting a
 // third holder beside the breaker. This drives that interleave at scale and
 // asserts the exclusion the lock exists to provide.
+//
+// Stale is far beyond any section's hold (2ms) plus queueing: a lock naming
+// this process's own pid answers holderAlive=false by design (it is the age
+// rule's business), so a Stale shorter than a section's lifetime lets a
+// waiter break a live holder's lock on age alone — exclusion is not
+// guaranteed under a policy that licenses breaking live holders. The race
+// this test pins (release vs break on a lock that is never legitimately
+// stale) needs the age arm silent, not short.
 func TestWithExcludesUnderConcurrentReleaseAndBreak(t *testing.T) {
 	dir := t.TempDir()
 	lock := filepath.Join(dir, "store.lock")
-	policy := Policy{Wait: 10 * time.Second, Poll: time.Millisecond, Stale: 15 * time.Millisecond}
+	policy := Policy{Wait: 10 * time.Second, Poll: time.Millisecond, Stale: time.Minute}
 
 	var inSection, maxInSection atomic.Int64
 	var wg sync.WaitGroup

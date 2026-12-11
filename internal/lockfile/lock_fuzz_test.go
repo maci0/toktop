@@ -13,8 +13,9 @@ import (
 )
 
 // FuzzLockTokenRead drives the two readers of the lock file's contents over
-// arbitrary file bytes: lockIs, which decides whether a releasing holder
-// still owns the lock it took, and holderAlive, which decides whether a
+// arbitrary file bytes: removeIfStillLockedTo, which decides whether a
+// releasing holder still owns the lock it took, and holderAlive, which
+// decides whether a
 // stale lock naming a live holder must be left alone. The bytes are whatever
 // any process with write access to the lock's directory left there -- a peer
 // toktop, a killed predecessor, a hand-edited file, a token from another
@@ -140,13 +141,6 @@ func FuzzLockTokenRead(f *testing.F) {
 		dir := t.TempDir()
 		path := write(t, dir, data)
 
-		// lockIs answers true only for the exact bytes the holder wrote:
-		// the path it is given is the file, and the token is compared
-		// whole, so a file carrying this token among other bytes, or a
-		// token this acquisition never wrote, must not read as owned.
-		if got := lockIs(path, token); got != (string(data) == token) {
-			t.Fatalf("lockIs(%q bytes, token %q) = %v, want exact-byte equality", data, token, got)
-		}
 		// A lock this process took itself is the age rule's business, never
 		// the alive check's: a self-named pid answers not-alive whatever the
 		// counter says, so the stale break's fallback stays age alone.
@@ -170,14 +164,36 @@ func FuzzLockTokenRead(f *testing.F) {
 		if again := holderAlive(path); again != alive {
 			t.Fatalf("holderAlive(%q) is not deterministic: %v then %v", data, alive, again)
 		}
-		if got := lockIs(path, token); got != (string(data) == token) {
-			t.Fatalf("lockIs(%q bytes, token %q) changed between calls: %v", data, token, got)
+		// removeIfStillLockedTo removes only for the exact bytes the holder
+		// wrote: the token is compared whole against the claimed file, so a
+		// file carrying this token among other bytes, or a token this
+		// acquisition never wrote, must not read as owned. The claim is
+		// destructive on a match (that is the release), so each verdict is
+		// taken on a fresh copy: a match leaves no file, a mismatch leaves
+		// the bytes untouched, and the same bytes read the same way twice.
+		for attempt := range 2 {
+			fresh := write(t, dir, data)
+			removed, rerr := removeIfStillLockedTo(fresh, token)
+			if removed != (string(data) == token) {
+				t.Fatalf("removeIfStillLockedTo(%q bytes, token %q) attempt %d = %v, want exact-byte equality", data, token, attempt, removed)
+			}
+			if rerr != nil {
+				t.Fatalf("removeIfStillLockedTo(%q bytes, token %q) attempt %d error: %v", data, token, attempt, rerr)
+			}
+			after, ferr := os.ReadFile(fresh)
+			if removed {
+				if ferr == nil {
+					t.Fatalf("removeIfStillLockedTo(%q bytes, token %q) removed=true but file still reads %q", data, token, after)
+				}
+			} else if ferr != nil || string(after) != string(data) {
+				t.Fatalf("removeIfStillLockedTo(%q bytes, token %q) removed=false but file changed: %q err=%v", data, token, after, ferr)
+			}
 		}
 		// A path that does not exist names nobody and is owned by nobody:
 		// the release leaves it alone and the stale break falls back to age.
 		missing := filepath.Join(dir, "gone.lock")
-		if lockIs(missing, token) {
-			t.Fatalf("lockIs on a missing file with token %q answered true", token)
+		if removed, rerr := removeIfStillLockedTo(missing, token); removed || rerr != nil {
+			t.Fatalf("removeIfStillLockedTo on a missing file with token %q = %v, %v, want false, nil", token, removed, rerr)
 		}
 		if holderAlive(missing) {
 			t.Fatalf("holderAlive on a missing file answered true for bytes %q", data)

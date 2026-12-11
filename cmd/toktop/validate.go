@@ -133,7 +133,7 @@ func warnIgnoredFrameEnv(once, plain, jsonOut bool) {
 		return
 	}
 	for _, e := range frameEnvVars {
-		if strings.TrimSpace(os.Getenv(e.name)) == "" {
+		if core.TrimASCIIWS(os.Getenv(e.name)) == "" {
 			continue
 		}
 		if !once {
