@@ -101,9 +101,11 @@ func TestMulSatU64(t *testing.T) {
 	}
 }
 
-// UsedPct is the division both the SYS strip and the plain report render:
+// TestUsedPct is the division both the SYS strip and the plain report render:
 // a zero total is "no reading", not a division by zero, and the result is a
-// plain percentage clamped to 100 (see TestUsedPctClampsOverTotal).
+// plain percentage clamped to 0..100 (a corrupt used>total must not render
+// as "125%" beside a full bar, the same rule SatPct applies at the vendor
+// boundary — see TestUsedPctClampsOverTotal).
 func TestUsedPct(t *testing.T) {
 	for _, tc := range []struct {
 		used, total uint64
@@ -115,7 +117,7 @@ func TestUsedPct(t *testing.T) {
 		{1, 4, 25},
 		{3, 4, 75},
 		{4, 4, 100},
-		{5, 4, 100}, // over-full clamps to 100; a corrupt used>total must not render over 100%
+		{5, 4, 100}, // over-full clamps to 100; a corrupt used>total must not render over 100%, like the MAX cases in TestUsedPctClampsOverTotal
 		{1, 3, float64(1) / float64(3) * 100},
 	} {
 		if got := UsedPct(tc.used, tc.total); got != tc.want {

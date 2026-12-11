@@ -338,17 +338,12 @@ func helpWordCut(s string, w int) string {
 	return strings.TrimRight(cut, " ") + "…"
 }
 
-// helpScrollLabel says what up and down will reach, so the reader knows the
-// list continues rather than guessing from a row that stops mid-list. "end"
-// rides along because the rows below are usually the flags, and on a pane with
-// a two-row window a one-line key is the difference between one press and one
-// press per row.
-func helpScrollLabel(above, below int) string {
-	return helpScrollLabelW(above, below, 1<<30)
-}
-
 // helpScrollLabelW grades the scroll indicator to the box width: a narrow
-// pane keeps the count and the scroll key, dropping home/end first.
+// pane keeps the count and the scroll key, dropping home/end first. It says
+// what up and down will reach, so the reader knows the list continues rather
+// than guessing from a row that stops mid-list. "end" rides along because the
+// rows below are usually the flags, and on a pane with a two-row window a
+// one-line key is the difference between one press and one press per row.
 func helpScrollLabelW(above, below, w int) string {
 	var forms []string
 	switch {
