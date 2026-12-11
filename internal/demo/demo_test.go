@@ -49,6 +49,79 @@ func TestSeedReportsConstructionSeed(t *testing.T) {
 	}
 }
 
+// Origin is the second replay input beside Seed: a report naming the seed
+// but not the instant its stamps were laid out from cannot be reproduced.
+// Before the first frame it pins the wall-clock instant it returns (so
+// Origin, Now and the first frame share one timeline); after SetOrigin it
+// reports that instant exactly.
+func TestOriginPinsAndReportsTheTimelineStart(t *testing.T) {
+	pinned := time.Date(2026, 1, 2, 3, 4, 5, 123, time.UTC)
+	s := NewSource(time.Second, 7)
+	s.SetOrigin(pinned)
+	if got := s.Origin(); !got.Equal(pinned) {
+		t.Errorf("Origin() after SetOrigin = %v, want %v", got, pinned)
+	}
+	if got := s.Now(); !got.Equal(pinned) {
+		t.Errorf("Now() after SetOrigin = %v, want the pinned %v", got, pinned)
+	}
+
+	fresh := NewSource(time.Second, 7)
+	first := fresh.Origin()
+	if first.IsZero() {
+		t.Fatal("Origin() before any frame returned the zero time")
+	}
+	if again := fresh.Origin(); !again.Equal(first) {
+		t.Errorf("Origin() re-pinned on a second call: %v then %v", first, again)
+	}
+	if got := fresh.Now(); !got.Equal(first) {
+		t.Errorf("Now() = %v, want the instant Origin pinned, %v", got, first)
+	}
+}
+
+// A cached snapshot is handed back by value, so its slices and its Sys map
+// must be detached: a caller mutating a returned frame (a renderer sorting
+// histories, a reporter annotating drivers) must not rewrite the cached
+// copy the next replay at the same instant serves. cloneDrivers is the map
+// leg of that detach and the nil case is its other half.
+func TestCloneSnapshotDetachesSysDrivers(t *testing.T) {
+	if got := cloneDrivers(nil); got != nil {
+		t.Fatalf("cloneDrivers(nil) = %v, want nil", got)
+	}
+	snap := core.Snapshot{Sys: &core.SysSample{Drivers: map[string]string{"nvidia": "575.57"}}}
+	out := cloneSnapshot(snap)
+	out.Sys.Drivers["nvidia"] = "mutated"
+	out.Sys.Drivers["amd"] = "added"
+	if snap.Sys.Drivers["nvidia"] != "575.57" || len(snap.Sys.Drivers) != 1 {
+		t.Errorf("mutating the clone rewrote the source drivers: %v", snap.Sys.Drivers)
+	}
+	// A nil Sys clones to a nil Sys, not a zero one a renderer would read
+	// as a present-but-empty host sample.
+	if got := cloneSnapshot(core.Snapshot{}); got.Sys != nil {
+		t.Errorf("cloneSnapshot of a Sys-less frame = %+v, want Sys nil", got.Sys)
+	}
+}
+
+// A second frame at the instant the newest sample already carries replaces
+// that sample in both rings: appending instead would evict the oldest
+// sample at the cap and give one instant two history points.
+func TestRingAtSameInstantReplacesNewestSample(t *testing.T) {
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	vals, stamps := ringAt([]float64{10, 20}, []time.Time{at.Add(-time.Second), at}, 99, at)
+	if len(vals) != 2 || len(stamps) != 2 || vals[1] != 99 {
+		t.Errorf("same-instant ringAt = %v at %v, want the newest slot replaced by 99", vals, stamps)
+	}
+	vals, stamps = ringAt(vals, stamps, 30, at.Add(time.Second))
+	if len(vals) != 3 || len(stamps) != 3 || vals[2] != 30 || !stamps[2].Equal(at.Add(time.Second)) {
+		t.Errorf("next-instant ringAt = %v at %v, want 30 appended at its instant", vals, stamps)
+	}
+	// A length mismatch between the rings is not a same-instant overwrite:
+	// the incoming stamp cannot name a slot.
+	vals, stamps = ringAt([]float64{1, 2}, []time.Time{at}, 3, at)
+	if len(vals) != 3 || len(stamps) != 2 || vals[2] != 3 {
+		t.Errorf("mismatched rings = %v at %v, want appended values with the stamp ring separate", vals, stamps)
+	}
+}
+
 func TestDeterministicPerSeed(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		testDeterministicPerSeed(t)

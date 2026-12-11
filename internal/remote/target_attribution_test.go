@@ -4,10 +4,14 @@
 package remote
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
 )
 
 // Every line this package writes about one ssh:// target has to name that
@@ -88,5 +92,80 @@ func TestUnusableDefaultKeyLineNamesTheTarget(t *testing.T) {
 	}
 	if !strings.Contains(warns[0], "port=2222") {
 		t.Errorf("the key line does not name the port: %q", warns[0])
+	}
+}
+
+// The agent leg of the same per-connection chain: without its audit line an
+// unreachable $SSH_AUTH_SOCK is invisible until the dial is rejected for
+// missing credentials, and with several targets attached no line says which
+// one lost the agent. The home must fold out of both the socket attribute
+// and the dial error it carries, like the default-key line above.
+type stubAgent struct{}
+
+func (stubAgent) List() ([]*agent.Key, error)                        { return nil, nil }
+func (stubAgent) Sign(ssh.PublicKey, []byte) (*ssh.Signature, error) { return nil, nil }
+func (stubAgent) Add(agent.AddedKey) error                           { return nil }
+func (stubAgent) Remove(ssh.PublicKey) error                         { return nil }
+func (stubAgent) RemoveAll() error                                   { return nil }
+func (stubAgent) Lock([]byte) error                                  { return nil }
+func (stubAgent) Unlock([]byte) error                                { return nil }
+func (stubAgent) Signers() ([]ssh.Signer, error)                     { return nil, nil }
+
+func TestAgentUnreachableLineNamesTheTargetAndFoldsHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir reads this one on Windows
+	t.Setenv("SSH_AUTH_SOCK", filepath.Join(home, ".ssh", "agent.sock"))
+	oldDial := dialAgent
+	t.Cleanup(func() { dialAgent = oldDial })
+	logs := captureAudit(t)
+
+	// Unreachable: the chain carries on without the agent, but the line must
+	// name this target and its port and fold the home out of both fields.
+	dialAgent = func(string) (agent.Agent, func(), error) {
+		return nil, nil, errors.New("dial " + filepath.Join(home, ".ssh", "agent.sock") + ": connect: connection refused")
+	}
+	methods, cleanup, err := (Target{Host: "box", Port: 2222}).authMethods()
+	if err != nil {
+		t.Fatalf("authMethods with an unreachable agent: %v", err)
+	}
+	cleanup()
+	warns := linesWith(logs, "ssh agent unreachable")
+	if len(warns) != 1 {
+		t.Fatalf("audit lines for one unreachable agent = %d, want 1: %v", len(warns), warns)
+	}
+	if !strings.Contains(warns[0], "target=box") {
+		t.Errorf("the agent line does not name the target: %q", warns[0])
+	}
+	if !strings.Contains(warns[0], "port=2222") {
+		t.Errorf("the agent line does not name the port: %q", warns[0])
+	}
+	if strings.Contains(warns[0], home) {
+		t.Errorf("agent line carries the home directory: %q", warns[0])
+	}
+	if len(methods) != 0 {
+		t.Errorf("unreachable agent left %d auth methods, want none from the agent leg", len(methods))
+	}
+
+	// Reachable: no line, one method added, and the cleanup it hands back
+	// closes the agent exactly once.
+	logs.Reset()
+	closed := 0
+	dialAgent = func(string) (agent.Agent, func(), error) {
+		return stubAgent{}, func() { closed++ }, nil
+	}
+	methods, cleanup, err = (Target{Host: "box", Port: 2222}).authMethods()
+	if err != nil {
+		t.Fatalf("authMethods with a reachable agent: %v", err)
+	}
+	if got := linesWith(logs, "ssh agent unreachable"); len(got) != 0 {
+		t.Errorf("a reachable agent was audited as unreachable: %v", got)
+	}
+	if len(methods) != 1 {
+		t.Fatalf("reachable agent added %d auth methods, want 1", len(methods))
+	}
+	cleanup()
+	if closed != 1 {
+		t.Errorf("agent cleanup ran %d times, want 1", closed)
 	}
 }

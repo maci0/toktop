@@ -637,6 +637,43 @@ func TestParseTokenJSONReadsBackPastFloatPrecision(t *testing.T) {
 	if got, err := parseTokenJSON([]byte("9007199254740993"), "output_tokens"); err != nil || got != 9007199254740993 {
 		t.Fatalf("parseTokenJSON(9007199254740993) = %d, %v", got, err)
 	}
+	// The plain spelling above never reaches the float branch (ParseInt
+	// answers first), so the read-back itself is pinned through the float
+	// spellings: "9007199254740993.0" parses as a float64 to 9007199254740992,
+	// and only exactWholeInt recovers the odd integer the sender wrote.
+	for _, spelling := range []string{"9007199254740993.0", "9.007199254740993e15"} {
+		got, err := parseTokenJSON([]byte(spelling), "output_tokens")
+		if err != nil || got != 9007199254740993 {
+			t.Errorf("parseTokenJSON(%s) = %d, %v; want 9007199254740993 (the float64 reading 9007199254740992 must not be stored)", spelling, got, err)
+		}
+	}
+}
+
+// The two refusal shapes parseTokenJSON owes a sender, pinned at the unit
+// level the way the HTTP tests pin status codes: a fractional spelling the
+// float64 rounded onto a whole number is "must be an integer", and a whole
+// spelling past int64 (including one only the float64 range error sees) is
+// "out of range" -- never the rounded count, and never a swapped message.
+func TestParseTokenJSONRefusalsNameTheRightShape(t *testing.T) {
+	for _, tc := range []struct{ spelling, want string }{
+		// ulp is already 1 at 2^52: .5 rounds onto the even integer.
+		{"4503599627370496.5", "bad json: output_tokens must be an integer"},
+		{"1.5", "bad json: output_tokens must be an integer"},
+		{`"100"`, "bad json: output_tokens must be an integer"},
+		{"9223372036854775808.0", "bad json: output_tokens is out of range"},
+		{"-9223372036854775809.0", "bad json: output_tokens is out of range"},
+		{"1e400", "bad json: output_tokens is out of range"},
+	} {
+		if got, err := parseTokenJSON([]byte(tc.spelling), "output_tokens"); err == nil || err.Error() != tc.want {
+			t.Errorf("parseTokenJSON(%s) = %d, %v; want refusal %q", tc.spelling, got, err, tc.want)
+		}
+	}
+	// Empty and null are the documented zero, not refusals.
+	for _, spelling := range []string{"", "null"} {
+		if got, err := parseTokenJSON([]byte(spelling), "output_tokens"); err != nil || got != 0 {
+			t.Errorf("parseTokenJSON(%q) = %d, %v; want 0, nil", spelling, got, err)
+		}
+	}
 }
 
 // -2^63 is the last value int64 holds, and a float64 cannot tell it from the
