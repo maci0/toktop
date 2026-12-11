@@ -142,6 +142,8 @@ type Watcher struct {
 
 	mu     sync.Mutex
 	sample Sample
+	// running is a Run is live: see errRunInProgress. Guarded by mu.
+	running bool
 }
 
 // fileStamp is what a transcript looked like when it was last read.
@@ -617,6 +619,12 @@ func (w *Watcher) seedBaseline(path string) {
 	}
 }
 
+// errRunInProgress is what a second concurrent Run is refused with. A
+// watcher is built for one run: the offsets, baselines and published sample
+// below all belong to that one, the mirror of the same claim in
+// internal/collector and internal/agentwatch.
+var errRunInProgress = errors.New("agentusage: watcher already running")
+
 // Run polls until the context is canceled, calling onChange whenever the
 // observed usage changes, growth or the drop a rewritten transcript causes.
 // It blocks the calling goroutine until then and starts none of its own, so a
@@ -640,10 +648,31 @@ func (w *Watcher) seedBaseline(path string) {
 // The passes are paced by the watcher's pacer: production waits out every on
 // the wall clock, and a caller replaying a run fires them itself through
 // [Watcher.SetPacer].
+//
+// A second Run while the first is live is refused and starts nothing: one
+// poll loop owns the offsets and the published sample, and a second would
+// deliver the same growth to its onChange a second time. The claim is
+// released when the loop returns, so a restart after a finished run is
+// unaffected.
 func (w *Watcher) Run(ctx context.Context, every time.Duration, onChange func(Sample)) {
 	if w == nil {
 		return
 	}
+	if !w.claimRun() {
+		// A second live loop on one watcher does not poll twice and report
+		// twice harmlessly: both loops serialize on pollMu over the same
+		// offsets and publish into the same sample, so each loop's
+		// onChange delivers the same growth the other already delivered,
+		// and a caller differencing consecutive samples (agentwatch's
+		// report, the documented cur.Delta(prev) pattern) bills it twice.
+		// Refuse it audibly rather than silently, the way the sibling
+		// loops refuse theirs, and start nothing.
+		auditLogger().Error("agent watcher already running",
+			"tool", w.tool,
+			"error", core.Snippet([]byte(errRunInProgress.Error())))
+		return
+	}
+	defer w.releaseRun()
 	// A panic in a transcript parse or in onChange kills this goroutine; in
 	// agentwatch every tracker runs Run on its own goroutine, so one bad
 	// transcript takes the whole process down with only a runtime trace.
@@ -693,6 +722,27 @@ func (w *Watcher) Run(ctx context.Context, every time.Duration, onChange func(Sa
 			return
 		}
 	}
+}
+
+// claimRun takes the single live-run claim, reporting false when another Run
+// already holds it, having changed nothing.
+func (w *Watcher) claimRun() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.running {
+		return false
+	}
+	w.running = true
+	return true
+}
+
+// releaseRun hands the claim back, so a run started after the previous one
+// returned is not read as a second live loop. It takes mu the same way
+// claimRun does, so the pair cannot interleave.
+func (w *Watcher) releaseRun() {
+	w.mu.Lock()
+	w.running = false
+	w.mu.Unlock()
 }
 
 // SetPacer replaces what paces [Watcher.Run]. Production leaves it on
