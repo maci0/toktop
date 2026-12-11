@@ -106,6 +106,7 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Fixed
 
+- The `TERM`, `TOKTOP_COLUMNS`/`TOKTOP_LINES` and display-locale readers now trim ASCII whitespace only (`core.TrimASCIIWS`), like every other configuration reader: a Unicode space padding `TERM=dumb` no longer silently selects the plain report, and a Unicode-padded frame size is refused rather than parsed as the number beside it.
 - `make install` and the site deploy/rollback markers now flush the file and directory they renamed (`sync_path`, the Makefile twin of `core.SyncDir`) before reporting success, so a crash cannot lose the new binary or the rollback record and leave the previous state in place; `make check-durable-markers` refuses a recipe that stops flushing. `toktop update`'s bearer correlation id is exported again (`bearer.CorrelationID`), so the self-update release paths that name it compile.
 - The workflow `GOTOOLCHAIN` pins now name the compiler `go.mod` requires
   (`go1.27.5`, was `go1.27.0`): the older pin sat below the module's `go`

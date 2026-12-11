@@ -16,7 +16,6 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -193,7 +192,7 @@ func runMain() int {
 	// reading order with no alt screen. An explicit --plain=false is the
 	// opt-out (presence alone is not the choice, as with --json above),
 	// and JSON replaces the report either way, so neither is overridden.
-	if !f.jsonOut && !explicit["plain"] && strings.TrimSpace(os.Getenv("TERM")) == "dumb" {
+	if !f.jsonOut && !explicit["plain"] && core.TrimASCIIWS(os.Getenv("TERM")) == "dumb" {
 		f.plain = true
 	}
 

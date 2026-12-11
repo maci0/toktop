@@ -60,6 +60,18 @@ func TestTermDumbDefaultsToPlainTextReport(t *testing.T) {
 		}
 	})
 
+	// ASCII trims only, like every other config reader (frameEnv, the log
+	// level, the env paths): a Unicode space around "dumb" is not the
+	// terminal word, and strings.TrimSpace would have forgiven it into
+	// the plain report while every sibling reader refused the padding.
+	t.Run("unicode-padded dumb does not select plain", func(t *testing.T) {
+		t.Setenv("TERM", "\u2003dumb")
+		got := runOncePlain(t, "--demo", "--once", "-o", "text")
+		if !strings.Contains(got, "│") {
+			t.Fatalf("TERM with U+2003 padding selected plain:\n%.400s", got)
+		}
+	})
+
 	t.Run("dumb keeps json", func(t *testing.T) {
 		t.Setenv("TERM", "dumb")
 		got := runOncePlain(t, "--demo", "--once", "-o", "json")

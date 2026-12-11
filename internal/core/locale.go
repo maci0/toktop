@@ -84,7 +84,7 @@ func displayTagFromEnvLookup(category string, getenv func(string) string) langua
 		envs = append([]string{category}, envs...)
 	}
 	for _, env := range envs {
-		v := strings.TrimSpace(getenv(env))
+		v := TrimASCIIWS(getenv(env))
 		if v == "" {
 			continue
 		}
