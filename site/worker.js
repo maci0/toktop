@@ -113,7 +113,7 @@ const FAVICON_PATH = "/favicon.ico";
 // Worker sends, so a script edited without the hash failing that test,
 // rather than the page quietly losing its measured scroll offset.
 // biome-ignore lint/security/noSecrets: a SHA-256 content digest, not a credential. Both it and the script it digests are public, and the test recomputes one from the other.
-const SCRIPT_HASH = "sha256-S1YGpPoBbpxyi8JrOyFbcYM6zDDRueGb5FpVSVARBm8=";
+const SCRIPT_HASH = "sha256-zdTsdZcaf2jCBTeg37tnz/Wslw1ChJPeFlIUb22j8hw=";
 
 const HTML = htmlForWire(`<!doctype html>
 <html lang="en">
@@ -501,7 +501,7 @@ const HTML = htmlForWire(`<!doctype html>
   <p class="tag"><code>btop</code> for AI: a terminal dashboard for LLM inference
   engines and the coding agents hammering them. One static binary, no daemon,
   no telemetry, no account.</p>
-  <p><button type="button" class="stop-blink" id="stop-blink">Stop blinking</button></p>
+  <p><button type="button" class="stop-blink" id="stop-blink" aria-pressed="false">Stop blinking</button></p>
   </div>
 
   <figure class="shot">
@@ -617,7 +617,7 @@ toktop ssh://you@box      <span class="dim"># watch another host over ssh</span>
 (() => {
   const bar = document.querySelector(".bar"), root = document.documentElement;
   const stop = document.getElementById("stop-blink");
-  stop.addEventListener("click", () => { root.classList.add("cursor-still"); stop.textContent = "Blinking stopped"; stop.disabled = true; });
+  stop.addEventListener("click", () => { root.classList.add("cursor-still"); stop.textContent = "Blinking stopped"; stop.setAttribute("aria-pressed", "true"); });
   new ResizeObserver(([e]) => root.style.setProperty("--bar-h", Math.ceil(e.borderBoxSize[0].blockSize) + 8 + "px")).observe(bar);
 })();
 </script>

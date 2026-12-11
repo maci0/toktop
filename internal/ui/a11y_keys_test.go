@@ -120,6 +120,32 @@ func TestNoticeRaisedBeforePauseSurvivesIt(t *testing.T) {
 	}
 }
 
+// A held ? repeats inside the window the opening press stamped. The repeat
+// must not close the box that same held press opened (WCAG 2.1.1).
+func TestHeldHelpKeyRepeatDoesNotCloseImmediately(t *testing.T) {
+	at := time.Now()
+	m := New(Config{Version: "t"}, nil)
+	m.w, m.h, m.ready, m.clock, m.tickAt = 110, 36, true, at, at
+	pressKey(&m, "?")
+	if !m.help {
+		t.Fatal("? did not open help")
+	}
+	nm, _ := m.Update(keyMsg("?"))
+	m = nm.(Model)
+	if !m.help {
+		t.Error("held ? repeat inside the toggle window closed the help it opened")
+	}
+	pressKey(&m, "?")
+	if m.help {
+		t.Error("? after the repeat window did not close help")
+	}
+	nm, _ = m.Update(keyMsg("?"))
+	m = nm.(Model)
+	if m.help {
+		t.Error("held ? repeat of the closing press reopened help")
+	}
+}
+
 // An Alt chord inside the help box answers on the box's own mute line:
 // the footer notice slot is covered by the box, so setting it there
 // would read as a dropped keystroke in the reference.

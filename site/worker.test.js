@@ -1619,6 +1619,14 @@ test("the blinking cursor has a stop control", () => {
   expect(button).not.toMatch(ARIA_LABEL_ATTR_RE);
   expect(button).not.toMatch(ARIA_LABELLEDBY_ATTR_RE);
   expect(button).toMatch(/type="button"/);
+  // Disabling the focused button on click drops keyboard focus to <body>
+  // (WCAG 2.4.3) and gives a screen reader no pressed state to announce
+  // (4.1.3): the button stays enabled and reports aria-pressed instead.
+  expect(button).toContain('aria-pressed="false"');
+  expect(button).not.toMatch(/\sdisabled/);
+  const script = identityBody.match(INLINE_SCRIPT_RE)?.[1] ?? "";
+  expect(script).toContain('setAttribute("aria-pressed", "true")');
+  expect(script).not.toContain(".disabled = true");
   const still = identityBody.match(/html\.cursor-still\s+h1\s+\.cursor\s*\{[^}]*\}/)?.[0];
   expect(still, "no cursor-still rule").toBeDefined();
   expect(still).toContain("animation: none");
@@ -1830,8 +1838,8 @@ test("recorded transfer sizes stay inside the initial congestion window", async 
     .byteLength;
   const brotli = new Uint8Array(await (await call({ "accept-encoding": "br" })).arrayBuffer())
     .byteLength;
-  // Recorded sizes: identity 15181, gzip 5497, br 4681 bytes.
-  expect(identity).toBe(15_181);
+  // Recorded sizes: identity 15223, gzip 5515, br 4668 bytes.
+  expect(identity).toBe(15_223);
   expect(gzipped).toBeLessThan(budget);
   expect(brotli).toBeLessThan(budget);
   expect(brotli).toBeLessThan(gzipped);

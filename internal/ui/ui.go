@@ -781,8 +781,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // generations), so every key ends here, and only the dismiss, toggle and
 // scroll keys are live.
 func (m Model) updateHelpKey(key string) (Model, tea.Cmd) {
+	// A held ?/h repeats inside the window the opening press stamped
+	// (toggleRepeat): the repeat must not close the box that same press
+	// opened, or the reference flashes away under the reader who held the
+	// key a beat too long (WCAG 2.1.1). The dashboard stamps every toggle
+	// it accepts; help closing here re-stamps via toggleStamp so a repeat
+	// of the closing press cannot reopen it either.
+	if (key == "?" || key == "h" || key == "H") && m.toggleRepeat() {
+		return m, nil
+	}
 	switch key {
 	case "q", "Q", "ctrl+c", "esc", "?", "h", "H", "enter":
+		if key == "?" || key == "h" || key == "H" {
+			m.toggleStamp()
+		}
 		m.help = false
 		m.helpScroll = 0
 		m.helpNote = ""
