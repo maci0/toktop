@@ -507,7 +507,22 @@ func fastFloat(s string) (float64, error) {
 	if p < -22 || p > 22 {
 		return strconv.ParseFloat(s, 64)
 	}
-	v := float64(mant) * pow10(p)
+	// A single multiply/divide is not correctly rounded once the mantissa
+	// passes 2^53 (a 17-digit mantissa rounds on conversion, then again on
+	// the scaling): "7.1" landed 1 ULP above ParseFloat's correctly
+	// rounded value, the same misround large counters hit. The fast path
+	// stays exact only while the mantissa converts losslessly; past that
+	// hand the decimal to ParseFloat, which is rare in well-formed
+	// expositions and bounded by splitMetric's first-value-run cut.
+	if mant > 1<<53 {
+		return strconv.ParseFloat(s, 64)
+	}
+	v := float64(mant)
+	if p < 0 {
+		v /= pow10(-p)
+	} else {
+		v *= pow10(p)
+	}
 	if neg {
 		v = -v
 	}
