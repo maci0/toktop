@@ -54,8 +54,9 @@
 //
 // Every method on a nil *Watcher is safe to call on the result of Watch:
 // Tool and Dir report the empty string, Err matches ErrUnsupportedTool, Poll
-// and Sample report the zero Sample, Run returns at once, and SetNow does
-// nothing. A caller skipping the agents it cannot read therefore asks Err,
+// and Sample report the zero Sample, Run returns at once, and SetNow and
+// SetPacer do nothing. A caller skipping the agents it cannot read therefore
+// asks Err,
 // which is what names that case, rather than testing the pointer:
 //
 //	if w := agentusage.Watch(tool, dir, time.Now()); w.Err() != nil {

@@ -739,6 +739,7 @@ agent; on Windows the OpenSSH named pipe is used when that variable is unset.
 | `t` | toggle compressed timescale + grid |
 | `a` | focus engines or agents (whichever gets the panel estate) |
 | `?` / `h` | toggle help |
+| `↑` / `↓` / `←` / `→` (also `ctrl+p` / `ctrl+n`) | scroll the help reference when it is taller than the pane (`home` / `end` jump to its ends); with help open, `q` closes help instead of quitting |
 
 ## Accessibility
 
@@ -749,7 +750,9 @@ technology:
   pointing or clicking, and `?` always shows the full key map.
 - **The window names itself** - the terminal title reads `toktop`, and takes a
   `(demo)`, `(keys)`, `(agents)`, `(paused)`, `(feed down)` or
-  `(numbers stopped)` segment when the frame is one of those. A
+  `(numbers stopped)` segment when the frame is one of those; the plain
+  report alone adds `(probing)` while a probe run is in flight, because
+  plain mode has no probing badge to answer a `p` press. A
   screen reader announces that title when focus moves onto the window, and it
   is the only part of the frame read without being pointed at: the alternate
   screen repaints in place, so a reader arriving at the window otherwise lands
@@ -780,7 +783,7 @@ technology:
 
   ```
   $ toktop --once --plain
-  toktop v0.27.0
+  toktop v0.29.0
 
   5/5 engines up · out 1.5k tok/s · in 10k tok/s · 2 agents · session 24s
 
