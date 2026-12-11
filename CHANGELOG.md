@@ -78,6 +78,19 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 - The repository now ships crisp SVG logos and program icons
   (`docs/logo-*.svg`, `docs/icon.*`).
 
+### Fixed
+
+- Every spelling of `toktop --version` now runs the host-key pin store's
+  startup integrity pass, so a store an interrupted write left missing is
+  restored and an operator's own copy is settled, as the recovery runbook
+  describes; help, completion and schema still read no config.
+- Bounded agent-store reads no longer drop crush sessions whose
+  `updated_at` is NULL where the store permits NULL, a target host spelled
+  with a Unicode space is refused instead of dialing defaults, and absurd
+  vendor readings (GPU power past 100 kW, a `ps` CPU average of 1e300, a
+  Windows uptime past ~292 years) saturate at their ceilings instead of
+  rendering verbatim.
+
 ## [0.29.0] - 2026-12-08
 
 ### Fixed
