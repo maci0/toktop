@@ -344,6 +344,13 @@ func (m Model) windowTitle() string {
 	if m.paused {
 		title += " (paused)"
 	}
+	// A dead feed is a second stopped state, listed before numbers
+	// stopped: the badge names it on screen, but a screen reader hears
+	// only this title on refocus, and without the segment a dead ingest
+	// read as a live window whose numbers merely stopped changing.
+	if m.feedDown != "" {
+		title += " (feed down)"
+	}
 	if m.snapClosed {
 		title += " (numbers stopped)"
 	}
@@ -415,16 +422,26 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// rename a collector death a feed error in the badge. feedBadge
 		// derives the badge from the stored text, so correcting the text
 		// corrects every view without a second field to keep in step.
+		// The first death also republishes the title (the feed-down
+		// segment in windowTitle): it is the one status channel a screen
+		// reader hears on refocus, and the badge alone would leave the
+		// window sounding live while its feed is dead.
 		if m.feedDown == "" {
 			m.feedDown = string(msg)
+			return m, tea.Batch(m.titleCmd(), waitFeedErr(m.cfg.FeedErr))
 		}
 		return m, waitFeedErr(m.cfg.FeedErr)
 
 	case feedClosedMsg:
 		// A closed channel with a reason already recorded keeps that
 		// reason: "agent feed closed" would hide which subsystem died.
+		// The latch republishes the title like snapClosedMsg below: the
+		// feed-down segment is part of what a screen reader hears on
+		// refocus, and a frame that stopped accepting events must not
+		// keep the plain app name merely because no key was pressed.
 		if m.feedDown == "" {
 			m.feedDown = "agent feed closed"
+			return m, m.titleCmd()
 		}
 		return m, nil
 

@@ -212,16 +212,22 @@ func (m Model) withStale(body string) string {
 	return body
 }
 
-// kindMarks is each event kind's glyph and color. A kind missing from the
-// table reads as dim with a middot rather than being dropped.
+// kindMarks is each event kind's glyph, color and word. The word is the
+// non-color, non-glyph channel: a screen reader announces the glyphs as
+// punctuation or drops them, and a color-blind reader cannot separate
+// them, so the plain report's kind word rides in the drawn row too
+// (WCAG 1.4.1 Use of Color, 1.1.1). A kind missing from the table reads
+// as dim with a middot and its own sanitized word rather than being
+// dropped.
 var kindMarks = map[string]struct {
 	icon string
+	word string
 	st   lipgloss.Style
 }{
-	core.AgentKindTurn:  {"▸", styleOK},
-	core.AgentKindTool:  {"⚙", styleInfo},
-	core.AgentKindError: {"✗", styleBad},
-	core.AgentKindNote:  {"✎", styleWarn},
+	core.AgentKindTurn:  {"▸", core.AgentKindTurn, styleOK},
+	core.AgentKindTool:  {"⚙", core.AgentKindTool, styleInfo},
+	core.AgentKindError: {"✗", core.AgentKindError, styleBad},
+	core.AgentKindNote:  {"✎", core.AgentKindNote, styleWarn},
 }
 
 // feedLines renders the newest n events oldest-first, so a feed panel reads
@@ -244,10 +250,11 @@ func feedLine(ev core.AgentEvent, sim bool) string {
 	if mark.icon == "" {
 		mark = struct {
 			icon string
+			word string
 			st   lipgloss.Style
-		}{"·", styleDim}
+		}{"·", core.SingleLine(ev.Kind), styleDim}
 	}
-	icon, st := mark.icon, mark.st
+	icon, word, st := mark.icon, mark.word, mark.st
 	name := shorten(core.SingleLine(ev.Agent), 16)
 	// ▲ output / ▼ prompt, same directions as the header rates. Output
 	// first so a feed row scans like the header: out, then in.
@@ -261,7 +268,11 @@ func feedLine(ev core.AgentEvent, sim bool) string {
 		// on a live run, and the timeline's own zone on a simulated one,
 		// so a replayed feed reads the same bytes in every zone.
 		styleDim.Render(fmtClock(displayTime(ev.At, sim))),
-		st.Render(icon + " " + name),
+		// The kind word rides after the name, styled as the glyph is:
+		// glyph + color alone left the kind to color and to glyphs a
+		// screen reader skips, where the plain report already spelled
+		// turn/tool/error/note.
+		st.Render(icon + " " + name + " " + word),
 		styleDim.Render(shorten(core.SingleLine(ev.Model), 20)),
 		tok,
 	}

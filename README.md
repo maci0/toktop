@@ -741,8 +741,8 @@ technology:
 - **Keyboard only** - every action has a key (table above); nothing requires
   pointing or clicking, and `?` always shows the full key map.
 - **The window names itself** - the terminal title reads `toktop`, and takes a
-  `(demo)`, `(keys)`, `(agents)` or `(paused)` segment when the frame is one of
-  those. A
+  `(demo)`, `(keys)`, `(agents)`, `(paused)`, `(feed down)` or
+  `(numbers stopped)` segment when the frame is one of those. A
   screen reader announces that title when focus moves onto the window, and it
   is the only part of the frame read without being pointed at: the alternate
   screen repaints in place, so a reader arriving at the window otherwise lands

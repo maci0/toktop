@@ -420,12 +420,23 @@ const HTML = htmlForWire(`<!doctype html>
     --bg: var(--dark-bg); --panel: var(--dark-panel);
     --line: var(--dark-line); --fg: var(--dark-fg);
     --dim: var(--dark-dim); --accent: var(--dark-accent);
-    margin: 0; border: 1px solid var(--line);
+    margin: 0; border: 1px solid var(--dim);
     background: var(--bg); overflow: hidden;
   }
   .shot figcaption {
     margin: 0; padding: .55rem 1rem; font-size: var(--fs-small);
-    color: var(--dim); background: var(--panel); border-bottom: 1px solid var(--line);
+    color: var(--dim); background: var(--panel); border-bottom: 1px solid var(--dim);
+  }
+  /* The frame's rules are its boundary and its caption divider, the same
+     3:1 identification job the bar, code block and keycap rules do
+     (WCAG 1.4.11): at --line the frame edge sat at about 1.3:1 on both
+     page grounds, so the capture read as an unbordered image on exactly
+     the light paper it sits on. --dim on the re-pointed dark tokens
+     clears 5:1 on both. In forced colors the frame's own text keeps the
+     system canvas pair like every other rule on the page. */
+  @media (forced-colors: active) {
+    .shot { border-color: CanvasText; }
+    .shot figcaption { border-bottom-color: CanvasText; }
   }
   .shot img { display: block; width: 100%; height: auto; }
   /* A phone is one screen wide, so only the h1 drops a step, to the 2rem
