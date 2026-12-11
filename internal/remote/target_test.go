@@ -43,6 +43,8 @@ func TestValidTargetField(t *testing.T) {
 		{"a Unicode space", "bad\u00a0host", "whitespace"},
 		{"an em space", "bad\u2003host", "whitespace"},
 		{"an ideographic space", "bad\u3000host", "whitespace"},
+		{"a dash-led field reads as an ssh option", "-oProxyCommand=evil", "option"},
+		{"a dash-only field", "-", "option"},
 		{"an accented host stays legal", "équipe.example.com", ""},
 	}
 	for _, c := range cases {

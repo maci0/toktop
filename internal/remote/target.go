@@ -512,7 +512,11 @@ func cutTrailingComment(s string) string {
 // printed. Whitespace and NUL break the ssh argv; a C0 control or DEL would
 // be written to the operator's terminal by the first-use, forwarding-failure,
 // and connection-lost messages, which is a terminal escape the operator
-// never typed.
+// never typed. A leading '-' is refused as well: the dashboard renders the
+// target as an "ssh user@host" retry hint, and a host or user spelled
+// -oProxyCommand=... would be handed to a real ssh argv as an option
+// (execution) rather than a destination. No DNS label or account name
+// legitimately starts with one.
 //
 // Bidi controls, zero-width spaces, tag characters and variation selectors
 // are refused as well. They are not C0, but they carry no part of a host
@@ -532,6 +536,9 @@ func validTargetField(s string) error {
 	// the block written for it.
 	if strings.ContainsFunc(s, unicode.IsSpace) || strings.ContainsRune(s, '\x00') {
 		return errors.New("contains whitespace or newline")
+	}
+	if strings.HasPrefix(s, "-") {
+		return errors.New("starts with '-', which ssh would read as an option rather than a host or user")
 	}
 	for i := 0; i < len(s); i++ {
 		if c := s[i]; c < 0x20 || c == 0x7f {
