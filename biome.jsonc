@@ -66,10 +66,14 @@
       // that one. noNegationElse and useDestructuring are on for the same
       // reason, measured with each forced on: one and four violations, both
       // fixed in code, so the gate now holds them at zero.
+      // useExponentiationOperator joined them the same way: measured with
+      // it forced on, the tree passed with no change needed beyond the
+      // `**` spelling it requires in the one place it applied.
       "style": {
         "noUnusedTemplateLiteral": "error",
         "noNegationElse": "error",
-        "useDestructuring": "error"
+        "useDestructuring": "error",
+        "useExponentiationOperator": "error"
       }
     }
   },

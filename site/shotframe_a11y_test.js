@@ -12,7 +12,7 @@ const src = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
 const rel = (hex) => {
   const lin = (c) => {
     const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   };
   const rgb = [0, 2, 4].map((i) => lin(parseInt(hex.slice(1 + i, 3 + i), 16)));
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
@@ -21,31 +21,25 @@ const ratio = (a, b) => {
   const [hi, lo] = [rel(a), rel(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 };
-const token = (name) =>
-  src.match(new RegExp(`${name}: "(#[0-9a-f]{6})"`, "i"))?.[1];
+const token = (name) => src.match(new RegExp(`${name}: "(#[0-9a-f]{6})"`, "i"))?.[1];
+const SHOT_RE = /\.shot \{[^}]*\}/;
+const SHOT_CAPTION_RE = /\.shot figcaption \{[^}]*\}/;
+const SHOT_FORCED_RE = /@media \(forced-colors: active\) \{\s*\.shot \{[^}]*\}[\s\S]*?\n {2}\}/;
 
 describe("capture frame boundary", () => {
   test("meets the 3:1 floor, forced colors included", () => {
-    const frame = src.match(/\.shot \{[^}]*\}/)?.[0] ?? "";
-    expect(frame, ".shot matched no rule").toContain(
-      "border: 1px solid var(--dim)",
-    );
-    expect(frame, ".shot still draws its edge with --line").not.toContain(
-      "solid var(--line)",
-    );
-    const caption = src.match(/\.shot figcaption \{[^}]*\}/)?.[0] ?? "";
+    const frame = src.match(SHOT_RE)?.[0] ?? "";
+    expect(frame, ".shot matched no rule").toContain("border: 1px solid var(--dim)");
+    expect(frame, ".shot still draws its edge with --line").not.toContain("solid var(--line)");
+    const caption = src.match(SHOT_CAPTION_RE)?.[0] ?? "";
     expect(caption, ".shot figcaption matched no rule").toContain(
       "border-bottom: 1px solid var(--dim)",
     );
     for (const bg of [token("bg"), token("panel")]) {
       expect(ratio(token("dim"), bg)).toBeGreaterThanOrEqual(3);
     }
-    const forced = src.match(
-      /@media \(forced-colors: active\) \{\s*\.shot \{[^}]*\}[\s\S]*?\n {2}\}/,
-    )?.[0] ?? "";
+    const forced = src.match(SHOT_FORCED_RE)?.[0] ?? "";
     expect(forced).toContain(".shot { border-color: CanvasText; }");
-    expect(forced).toContain(
-      ".shot figcaption { border-bottom-color: CanvasText; }",
-    );
+    expect(forced).toContain(".shot figcaption { border-bottom-color: CanvasText; }");
   });
 });

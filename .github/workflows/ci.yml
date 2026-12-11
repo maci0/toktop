@@ -88,7 +88,7 @@ jobs:
           RUNNER_OS: ${{ runner.os }}
         run: |
           echo "ci.yml test job: every linux-only step is skipped on this $RUNNER_OS leg and runs on the ubuntu-24.04 leg over the same bytes:"
-          echo "  gofmt -s, go mod tidy -diff, check-ci-tags, check-test-flags, check-ci-env, check-ci-platforms,"
+          echo "  gofmt -s, go mod tidy -diff, check-ci-tags, check-test-flags, check-benchmark-modes, check-ci-env, check-ci-platforms,"
           echo "  check-install-prefix, check-help-docs, check-site-records, check-site-rollback-states, check-site-tools,"
           echo "  check-changelog-structure, check-changelog-covers, check-shell, check-workflow-shell, govulncheck,"
           echo "  the screenshot gate (uv pins, scripts-env, TestScreenshot) and test-asan"
@@ -120,6 +120,16 @@ jobs:
       - name: the Makefile's go test lines carry the zone tag and -shuffle=on
         if: runner.os == 'Linux'
         run: make check-test-flags
+      # The benchmark-mode guard is in `make check` and so in `make ci`, but
+      # this workflow spells its go lines out rather than calling `make
+      # check`, so without this step the guard ran locally and nowhere in
+      # CI: a benchmark line that took its figure in an instrumented build
+      # merged green and was measured against optimized runs ever after.
+      # Linux only, like check-test-flags: it reads the Makefile and the
+      # workflows, one copy for all three runners.
+      - name: benchmark and profile lines run only in an uninstrumented build (linux only)
+        if: runner.os == 'Linux'
+        run: make check-benchmark-modes
       # The env block above is a copy of the build inputs the Makefile
       # exports, and the copy is what every `go` step here reads: `make`
       # applies those exports to its own recipes, not to the workflow. A key

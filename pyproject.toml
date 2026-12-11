@@ -79,6 +79,19 @@ convention = "google"
 # `scripts` is the only package that has stubs or inline annotations to check,
 # and it is what src above already scopes ruff to, so the two agree on which
 # files are analyzed.
+#
+# Every rule at error severity, not ty's default mix: a rule left at warn
+# would print and still pass the gate once --error-on-warning is dropped,
+# and a rule left at its default level is off in effect. The tree passes
+# the whole set today (measured with --error all), including
+# redundant-condition-strict, which is what caught the screenshot
+# renderer's blank-cell guard testing pyte colours against None when
+# pyte spells the default "default". `make scripts-check` keeps the
+# --error-on-warning flag as well, so a future rule added at warn in a
+# ty release fails here instead of scrolling by.
+
+[tool.ty.rules]
+all = "error"
 
 [tool.ty.environment]
 python-version = "3.12"

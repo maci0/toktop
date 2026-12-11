@@ -541,7 +541,11 @@ def render(src: str, out: str, scale: int, cols: int, rows: int) -> None:
         x = 0
         while x < cols:
             ch = line[x].data
-            if ch == " " and line[x].bg is None and line[x].fg is None:
+            # pyte spells the default colour "default", never None, so a
+            # blank cell with no colour of its own is the one that draws
+            # nothing: checking `is None` here never matched, and every
+            # blank space fell through to a no-op draw.text below.
+            if ch == " " and line[x].bg == "default" and line[x].fg == "default":
                 x += 1
                 continue
             fg = ansi_or_truecolor(line[x].fg) or FG_DEFAULT
