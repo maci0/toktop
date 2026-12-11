@@ -154,14 +154,20 @@ func (w *Watcher) SetOnError(fn func(error)) {
 
 // reportError hands err to the installed sink, if there is one. The sink is
 // read under clockMu and called with it released: it is caller-supplied and
-// may reach back into this watcher.
+// may reach back into this watcher. With no sink installed the failure is
+// audited instead of dropped: a library caller that never calls SetOnError
+// (or clears it) still gets a visible signal, and the audit log is the
+// record an operator can find after the alt screen is gone.
 func (w *Watcher) reportError(err error) {
 	w.clockMu.Lock()
 	fn := w.onError
 	w.clockMu.Unlock()
 	if fn != nil {
 		fn(err)
+		return
 	}
+	audit().Warn("toktop: agent watch condition with no error sink installed",
+		"error", logcfg.RedactedField(err.Error(), logcfg.FieldCap))
 }
 
 // instant reads the injected clock, which the record path stamps from so a

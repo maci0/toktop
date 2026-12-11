@@ -5,7 +5,10 @@
 
 package core
 
-import "os"
+import (
+	"errors"
+	"os"
+)
 
 // SyncDir flushes the directory entry a rename into place created. The file's
 // contents are already fsynced by the writer, but a rename is a change to the
@@ -28,6 +31,9 @@ func SyncDir(dir string) error {
 	if err != nil {
 		return err
 	}
-	defer d.Close()
-	return d.Sync()
+	syncErr := d.Sync()
+	// A close failure after a successful sync is still a failure to flush
+	// durably: the directory handle's error must reach the caller that
+	// decides durability, not vanish in a deferred Close. Join keeps both.
+	return errors.Join(syncErr, d.Close())
 }

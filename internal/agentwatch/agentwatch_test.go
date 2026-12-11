@@ -1032,6 +1032,22 @@ func TestEngineErrorRepeatsAfterRecovery(t *testing.T) {
 	}
 }
 
+func TestEngineErrorWithoutSinkIsAudited(t *testing.T) {
+	logs := captureAudit(t)
+	w := New(nil, func() []string { return nil })
+	bad := errors.New(`engine address "http://" is not a URL`)
+
+	w.engineError(bad)
+
+	lines := linesWith(logs.snapshot(), "no error sink installed")
+	if len(lines) != 1 {
+		t.Fatalf("audit lines = %d, want 1: %v", len(lines), logs.snapshot())
+	}
+	if !strings.Contains(lines[0], "not a URL") {
+		t.Errorf("audit line = %q, want it to carry the cause", lines[0])
+	}
+}
+
 // A store is followed once, and the process that loses the race is tracked
 // without a watcher. When the follower's process exits, the survivor takes
 // the store over instead of sitting on the dashboard reporting nothing.
