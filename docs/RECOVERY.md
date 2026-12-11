@@ -357,8 +357,10 @@ only one holding a pin is a moment an instruction naming only the backup
 takes the older file out of the directory:
 
 ```sh
-cp "$store/known_hosts.bak" ~/backups/
-test ! -e "$store/known_hosts.displaced" || cp "$store/known_hosts.displaced" ~/backups/
+backup_dir=/media/you/backup  # outside $HOME and the store's credential, as above
+mkdir -p "$backup_dir"
+cp "$store/known_hosts.bak" "$backup_dir/"
+test ! -e "$store/known_hosts.displaced" || cp "$store/known_hosts.displaced" "$backup_dir/"
 ```
 
 Restore from the out-of-domain copy only into a store toktop is refusing or a

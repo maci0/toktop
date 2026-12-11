@@ -26,6 +26,13 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   it. The Windows rebuild-and-reinstall steps in `docs/RECOVERY.md` now
   spell the PowerShell copy the download install uses, where the POSIX
   `install` line cannot replace a running `.exe`.
+- A lock put back after a rename-claim mismatch is now flushed through the
+  directory like the claim itself, so a crash cannot keep only the
+  private-name removal and lose the lock at the name every reader checks
+  while its holder still runs.
+- The pin-store recovery example now copies `known_hosts.bak` (and
+  `known_hosts.displaced` where present) to a destination outside `$HOME`
+  rather than `~/backups/`, which shares the store's failure domain.
 
 ### Added
 

@@ -119,6 +119,12 @@ func claimAside(path string) (string, error) {
 // is left under its private name deliberately (renaming onto a peer's
 // fresh lock would replace it) and reports nil, as before; a rename
 // that fails while the name is free is returned.
+//
+// A put-back that lands is flushed the way the claim was: unflushed, a
+// crash can take back the name this function just restored while keeping
+// the private-name removal, so the lock stands only under a name no
+// reader looks at -- a live holder reads as debris a peer may break, and
+// the section this lock serializes admits its next caller beside it.
 func putBack(path, aside string) error {
 	// The claim's type decides the branch, read first: os.Link on a
 	// directory fails EPERM/EISDIR with platform-varying errnos, and
@@ -137,6 +143,10 @@ func putBack(path, aside string) error {
 		if _, serr := os.Stat(path); errors.Is(serr, fs.ErrNotExist) {
 			if rerr := os.Rename(aside, path); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 				return fmt.Errorf("could not put back the lock directory at %s (claimed aside as %s): %w", path, aside, rerr)
+			} else if rerr == nil {
+				if serr := core.SyncDir(filepath.Dir(path)); serr != nil {
+					return fmt.Errorf("put back the lock directory at %s, but the rename is not durable and a crash can lose it: %w", path, serr)
+				}
 			}
 		}
 		return nil
@@ -145,6 +155,13 @@ func putBack(path, aside string) error {
 	if err == nil {
 		if rerr := os.Remove(aside); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 			return fmt.Errorf("put back the lock at %s, but its private name %s could not be removed: %w", path, aside, rerr)
+		}
+		// The link and the private-name removal are two directory entries
+		// for one inode: flush before reporting the lock standing at path,
+		// or a crash can keep only the removal and the lock vanishes from
+		// the name every reader checks while its holder still runs.
+		if serr := core.SyncDir(filepath.Dir(path)); serr != nil {
+			return fmt.Errorf("put back the lock at %s, but the entries are not durable and a crash can lose it: %w", path, serr)
 		}
 		return nil
 	} else if errors.Is(err, fs.ErrExist) {

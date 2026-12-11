@@ -39,4 +39,24 @@ func TestLockfileClaimRenameIsFlushed(t *testing.T) {
 	if !strings.Contains(body, "os.Rename(path, aside)") {
 		t.Errorf("claimAside no longer renames path aside; the claim this gate pins is gone")
 	}
+	// The put-back is the other half of the claim: it links (or renames) the
+	// claimed lock back to path and drops the private name. Unflushed, a
+	// crash can keep only the removal and lose the restored name, so a live
+	// holder's lock stands under a name no reader checks.
+	start = strings.Index(src, "func putBack(")
+	if start < 0 {
+		t.Fatal("putBack not found in internal/lockfile/unlink.go")
+	}
+	body = src[start:]
+	end = strings.Index(body, "\n}\n")
+	if end < 0 {
+		t.Fatal("putBack body not terminated")
+	}
+	body = body[:end]
+	if !strings.Contains(body, "core.SyncDir(filepath.Dir(path))") {
+		t.Errorf("putBack does not flush its restored name through core.SyncDir; a crash can keep only the private-name removal and lose the lock at path")
+	}
+	if !strings.Contains(body, "os.Link(aside, path)") {
+		t.Errorf("putBack no longer links the claim back to path; the put-back this gate pins is gone")
+	}
 }
