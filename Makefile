@@ -822,6 +822,18 @@ test-alloc: ## run the allocation-budget tests on the shipped (uninstrumented) a
 # RUN_TO_CHECK is RUN/TEST only when it can be checked against the test binary's
 # name list: a pattern with a `/` selects subtests, and -list reports top-level
 # names only. The run gets RUN_PATTERN either way.
+#
+# An allocation-budget test asked for by name under the default -race build
+# skips itself (skipIfInstrumentedAllocBudget in each package's
+# testutil_test.go: the instrumented allocator reads its own bookkeeping, so
+# the count means nothing there), and `go test` without -v prints only "ok"
+# for a skipped test, so `make test-pkg RUN=TestSummarizeAllocBudget` passed
+# having asserted nothing, the same empty-pass shape CHECK_RUN_MATCHES
+# refuses for a pattern that matches no test. test-pkg therefore refuses a
+# named budget test under race before either run, naming test-alloc (run it
+# with RACE=0) as the verdict. A full `make test` run is unchanged: it may
+# leave the budgets out because test-alloc asserts them separately and says
+# so in its own output.
 RUN_PATTERN  := $(or $(RUN),$(TEST))
 RUN_TO_CHECK := $(if $(findstring /,$(RUN_PATTERN)),,$(RUN_PATTERN))
 .PHONY: test-pkg
@@ -833,6 +845,16 @@ test-pkg: ## one package/test: PKG=./internal/ui [RUN=TestName] [TESTTAGS=sqlite
 		exit 1; \
 	fi
 	@if [ "$(RACE)" != "0" ]; then $(call NEED_CC,go test -race,$(RACE_CC_HINT)); fi
+	@if [ "$(RACE)" != "0" ] && [ -n "$(RUN_PATTERN)" ]; then \
+		for name in TestStaticFrameAllocBudget TestSummarizeAllocBudget TestRedactAnyUserHomeCopiesOnceForAMatch TestFoldScratchReuseStopsAllocatingPerProcess TestReadSensorsCheaperThanAReadFilePerSensor; do \
+			case "$(RUN_PATTERN)" in *"$$name"*) \
+				echo "make test-pkg: RUN=$(RUN_PATTERN) names $$name, an allocation-budget test that skips itself under -race (its count reads the instrumented allocator, so nothing would be asserted and go test would still report ok)" >&2; \
+				echo "  assert it on the shipped allocator with: make test-alloc RACE=0" >&2; \
+				echo "  or run this one test uninstrumented with: make test-pkg PKG=$(PKG) RUN=$(RUN_PATTERN) RACE=0" >&2; \
+				exit 1 ;; \
+			esac; \
+		done; \
+	fi
 	@if [ -n "$(RUN_TO_CHECK)" ]; then $(CHECK_RUN_MATCHES); fi
 	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" $(race_flag)-shuffle=on $(if $(RUN_PATTERN),-run "$(RUN_PATTERN)" )"$(PKG)"
 	@if [ -n "$(BOTH_HALVES)" ]; then \
@@ -1487,16 +1509,33 @@ check-test-flags: ## fail if a Makefile go test line lost the zone tag, glued a 
 # and a bench line whose first flag is `-benchmem`). Matching only
 # `-bench ` let `-bench=BenchmarkX -race=true` take an instrumented figure
 # past this guard unchecked.
+#
+# `-gcflags` with `-N` (disable optimizations) or `-l` (disable inlining)
+# in a bench/profile line is the same wrong-mode figure without any
+# instrumented-build marker: `go test -bench=. -gcflags=all=-N\ -l` was
+# measured at 10.81 ns/op against 2.45 ns/op optimized for the same trivial
+# loop, yet passed this guard, which keyed only on -race/-asan/-msan. Any
+# `-gcflags` on a bench/profile line disables the shipped optimization
+# setting for the flagged packages, so the line is refused on the flag
+# alone, whatever value it carries; a debug build that needs -gcflags for
+# a single test uses test-pkg, which takes no figure.
+#
+# The stray check ends the bench target only at the next target at column
+# 0 after its recipe, so a helper `^name:` line inside the recipe cannot
+# flip membership off and refuse a guarded bench line as a stray. It
+# matches a bench/profile flag anywhere on a `go test` line, bare `go`
+# included, so a workflow line cannot slip it while the instrumented
+# check above catches the same line.
 .PHONY: check-benchmark-modes
 check-benchmark-modes: ## fail if a benchmark/profile command in the Makefile or workflows runs in an instrumented mode, or outside make bench
-	@bad=$$(awk '/^[[:space:]]*#/ || /awk/ { next } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-blockprofile") || index($$0, "-mutexprofile") || index($$0, "-trace")) && (index($$0, "-race") || index($$0, "-asan") || index($$0, "race_flag") || $$0 ~ /(^|[[:space:]])-msan([[:space:]=]|$$)/) { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
+	@bad=$$(awk '/^[[:space:]]*#/ || /awk/ { next } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-blockprofile") || index($$0, "-mutexprofile") || index($$0, "-trace")) && (index($$0, "-race") || index($$0, "-asan") || index($$0, "race_flag") || index($$0, "-gcflags") || $$0 ~ /(^|[[:space:]])-msan([[:space:]=]|$$)/) { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
 	if [ -n "$$bad" ]; then \
-		echo "make check-benchmark-modes: these commands take a timing or profile figure in an instrumented build (-race/-asan), so the figure reads against optimized runs as if it were the code slowing down:" >&2; \
+		echo "make check-benchmark-modes: these commands take a timing or profile figure in an instrumented or unoptimized build (-race/-asan/-msan, or -gcflags disabling optimization/inlining), so the figure reads against optimized runs as if it were the code slowing down:" >&2; \
 		echo "$$bad" >&2; \
-		echo "  take the figure with 'make bench' (optimized, no -race), which is the only bench line this tree allows" >&2; \
+		echo "  take the figure with 'make bench' (optimized, no -race, no -gcflags), which is the only bench line this tree allows" >&2; \
 		exit 1; \
 	fi
-	@stray=$$(awk '/^[[:space:]]*#/ || /awk/ { next } /^bench:/ { inbench=1; next } /^[a-zA-Z_-]+:/ { inbench=0 } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-blockprofile") || index($$0, "-mutexprofile") || index($$0, "-trace")) && !inbench { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
+	@stray=$$(awk '/^[[:space:]]*#/ || /awk/ { next } /^bench:/ { inbench=1; next } inbench && /^[a-zA-Z_][a-zA-Z0-9_.-]*:/ && $$0 !~ /^\t/ { inbench=0 } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-blockprofile") || index($$0, "-mutexprofile") || index($$0, "-trace")) && !inbench { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
 	if [ -n "$$stray" ]; then \
 		echo "make check-benchmark-modes: these -bench/profile lines take figures outside 'make bench', so nothing checks the regexp matched a benchmark before the run measured nothing (or the profile against the shipped build):" >&2; \
 		echo "$$stray" >&2; \
