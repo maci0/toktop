@@ -96,15 +96,52 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 - An endpoint or origin spelled with a leading-zero port now names the
   same endpoint as the plain spelling, so `--add` keys, bearer origin
   matching and health identity no longer carry the two spellings apart.
-- `toktop update` now reads `GH_TOKEN` as a fallback to `GITHUB_TOKEN`,
-  so an export made for `gh` authenticates GitHub API calls; a blank
-  `GITHUB_TOKEN` covered by `GH_TOKEN` is named as ignored.
+  An `ssh://` target spelled with a leading-zero port
+  (`ssh://host:02222`) likewise canonicalizes to the same endpoint and
+  origin identity as the plain spelling, so a duplicate in the other
+  spelling no longer dials twice or reads as a second origin.
+- `toktop update` now also reads `$GH_TOKEN` (the name `gh` reads) when
+  `$GITHUB_TOKEN` is unset or blank, so an export made for `gh`
+  authenticates GitHub API calls; `GITHUB_TOKEN` still wins when both
+  are set. A blank `GITHUB_TOKEN` covered by `GH_TOKEN` is named as
+  ignored instead of unauthenticated, and the rate-limit message names
+  both.
+- Completing `help` and `schema` now names every topic and path they
+  accept. A mistyped flag or subcommand now suggests the nearest match
+  (`did you mean ...?`) in usage errors, on the dashboard path, on
+  `help`/`version`/`schema`, and on `toktop schema <path>`, and a mistyped
+  help topic or shell likewise gets such a hint when one name is uniquely
+  near.
+- The window title gains a `(feed down)` segment while the agent feed is
+  dead, so a screen reader refocusing the window hears the stopped feed
+  rather than a live-sounding app name; feed rows in the dashboard now
+  spell the event kind (`turn`, `tool`, `error`, `note`) beside its glyph
+  instead of leaving the kind to glyph and colour alone. The site capture
+  frame's border uses the dim token instead of the page line colour, so
+  the frame edge reads on light paper (WCAG 1.4.11).
+- Absurd engine gauges no longer render verbatim: a throughput reading
+  past 100M tok/s and a time-to-first-token mean past a day saturate at
+  those ceilings, like the vendor-power bound above; a healthy reading
+  is unchanged. The `--json` report's `agents` and rate fields are
+  unaffected; this bounds only the engine metrics gauge at its source.
+- An `ssh://` target beginning with a dash is now refused as an option
+  injection instead of being passed through as a target.
+- `toktop schema`'s completion flags now come from its own flag set
+  (`--output` reads as value-taking, and only `schema`'s four flags
+  complete there instead of every top-level flag completing as schema's).
 
 ### Added
 
 - `--no-color` strips terminal styling for one run, the flag form of
-  `NO_COLOR`; a mistyped flag, subcommand, help topic or shell now gets
-  a did-you-mean hint when one name is uniquely near.
+  `NO_COLOR=1` (a `--no-color=false` leaves the environment's answer
+  standing); it is declared in `--help`, the README flag table, and
+  `toktop schema`. It is a no-op on the plain and JSON reports, which
+  paint no colour either way. The `schema` document remains CLI Spec
+  `0.3`; adding the flag is additive, so no consumer change is needed.
+- `toktop help`'s usage line now lists every topic it accepts
+  (`snapshot` and `dashboard` beside `update`, `version`, `completion`
+  and `schema`); both names already answered with the main help screen,
+  so this is the listing catching up, not new topics.
 
 ### Changed
 
