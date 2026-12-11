@@ -19,7 +19,8 @@ info:
     `Accept-Encoding` (identity, br, zstd, gzip); refusing every coding
     answers 406. Captures revalidate the same way against the store's own
     tag and are the only paths that answer 404/410 (a missing capture) or
-    a rewritten store error, status kept.
+    a rewritten store error: an error status kept, any other status the
+    store gives (another 2xx, a 3xx) rewritten to 502.
 servers:
   - url: https://toktop.ai
 paths:
@@ -335,6 +336,13 @@ components:
         `/health` answers state it the same way. Bodyless 304s state none.
       schema:
         type: integer
+    RetryAfter:
+      description: |
+        The wait the asset store asked for, forwarded only on a capture's
+        429 or 503 (the statuses that carry one). Present when the store
+        gave one; absent otherwise.
+      schema:
+        type: string
   schemas:
     Reason:
       type: string
@@ -528,14 +536,19 @@ components:
             $ref: "#/components/responses/InternalError"
           default:
             description: |
-              The asset store answered another error status; it passes
-              through unchanged, with the body rewritten to `asset store
-              error`.
+              The asset store answered another status. An error status is
+              kept; any other status (another 2xx, a 3xx) is rewritten to
+              502, since only 200 and 304 are documented for a capture.
+              Either way the body is rewritten to `asset store error`. A
+              429 or 503 answer forwards the store's `Retry-After`, when
+              the store gave one, so a retry waits what the store asked.
             headers:
               Cache-Control:
                 $ref: "#/components/headers/NoStore"
               Content-Length:
                 $ref: "#/components/headers/ContentLength"
+              Retry-After:
+                $ref: "#/components/headers/RetryAfter"
               Server-Timing:
                 $ref: "#/components/headers/ServerTiming"
             content:
@@ -612,5 +625,7 @@ components:
                 $ref: "#/components/headers/NoStore"
               Content-Length:
                 $ref: "#/components/headers/ContentLength"
+              Retry-After:
+                $ref: "#/components/headers/RetryAfter"
               Server-Timing:
                 $ref: "#/components/headers/ServerTiming"

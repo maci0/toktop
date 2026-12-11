@@ -1201,17 +1201,38 @@ async function handle(request, env, started) {
     // not write: the store ships an HTML error page under its own headers.
     // Every other status here is text/plain like /health, so a missing
     // capture stays a one-line reason a client can act on instead of a
-    // document at an image path. The status passes through unchanged.
-    if (asset.status >= 400) {
+    // document at an image path. Only 200 and 304 are answers this surface
+    // documents for a capture, so every other status the store gives is
+    // rewritten to that envelope: an error status keeps its status, and
+    // any other status (another 2xx, a 3xx) becomes 502 rather than
+    // passing a status and body no client was told to expect -- a 206's
+    // slice, or a redirect's Location, at an image path.
+    if (asset.status !== 200 && asset.status !== 304) {
       // The client sees "not found" and cannot tell a capture that was never
       // uploaded from a store that is failing. Both are deploy-level, so both
-      // get a line: the status names which one it was.
+      // get a line: the status names which one it was. A rewritten non-error
+      // status names the store's own beside the 502 the client got, since
+      // the 502 alone reads as a store outage.
+      const missing = asset.status === 404 || asset.status === 410;
+      const status = asset.status >= 400 ? asset.status : 502;
+      // A 429 or 503 from the store carries the wait the store wants, the
+      // way the ingest port's refusals name theirs: forward it rather than
+      // dropping the one number a retrying client or probe waits on. Any
+      // other status's Retry-After governs a request this surface never
+      // made, so it does not ride along.
+      const retryAfter = asset.headers.get("retry-after");
+      const extraHeaders =
+        !missing && retryAfter && (asset.status === 429 || asset.status === 503)
+          ? { "retry-after": retryAfter }
+          : {};
       return failRequest(
         request,
         started,
-        asset.status,
-        asset.status === 404 || asset.status === 410 ? "asset-missing" : "asset-store-error",
+        status,
+        missing ? "asset-missing" : "asset-store-error",
         assetErrorBody(asset.status),
+        extraHeaders,
+        status === asset.status ? {} : { store_status: asset.status },
       );
     }
     const headers = new Headers(asset.headers);
@@ -1219,13 +1240,10 @@ async function handle(request, env, started) {
       headers.set(name, value);
     }
     headers.set("server-timing", serverTiming(started));
-    // Success and revalidation can be stored; a missing or failed asset
-    // must not inherit the day-long image policy or a 404 sticks.
-    if (asset.status === 200 || asset.status === 304) {
-      headers.set("cache-control", IMAGE_CACHE);
-    } else {
-      headers.set("cache-control", "no-store");
-    }
+    // Only a served capture or its revalidation reaches here, and both can
+    // be stored; a missing or failed asset took the failure envelope above
+    // rather than inheriting the day-long image policy, so a 404 cannot stick.
+    headers.set("cache-control", IMAGE_CACHE);
     if (request.method === "HEAD") {
       return new Response(null, { status: asset.status, headers });
     }

@@ -2065,6 +2065,50 @@ test("an asset-store failure answers with the worker's own error envelope", asyn
   }
 });
 
+test("a store status that is neither 200 nor 304 is rewritten to the error envelope", async () => {
+  const logs = captureLogs();
+  try {
+    for (const [status, headers] of [
+      [206, { "content-range": "bytes 0-6/7" }],
+      [301, { location: "/elsewhere" }],
+      [201, {}],
+    ]) {
+      const env = { ASSETS: { fetch: () => Promise.resolve(new Response("slice", { status, headers })) } };
+      const res = await call({}, { path: "/dashboard.png", env });
+      expect(res.status).toBe(502);
+      expect(await res.text()).toBe("asset store error\n");
+      expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(res.headers.get("content-range")).toBeNull();
+      expect(res.headers.get("location")).toBeNull();
+    }
+    expect(logs.parse().map((l) => l.store_status)).toEqual([206, 301, 201]);
+    expect(logs.parse().map((l) => l.status)).toEqual([502, 502, 502]);
+  } finally {
+    logs.restore();
+  }
+});
+
+test("a 429 or 503 from the store forwards its Retry-After, other errors do not", async () => {
+  const logs = captureLogs();
+  try {
+    for (const [status, wait, want] of [
+      [429, "7", "7"],
+      [503, "9", "9"],
+      [500, "9", null],
+      [429, null, null],
+    ]) {
+      const headers = wait ? { "retry-after": wait } : {};
+      const env = { ASSETS: { fetch: () => Promise.resolve(new Response("busy", { status, headers })) } };
+      const res = await call({}, { path: "/dashboard.png", env });
+      expect(res.status).toBe(status);
+      expect(res.headers.get("retry-after")).toBe(want);
+    }
+  } finally {
+    logs.restore();
+  }
+});
+
 test("image paths are served from ASSETS with cache and security headers", async () => {
   const env = assetsEnv({ "/dashboard.avif": "avif-bytes" });
   const res = await call({ "accept-encoding": "gzip, br" }, { path: "/dashboard.avif", env });
@@ -2474,7 +2518,7 @@ test("the site OpenAPI declares every served path and its statuses", () => {
   // response (the error envelope and the /health probe alike), so a spec
   // that omitted them would tell a generated client a failure is cacheable
   // and unmeasurable where the Worker says otherwise.
-  for (const header of ["NoStore", "ContentLength", "ServerTiming"]) {
+  for (const header of ["NoStore", "ContentLength", "ServerTiming", "RetryAfter"]) {
     expect(spec).toContain(`#/components/headers/${header}`);
   }
   // A HEAD failure withholds the body but not its headers: the HEAD twins
@@ -2509,6 +2553,10 @@ test("the site OpenAPI declares every served path and its statuses", () => {
   );
   expect(health).toContain("#/components/headers/NoStore");
   expect(health.match(/#\/components\/headers\/NoStore/g).length).toBeGreaterThanOrEqual(4);
+  // The capture default forwards the store wait on 429/503, and a non-200/304
+  // success or redirect is rewritten to 502 rather than passed through.
+  expect(spec).toContain("rewritten to");
+  expect(spec).toContain("Retry-After");
   const shared = spec.slice(spec.indexOf("MethodNotAllowed:"));
   expect(shared).toContain("#/components/headers/NoStore");
   expect(shared).toContain("const: Accept-Encoding");
