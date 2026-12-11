@@ -127,7 +127,10 @@ failure instead of one tool per round trip. It also reports whether the
 `go.mod` toolchain is already here or still to be downloaded, which is the
 one gap that does not fail the run but does cost the first build a network
 round trip. The per-target checks still fire where the tool is used, so it
-never replaces them.
+never replaces them. `make demo` and `make run` launch the full-screen UI on
+a terminal; where stdout is piped or captured (a CI log, an editor terminal)
+they print one static frame instead, so the quickstart's last line still
+shows the fleet rather than the binary's `tty_required` refusal.
 
 ## The edit-test loop
 

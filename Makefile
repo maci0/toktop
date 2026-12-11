@@ -868,13 +868,21 @@ check-compile: ## compile packages and test binaries, both tag halves, installin
 	fi; \
 	echo "make check-compile: compiled clean (nothing installed)"
 
+# run/demo launch the full-screen UI, which refuses a non-terminal stdout
+# with tty_required (exit 4). That is the right answer for a script that
+# asks for the dashboard, but it makes the documented first run -- the
+# CONTRIBUTING quickstart's `make demo` -- fail outright wherever stdout is
+# piped or captured (CI log, editor terminal, `make demo | head`). Fall back
+# to one static frame there so the command a new contributor runs first
+# still shows the simulated fleet; on a real terminal the launch is
+# unchanged. POSIX `[ -t 1 ]` is the same test the binary makes.
 .PHONY: run
-run: build ## build, then run against local engines
-	./$(HOST_BINARY)
+run: build ## build, then run against local engines (static frame when stdout is not a terminal)
+	@if [ -t 1 ]; then ./$(HOST_BINARY); else ./$(HOST_BINARY) --once -o text; fi
 
 .PHONY: demo
-demo: build ## build, then run the simulated fleet
-	./$(HOST_BINARY) --demo
+demo: build ## build, then run the simulated fleet (static frame when stdout is not a terminal)
+	@if [ -t 1 ]; then ./$(HOST_BINARY) --demo; else ./$(HOST_BINARY) --demo --once -o text; fi
 
 # -race and -asan both link runtime/cgo. Honor CC when set; otherwise gcc,
 # then clang (Go's search order). make build keeps CGO off; only the test
