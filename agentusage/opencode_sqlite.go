@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -354,7 +355,7 @@ func (o openCodeUntimedSource) sessionsTxRetries(ctx context.Context, tx *sql.Tx
 			return false
 		}
 		if id.Valid {
-			retries[fmt.Sprintf("%s\x00%d", id.String, seq)] = sessionCounts{output: int64(satAdd(counter64(output), counter64(thinking))), input: int64(counter64(input)), thinking: int64(counter64(thinking))}
+			retries[id.String+"\x00"+strconv.FormatInt(seq, 10)] = sessionCounts{output: int64(satAdd(counter64(output), counter64(thinking))), input: int64(counter64(input)), thinking: int64(counter64(thinking))}
 		}
 	}
 	if err := rows.Err(); err != nil {

@@ -428,6 +428,186 @@ func parseProm(text string) map[string]float64 {
 // poison downstream math and render as garbage.
 func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 
+// fastFloat parses an exposition value without strconv.ParseFloat's
+// hexfloat/underscore/very-long-literal machinery. Prometheus values are
+// decimal floats, so the common shapes decode with one integer/fraction
+// accumulation and a single multiply by a power of ten; anything outside
+// that shape falls back to ParseFloat verbatim, which keeps NaN/+Inf,
+// hex, underscores and subnormal edges exactly as ParseFloat decided
+// them (callers reject non-finite via finite).
+func fastFloat(s string) (float64, error) {
+	if s == "" {
+		return 0, strconv.ErrSyntax
+	}
+	neg := false
+	i := 0
+	if c := s[i]; c == '+' || c == '-' {
+		neg = c == '-'
+		i++
+		if i >= len(s) {
+			return 0, strconv.ErrSyntax
+		}
+	}
+	if c := s[i]; c < '0' || c > '9' {
+		return strconv.ParseFloat(s, 64)
+	}
+	var mant int64
+	ndig := 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		if ndig >= 18 {
+			return strconv.ParseFloat(s, 64)
+		}
+		mant = mant*10 + int64(s[i]-'0')
+		ndig++
+		i++
+	}
+	fracDigits := 0
+	if i < len(s) && s[i] == '.' {
+		i++
+		start := i
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			if ndig >= 18 {
+				return strconv.ParseFloat(s, 64)
+			}
+			mant = mant*10 + int64(s[i]-'0')
+			ndig++
+			fracDigits++
+			i++
+		}
+		if i == start {
+			return strconv.ParseFloat(s, 64)
+		}
+	}
+	exp := 0
+	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+		i++
+		esign := 1
+		if i < len(s) && (s[i] == '+' || s[i] == '-') {
+			if s[i] == '-' {
+				esign = -1
+			}
+			i++
+		}
+		if i >= len(s) {
+			return strconv.ParseFloat(s, 64)
+		}
+		e := 0
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			if e < 10000 {
+				e = e*10 + int(s[i]-'0')
+			}
+			i++
+		}
+		exp = esign * e
+	}
+	if i != len(s) {
+		return strconv.ParseFloat(s, 64)
+	}
+	p := exp - fracDigits
+	if p < -22 || p > 22 {
+		return strconv.ParseFloat(s, 64)
+	}
+	v := float64(mant) * pow10(p)
+	if neg {
+		v = -v
+	}
+	return v, nil
+}
+
+func pow10(n int) float64 {
+	switch n {
+	case 1:
+		return 1e1
+	case 2:
+		return 1e2
+	case 3:
+		return 1e3
+	case 4:
+		return 1e4
+	case 5:
+		return 1e5
+	case 6:
+		return 1e6
+	case 7:
+		return 1e7
+	case 8:
+		return 1e8
+	case 9:
+		return 1e9
+	case 10:
+		return 1e10
+	case 11:
+		return 1e11
+	case 12:
+		return 1e12
+	case 13:
+		return 1e13
+	case 14:
+		return 1e14
+	case 15:
+		return 1e15
+	case 16:
+		return 1e16
+	case 17:
+		return 1e17
+	case 18:
+		return 1e18
+	case 19:
+		return 1e19
+	case 20:
+		return 1e20
+	case 21:
+		return 1e21
+	case 22:
+		return 1e22
+	case -1:
+		return 1e-1
+	case -2:
+		return 1e-2
+	case -3:
+		return 1e-3
+	case -4:
+		return 1e-4
+	case -5:
+		return 1e-5
+	case -6:
+		return 1e-6
+	case -7:
+		return 1e-7
+	case -8:
+		return 1e-8
+	case -9:
+		return 1e-9
+	case -10:
+		return 1e-10
+	case -11:
+		return 1e-11
+	case -12:
+		return 1e-12
+	case -13:
+		return 1e-13
+	case -14:
+		return 1e-14
+	case -15:
+		return 1e-15
+	case -16:
+		return 1e-16
+	case -17:
+		return 1e-17
+	case -18:
+		return 1e-18
+	case -19:
+		return 1e-19
+	case -20:
+		return 1e-20
+	case -21:
+		return 1e-21
+	case -22:
+		return 1e-22
+	}
+	return 1
+}
+
 // metricSeparator is the index of the space or tab between a metric's name
 // (with any label block) and its value: the first separator seen outside a
 // label block and outside a quoted label value. -1 when the line has none.
@@ -540,7 +720,7 @@ func splitMetric(line string) (string, float64, bool) {
 	if val == "" {
 		return "", 0, false
 	}
-	v, err := strconv.ParseFloat(val, 64)
+	v, err := fastFloat(val)
 	if err != nil || name == "" {
 		return "", 0, false
 	}

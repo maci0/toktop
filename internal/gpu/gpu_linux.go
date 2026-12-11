@@ -4,6 +4,7 @@ package gpu
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -100,6 +101,7 @@ func scanAmdSysfs(drmRoot string) []core.GPUDevice {
 }
 
 func readAmdCards(cards []amdCard) []core.GPUDevice {
+	buf := make([]byte, sysfsValueCap)
 	var devs []core.GPUDevice
 	for _, card := range cards {
 		dev := filepath.Join(card.dir, "device")
@@ -107,16 +109,16 @@ func readAmdCards(cards []amdCard) []core.GPUDevice {
 		if _, rest, ok := strings.Cut(filepath.Base(card.dir), "card"); ok {
 			d.Index, _ = strconv.Atoi(rest)
 		}
-		if u, err := readU64(dev, "mem_info_vram_used"); err == nil {
+		if u, err := readU64Buf(buf, dev, "mem_info_vram_used"); err == nil {
 			d.MemUsed = u
 		}
-		if t, err := readU64(dev, "mem_info_vram_total"); err == nil {
+		if t, err := readU64Buf(buf, dev, "mem_info_vram_total"); err == nil {
 			d.MemTotal = t
 		}
-		if b, err := os.ReadFile(filepath.Join(dev, "gpu_busy_percent")); err == nil {
+		if b, err := readSysfsBuf(buf, filepath.Join(dev, "gpu_busy_percent")); err == nil {
 			d.UtilPct = core.SatPct(flexF(string(b)))
 		}
-		scanAmdHwmon(filepath.Join(dev, "hwmon"), &d)
+		scanAmdHwmon(buf, filepath.Join(dev, "hwmon"), &d)
 		devs = append(devs, d)
 	}
 	return devs
@@ -124,13 +126,13 @@ func readAmdCards(cards []amdCard) []core.GPUDevice {
 
 // scanAmdHwmon lifts temperature and power readings out of the card's hwmon
 // dir.
-func scanAmdHwmon(hwmonDir string, d *core.GPUDevice) {
+func scanAmdHwmon(buf []byte, hwmonDir string, d *core.GPUDevice) {
 	matches, _ := filepath.Glob(filepath.Join(hwmonDir, "hwmon*"))
 	for _, h := range matches {
-		if v, ok := readI(h, "temp1_input"); ok && v > 0 && d.MilliC == 0 {
+		if v, ok := readIBuf(buf, h, "temp1_input"); ok && v > 0 && d.MilliC == 0 {
 			d.MilliC = v
 		}
-		if b, err := os.ReadFile(filepath.Join(h, "power1_average")); err == nil {
+		if b, err := readSysfsBuf(buf, filepath.Join(h, "power1_average")); err == nil {
 			if uw := flexF(string(b)); uw > 0 {
 				d.PowerW = core.SatPower(uw / 1e6) // microwatts -> watts
 			}
@@ -138,8 +140,52 @@ func scanAmdHwmon(hwmonDir string, d *core.GPUDevice) {
 	}
 }
 
-func readI(dir, name string) (int, bool) {
-	b, err := os.ReadFile(filepath.Join(dir, name))
+// sysfsValueCap bounds one numeric sysfs value read. The files this
+// walker reads (VRAM counters, busy percent, millidegrees, microwatts)
+// hold a decimal number and a newline; a value past the cap is refused
+// rather than truncated, the same rule the sysmon sensor sweep applies
+// to its 64-byte buffer.
+const sysfsValueCap = 64
+
+// readSysfsBuf reads path into buf and returns the filled prefix without
+// a copy or a fresh allocation per file (os.ReadFile allocated a
+// file-sized slice per value on every poll). One buffer is reused for
+// the whole card sweep in readAmdCards, so the returned slice is only
+// valid until the next read. A file longer than the buffer is an error:
+// parsing a truncated prefix would report its first digits as the value.
+func readSysfsBuf(buf []byte, path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	n := 0
+	for n < len(buf) {
+		m, rerr := f.Read(buf[n:])
+		n += m
+		if rerr != nil {
+			if rerr == io.EOF {
+				return buf[:n], nil
+			}
+			return nil, rerr
+		}
+		if m == 0 {
+			return buf[:n], nil
+		}
+	}
+	var extra [1]byte
+	m, rerr := f.Read(extra[:])
+	if m > 0 {
+		return nil, io.ErrUnexpectedEOF
+	}
+	if rerr != nil && rerr != io.EOF {
+		return nil, rerr
+	}
+	return buf[:n], nil
+}
+
+func readIBuf(buf []byte, dir, name string) (int, bool) {
+	b, err := readSysfsBuf(buf, filepath.Join(dir, name))
 	if err != nil {
 		return 0, false
 	}
@@ -147,13 +193,11 @@ func readI(dir, name string) (int, bool) {
 	if err != nil {
 		return 0, false
 	}
-	// temp1_input is milli-degrees: bound it like the sysmon hwmon
-	// reader, so a spoofed MaxInt cannot render as a crit-band temp.
 	return core.SatMilliC(v)
 }
 
-func readU64(dir, name string) (uint64, error) {
-	b, err := os.ReadFile(filepath.Join(dir, name))
+func readU64Buf(buf []byte, dir, name string) (uint64, error) {
+	b, err := readSysfsBuf(buf, filepath.Join(dir, name))
 	if err != nil {
 		return 0, err
 	}
