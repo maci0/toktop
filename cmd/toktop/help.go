@@ -262,12 +262,12 @@ func frameEnvHelp() string {
 		if i > 0 {
 			b.WriteString("\n")
 		}
-		fmt.Fprintf(&b, "  %-24s --once frame %s, %d-%d (default: the terminal,\n", e.name, what, e.least, e.most)
+		fmt.Fprintf(&b, "  %-24s --once frame %s, %s-%s (default: the terminal,\n", e.name, what, core.FormatInt(int64(e.least)), core.FormatInt(int64(e.most)))
 		// 26, the column every other continuation line in the Environment
 		// block starts at: "  " + the 24-wide name field. These two rows
 		// hung two columns further right, which read as a nested clause under
 		// the line above rather than as the rest of the same sentence.
-		fmt.Fprintf(&b, "%26selse %d when stdout is not one)", "", def)
+		fmt.Fprintf(&b, "%26selse %s when stdout is not one)", "", core.FormatInt(int64(def)))
 	}
 	return b.String()
 }
@@ -334,9 +334,9 @@ func subcommandFlagHint(flagName string) string {
 // The two bounds are the constants the run is gated on, not numbers typed
 // beside them: flags.go already builds the --probe bound the same way.
 var valueForms = map[string]string{
-	"frames":   fmt.Sprintf("a whole number of snapshots, 1-%d", core.HistoryLen),
+	"frames":   "a whole number of snapshots, 1-" + core.FormatInt(core.HistoryLen),
 	"interval": "a Go duration such as 1s or 500ms",
-	"probe":    fmt.Sprintf("a whole number of seconds, 0-%d", probeSecsMax),
+	"probe":    "a whole number of seconds, 0-" + core.FormatInt(probeSecsMax),
 	"seed":     "a whole number",
 }
 

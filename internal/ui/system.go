@@ -228,7 +228,13 @@ func hostSegments(sy *core.SysSample, lim hostSegmentLimits, plain bool) []strin
 	}
 	if len(sy.Drivers) > 0 {
 		var parts []string
-		for _, k := range slices.Sorted(maps.Keys(sy.Drivers)) {
+		// Keys collate, not byte-sort: a driver family named outside ASCII
+		// ("Éclair" here would stand for a vendor key with an accented
+		// first letter) sorted after "zebra" under slices.Sorted, while the
+		// agent-name tie-break beside this strip already collates. One
+		// comparison for every user-facing name list.
+		keys := slices.SortedFunc(maps.Keys(sy.Drivers), core.CompareNames)
+		for _, k := range keys {
 			parts = append(parts, core.SanitizeText(k)+" "+core.SanitizeText(sy.Drivers[k]))
 		}
 		segs = append(segs, label(fitSeg(strings.Join(parts, " · "), lim.drivers)))

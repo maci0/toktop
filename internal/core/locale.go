@@ -15,11 +15,14 @@ package core
 
 import (
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
+	"golang.org/x/text/message"
+	"golang.org/x/text/number"
 )
 
 // LocaleEnvVars returns every environment variable the display locale
@@ -43,7 +46,7 @@ func LocaleEnvVars() []string {
 // racing on one shared collator interleave those writes and compare against
 // whichever input the other goroutine set last, scrambling the tie-break
 // order (proven under -race: colltab.Iter.SetInputString racing itself via
-// compareNames). The collator is therefore pooled: each compare takes a
+// CompareNames). The collator is therefore pooled: each compare takes a
 // collator out exclusively, compares, and returns it, so no two goroutines
 // ever touch one collator's iterators at once. Pooling keeps the expensive
 // table lookup in New amortized across comparisons while giving every
@@ -100,12 +103,14 @@ func displayTagFromEnvLookup(category string, getenv func(string) string) langua
 	return language.Und
 }
 
-// compareNames orders two agent names as a reader of the display locale
+// CompareNames orders two display names as a reader of the display locale
 // would: case and accents are secondary, so "Éclair" sits beside "eclair"
 // instead of after every ASCII name, and "ß" collates with "ss" instead of
 // after "z". It is the tie-break sortRates uses, where the byte order it
-// replaced put every name outside ASCII behind "zebra".
-func compareNames(a, b string) int {
+// replaced put every name outside ASCII behind "zebra", and the order the
+// host strip prints driver keys in, for the same reason. Exported because
+// the strip lives in ui, which renders names core collates.
+func CompareNames(a, b string) int {
 	c := agentCollatorPool.Get().(*collate.Collator)
 	res := c.CompareString(a, b)
 	agentCollatorPool.Put(c)
@@ -113,4 +118,28 @@ func compareNames(a, b string) int {
 		return res
 	}
 	return strings.Compare(a, b)
+}
+
+// FormatInt renders v as a plain integer in the numeric locale: the
+// locale's digits, no grouping. It is the count a CLI help line or a
+// validation error names beside the dashboard's own counts, so the
+// operator reads one digit script across the help screen and the frame.
+// Grouping stays off for the same reason the dashboard keeps it off: a
+// bound is a value to type back. Root and English keep the strconv fast
+// path; any other locale renders through x/text/number.
+var numPrinterOnce = sync.OnceValue(func() *message.Printer {
+	return message.NewPrinter(NumericTag())
+})
+
+func FormatInt(v int64) string {
+	tag := NumericTag()
+	if tag.IsRoot() {
+		return strconv.FormatInt(v, 10)
+	}
+	base, conf := tag.Base()
+	if conf == language.Exact && base.String() == "en" {
+		return strconv.FormatInt(v, 10)
+	}
+	return numPrinterOnce().Sprintf("%v", number.Decimal(v,
+		number.NoSeparator(), number.MinFractionDigits(0), number.MaxFractionDigits(0)))
 }

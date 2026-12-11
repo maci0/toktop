@@ -381,17 +381,21 @@ func validateFlags(once bool, interval time.Duration, probeSecs, frames int) err
 	if interval > intervalMax {
 		return fmt.Errorf("--interval must be <= 1h, got %s", interval)
 	}
+	// Bounds and the offending value render through core.FormatInt, the
+	// numeric locale's digits without grouping: the same count the help
+	// screen and the dashboard name, in the same script and spelling an
+	// operator types back.
 	if probeSecs < 0 {
-		return fmt.Errorf("--probe must be >= 0 (0 disables auto-probe), got %d", probeSecs)
+		return fmt.Errorf("--probe must be >= 0 (0 disables auto-probe), got %s", core.FormatInt(int64(probeSecs)))
 	}
 	if probeSecs > probeSecsMax {
-		return fmt.Errorf("--probe must be <= %d (seconds), got %d", probeSecsMax, probeSecs)
+		return fmt.Errorf("--probe must be <= %s (seconds), got %s", core.FormatInt(probeSecsMax), core.FormatInt(int64(probeSecs)))
 	}
 	if once && frames < 1 {
-		return fmt.Errorf("--frames must be >= 1, got %d", frames)
+		return fmt.Errorf("--frames must be >= 1, got %s", core.FormatInt(int64(frames)))
 	}
 	if once && frames > core.HistoryLen {
-		return fmt.Errorf("--frames must be <= %d (chart history length), got %d", core.HistoryLen, frames)
+		return fmt.Errorf("--frames must be <= %s (chart history length), got %s", core.FormatInt(core.HistoryLen), core.FormatInt(int64(frames)))
 	}
 	return nil
 }

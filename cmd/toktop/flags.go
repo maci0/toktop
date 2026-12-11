@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"io"
 	"sync"
 	"time"
@@ -51,7 +50,7 @@ var (
 func registerFlags() *cliFlags {
 	flagsOnce.Do(func() {
 		topFS.BoolVar(&cli.demo, "demo", false, "run against a simulated fleet instead of real backends")
-		topFS.IntVar(&cli.probeSecs, "probe", 0, fmt.Sprintf("auto-probe every N seconds (0=off, max %d; each engine is probed at most every %s; with --demo, every N simulated seconds)", probeSecsMax, probeCadenceFloor))
+		topFS.IntVar(&cli.probeSecs, "probe", 0, "auto-probe every N seconds (0=off, max "+core.FormatInt(probeSecsMax)+"; each engine is probed at most every "+probeCadenceFloor.String()+"; with --demo, every N simulated seconds)")
 		topFS.DurationVar(&cli.interval, "interval", time.Second, "poll interval as a Go duration such as 1s or 500ms (min 50ms, max 1h)")
 		topFS.StringVar(&cli.ingest, "ingest", "127.0.0.1:8420", "agent event ingest listen address (host:port)")
 		topFS.BoolVar(&cli.noIngest, "no-ingest", false, "disable the agent event HTTP endpoint")
@@ -70,7 +69,7 @@ func registerFlags() *cliFlags {
 		// above one buys only the wait before rendering. Stated here because
 		// warnIgnoredFlags says exactly that at run time, and a warning the help
 		// screen did not predict reads as a bug rather than as a limit.
-		topFS.IntVar(&cli.frames, "frames", 2, fmt.Sprintf("with --once: snapshots to accumulate before rendering (max %d); with --plain or --json only the wait before rendering changes", core.HistoryLen))
+		topFS.IntVar(&cli.frames, "frames", 2, "with --once: snapshots to accumulate before rendering (max "+core.FormatInt(core.HistoryLen)+"); with --plain or --json only the wait before rendering changes")
 		topFS.BoolVar(&cli.noReload, "no-hot-reload", false, "disable restart-on-rebuild (dev convenience)")
 		topFS.Int64Var(&cli.seed, "seed", 42, "demo RNG seed")
 		topFS.StringVar(&cli.origin, "origin", "", "with --demo: RFC3339 or Unix-seconds instant the simulated timeline starts at, so a seed replays byte for byte; unpinned, it starts at the wall clock and the report names that start instant as demo_origin (a one-shot --seed without --origin is refused)")

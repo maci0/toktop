@@ -277,6 +277,6 @@ func sortRates(r []AgentRate) {
 		if c := cmp.Compare(b.TokPS, a.TokPS); c != 0 {
 			return c
 		}
-		return compareNames(a.Agent, b.Agent)
+		return CompareNames(a.Agent, b.Agent)
 	})
 }

@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"golang.org/x/text/number"
+
+	"github.com/maci0/toktop/internal/core"
 )
 
 // The helpers are locale-relative: under a decimal-comma locale they render
@@ -105,5 +107,34 @@ func TestFmtHelpersLocaleRelative(t *testing.T) {
 	}
 	if got, want := fmtDur(2*time.Hour+3*time.Minute), numPrinter.Sprintf("%dh%02dm", int64(2), int64(3)); got != want {
 		t.Errorf("fmtDur(2h3m) = %q, want the numeric locale's %q", got, want)
+	}
+}
+
+// The host identity strip names driver families in the order a reader of
+// the display locale expects, beside the agent-name tie-break that already
+// collates. Byte order put every non-ASCII key behind zebra; the strip
+// must not be the one user-facing list still sorted that way. Uncapped
+// segments keep the whole joined line in view, so the order is asserted
+// on the full string rather than a clipped prefix.
+func TestHostSegmentsCollatesDriverKeys(t *testing.T) {
+	sy := &core.SysSample{Drivers: map[string]string{
+		"zebra": "1", "\u00c9clair": "2", "eclair": "3", "\u00c4pfel": "4", "cuda": "12.4",
+	}}
+	segs := hostSegments(sy, hostSegmentLimits{}, true)
+	if len(segs) != 1 {
+		t.Fatalf("got %d segments, want 1: %q", len(segs), segs)
+	}
+	line := segs[0]
+	order := []string{"\u00c4pfel", "cuda", "eclair", "\u00c9clair", "zebra"}
+	prev := -1
+	for _, key := range order {
+		idx := strings.Index(line, key)
+		if idx < 0 {
+			t.Fatalf("driver segment lost key: %q", line)
+		}
+		if idx <= prev {
+			t.Errorf("driver order in %q: key at %d does not follow previous at %d", line, idx, prev)
+		}
+		prev = idx
 	}
 }

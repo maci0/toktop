@@ -2,9 +2,13 @@ package core
 
 import (
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/text/message"
+	"golang.org/x/text/number"
 )
 
 // LocaleEnvVars is the published precedence list --help, the README table
@@ -30,10 +34,10 @@ func TestLocaleEnvVarsAreThePOSIXPrecedenceList(t *testing.T) {
 // accent to secondary weights, so the order is the reader's.
 func TestCompareNamesCollatesByLocale(t *testing.T) {
 	names := []string{"zebra", "Éclair", "eclair", "claude", "alpha"}
-	slices.SortFunc(names, compareNames)
+	slices.SortFunc(names, CompareNames)
 	want := []string{"alpha", "claude", "eclair", "Éclair", "zebra"}
 	if !slices.Equal(names, want) {
-		t.Fatalf("compareNames order = %q, want %q", names, want)
+		t.Fatalf("CompareNames order = %q, want %q", names, want)
 	}
 }
 
@@ -63,7 +67,7 @@ func TestCompareNamesConcurrent(t *testing.T) {
 	t.Parallel()
 	names := []string{"zebra", "Éclair", "eclair", "Äpfel", "apple", "ßeta", "zoo", "Ångström", "claude", "alpha"}
 	want := slices.Clone(names)
-	slices.SortFunc(want, compareNames)
+	slices.SortFunc(want, CompareNames)
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Add(1)
@@ -71,13 +75,31 @@ func TestCompareNamesConcurrent(t *testing.T) {
 			defer wg.Done()
 			for range 500 {
 				got := slices.Clone(names)
-				slices.SortFunc(got, compareNames)
+				slices.SortFunc(got, CompareNames)
 				if !slices.Equal(got, want) {
-					t.Errorf("concurrent compareNames order = %q, want %q", got, want)
+					t.Errorf("concurrent CompareNames order = %q, want %q", got, want)
 					return
 				}
 			}
 		}()
 	}
 	wg.Wait()
+}
+
+// FormatInt follows the numeric locale's digits without grouping, the
+// spelling the dashboard's own counts use: a bound or an offending value
+// in a help line or a validation error must read in the same script as
+// the frame beside it, and must not gain a group mark an operator would
+// type back as a different number. Under the root and English locales it
+// is the plain strconv spelling every pinned expectation uses.
+func TestFormatIntFollowsNumericLocale(t *testing.T) {
+	want := message.NewPrinter(NumericTag()).Sprintf("%v", number.Decimal(86400,
+		number.NoSeparator(), number.MinFractionDigits(0), number.MaxFractionDigits(0)))
+	if got := FormatInt(86400); got != want {
+		t.Errorf("FormatInt(86400) = %q, want the numeric locale's ungrouped %q", got, want)
+	}
+	if got := FormatInt(-5); !strings.Contains(got, message.NewPrinter(NumericTag()).Sprintf("%v", number.Decimal(5,
+		number.NoSeparator()))) {
+		t.Errorf("FormatInt(-5) = %q, want the locale's 5 with its sign", got)
+	}
 }
