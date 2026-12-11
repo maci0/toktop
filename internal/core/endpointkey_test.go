@@ -37,6 +37,11 @@ func TestEndpointKey(t *testing.T) {
 		{"http://example.com:80/v1/", "http://example.com/v1"},
 		{"https://example.com:443/v1", "https://EXAMPLE.com/v1/"},
 		{"http://caf\u00e9.example:11434", "http://cafe\u0301.example:11434"},
+		{"http://CAF\u00c9.example:11434", "http://caf\u00e9.example:11434"},
+		{"http://E\u0301.example:11434", "http://\u00e9.example:11434"},
+		{"http://\u0391.example:11434", "http://\u03b1.example:11434"},
+		{"http://\u017f.example:11434", "http://s.example:11434"},
+		{"http://\u212a.example:11434", "http://k.example:11434"},
 		{"http://[2001:db8::1]:11434/", "http://[2001:DB8::1]:11434"},
 		{"http://example.com:080/v1", "http://example.com/v1"},
 		{"https://example.com:0443/v1", "https://example.com/v1"},
@@ -49,6 +54,15 @@ func TestEndpointKey(t *testing.T) {
 	}
 	if got, want := EndpointKey("http://127.0.0.1:11434"), "http://127.0.0.1:11434"; got != want {
 		t.Errorf("EndpointKey = %q, want %q", got, want)
+	}
+	// Simple folding keeps the distinctions a full mapping erases:
+	// U+0130 stays itself rather than becoming "i", and ß stays itself
+	// rather than "ss", in the host as in foldHost.
+	if EndpointKey("http://\u0130.example:11434") == EndpointKey("http://i.example:11434") {
+		t.Error("EndpointKey folded the Turkish dotted I onto i")
+	}
+	if EndpointKey("http://\u00df.example:11434") == EndpointKey("http://ss.example:11434") {
+		t.Error("EndpointKey folded sharp s onto ss")
 	}
 	// The fold stops at the host: a path is case-sensitive.
 	if EndpointKey("http://localhost:11434/V1") == EndpointKey("http://localhost:11434/v1") {

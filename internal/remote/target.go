@@ -478,7 +478,12 @@ func parseSSHConfig(b []byte, name string) *sshConfigEntry {
 // handling "key=value", space and tab separation, double-quoted arguments and
 // '#' comments.
 func cutConfigField(line string) (key, val string, ok bool) {
-	line = strings.TrimSpace(line)
+	// ASCII whitespace only: an argument whose value legitimately starts
+	// or ends with a Unicode space (a comment-tailed path, an accented
+	// account) keeps it, so validTargetField refuses it loud below rather
+	// than this reader silently naming a different account or directory.
+	// OpenSSH separates these fields on ASCII blanks for the same reason.
+	line = core.TrimASCIIWS(line)
 	if line == "" || strings.HasPrefix(line, "#") {
 		return "", "", false
 	}
@@ -486,9 +491,9 @@ func cutConfigField(line string) (key, val string, ok bool) {
 	if i < 0 {
 		return "", "", false
 	}
-	rest := strings.TrimSpace(line[i:])
+	rest := core.TrimASCIIWS(line[i:])
 	rest = strings.TrimPrefix(rest, "=")
-	return line[:i], unquote(strings.TrimSpace(rest)), true
+	return line[:i], unquote(core.TrimASCIIWS(rest)), true
 }
 
 // unquote drops the surrounding double quotes ssh_config puts around an

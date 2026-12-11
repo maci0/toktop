@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/maci0/toktop/internal/bearer"
+	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/logcfg"
 )
 
@@ -48,7 +49,7 @@ func activeConfig(f *cliFlags, explicit map[string]bool, nAdd, nRemote int, open
 	} else {
 		cfg = append(cfg, configFlag{key: "ingest", value: f.ingest})
 	}
-	if lvl := strings.TrimSpace(os.Getenv(logcfg.LevelEnv)); lvl != "" {
+	if lvl := core.TrimASCIIWS(os.Getenv(logcfg.LevelEnv)); lvl != "" {
 		// The resolved level, not the raw string: "warning" and "WARN" print
 		// as warn, so the line matches what the audit log actually applies.
 		// main rejects an unparseable value, so the error case is unreachable.

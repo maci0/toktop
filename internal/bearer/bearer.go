@@ -218,14 +218,19 @@ func origin(raw string) string {
 
 // originOf renders a URL's scheme://host:port identity. Both sides of the
 // comparison go through it, so spelling differences (default port, host
-// case, IPv6 brackets) collapse. Case folds ASCII only: a host label that
-// carries U+212A would fold to "k" under strings.ToLower and reach an
-// allowlist entry its producer never wrote, which is the one direction a
-// wrong fold must not err in. A trailing dot is the DNS root and names the
-// same host (remote.foldHost drops it for the same reason): without the
-// fold an admitted "http://example.com/" never matched a request to
-// "http://example.com.:8080", and the token stayed home behind a 401 that
-// blamed the key.
+// case, IPv6 brackets) collapse. The host is case-folded (FoldCase, the
+// fold strings.EqualFold and remote.foldHost compare by and the one
+// core.EndpointKey keys by), not ASCII-folded: a host label that carries
+// an IDN in U-label form folds its accented capitals only there, so
+// "CAFÉ.example" admitted under "café.example" still matched nothing and
+// the token stayed home. Simple folding keeps the distinctions a full
+// mapping erases — U+0130 stays itself, SS stays itself — so no label
+// reaches an entry by a mapping its producer never wrote, which is the
+// one direction a wrong fold must not err in. A trailing dot is the DNS
+// root and names the same host (remote.foldHost drops it for the same
+// reason): without the fold an admitted "http://example.com/" never
+// matched a request to "http://example.com.:8080", and the token stayed
+// home behind a 401 that blamed the key.
 func originOf(u *url.URL) string {
 	if u == nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return ""
@@ -239,6 +244,6 @@ func originOf(u *url.URL) string {
 			port = "80"
 		}
 	}
-	host := core.FoldASCII(norm.NFC.String(strings.TrimSuffix(u.Hostname(), ".")))
+	host := core.FoldCase(norm.NFC.String(strings.TrimSuffix(u.Hostname(), ".")))
 	return u.Scheme + "://" + net.JoinHostPort(host, port)
 }

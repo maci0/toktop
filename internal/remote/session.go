@@ -333,7 +333,12 @@ func (c *Client) account() string {
 const stderrTailClusters = 300
 
 func stderrTail(s string) string {
-	s = strings.TrimSpace(s)
+	// ASCII whitespace only: a peer's stderr line that opens with a
+	// Unicode space is that peer's text, and SingleLine below folds
+	// Unicode spaces to plain ones anyway, so trimming Unicode space
+	// here would only drop a character the fold would have kept as a
+	// separator.
+	s = core.TrimASCIIWS(s)
 	if s == "" {
 		return ""
 	}

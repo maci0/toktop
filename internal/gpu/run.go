@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"os/exec"
 	"path/filepath"
@@ -141,6 +142,19 @@ func run(ctx context.Context, name, path string, decode func([]byte) error, args
 	// reported as a miss like any other.
 	out := core.NewCappedWriter(maxToolOutput)
 	cmd.Stdout = out
+	// Nothing here inherits a console output capacity: the tool writes to
+	// a pipe, and a Windows vendor CLI inherits the console code page
+	// instead of emitting the UTF-8 its parsers expect, so an OEM accent
+	// arrives as the raw byte 0xE9 and the failure line below prints a
+	// replacement glyph for the reason it cannot survive. Capture goes
+	// through the same UTF-8 decode the darwin sampler applies to lsof
+	// output (core.DropIllFormedBytes): ill-formed bytes are dropped,
+	// never replaced, so the audit line stays valid UTF-8 and terminal
+	// rendering of it never splits a sequence. Stdout is clean either
+	// way — decode already rejected ill-formed JSON — so the drop only
+	// shows on a failed run's stderr.
+	errBuf := core.NewCappedWriter(maxToolOutput)
+	cmd.Stderr = &utf8DropWriter{w: errBuf}
 	if err := cmd.Run(); err != nil {
 		noteRunFailure(name, path, err)
 		return nil, false
@@ -154,6 +168,82 @@ func run(ctx context.Context, name, path string, decode func([]byte) error, args
 	}
 	noteRunOK(name, path)
 	return b, true
+}
+
+// utf8DropWriter forwards writes to w with ill-formed UTF-8 dropped, so a
+// tool's stderr — which inherits the console code page on Windows rather
+// than UTF-8 — reaches the audit line as decodable text instead of a raw
+// OEM byte. A multi-byte sequence split across two Write calls is held
+// back until the rest of it arrives: os/exec delivers a tool's stderr in
+// whatever chunks the pipe gives it, and checking each write in isolation
+// would drop the first half of every split sequence. A trailing partial
+// sequence at end of stream is simply never flushed, which is the same
+// outcome as dropping it: it is ill-formed either way.
+type utf8DropWriter struct {
+	w    io.Writer
+	pend []byte
+}
+
+func (d *utf8DropWriter) Write(p []byte) (int, error) {
+	buf := make([]byte, 0, len(d.pend)+len(p))
+	buf = append(buf, d.pend...)
+	buf = append(buf, p...)
+	// Hold back a trailing proper prefix of a multi-byte sequence: it may
+	// complete in the next write. Everything before it is complete or
+	// ill-formed, and DropIllFormedBytes settles which.
+	hold := trailingUTF8Prefix(buf)
+	keep := len(buf) - hold
+	d.pend = append(d.pend[:0], buf[keep:]...)
+	if _, err := d.w.Write([]byte(core.DropIllFormedBytes(buf[:keep]))); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+// trailingUTF8Prefix returns how many bytes at the end of b form a proper
+// prefix of a multi-byte UTF-8 sequence (0-3). A lead byte that starts no
+// valid sequence at all is ill-formed, not a prefix, and stays in the
+// checked region so DropIllFormedBytes drops it.
+func trailingUTF8Prefix(b []byte) int {
+	// Find the lead byte of the last rune by scanning back over at most
+	// three continuation bytes.
+	lead := -1
+	for i := len(b) - 1; i >= 0 && len(b)-i <= 4; i-- {
+		c := b[i]
+		if c < 0x80 {
+			return 0 // ASCII: the last rune is complete.
+		}
+		if c >= 0xC0 {
+			lead = i
+			break
+		}
+		// Continuation byte: keep scanning for its lead.
+	}
+	if lead < 0 {
+		return 0 // Stray continuations only: ill-formed, not a prefix.
+	}
+	c := b[lead]
+	need := 0
+	switch {
+	case c >= 0xF0 && c <= 0xF4:
+		need = 4
+	case c >= 0xE0 && c <= 0xEF:
+		need = 3
+	case c >= 0xC2 && c <= 0xDF:
+		need = 2
+	default:
+		return 0 // Overlong lead (C0/C1) or out of range (F5+): ill-formed.
+	}
+	have := len(b) - lead
+	if have >= need {
+		return 0 // Complete (or ill-formed): the checked region settles it.
+	}
+	for j := lead + 1; j < len(b); j++ {
+		if b[j]&0xC0 != 0x80 {
+			return 0 // Not a continuation: ill-formed, not a prefix.
+		}
+	}
+	return have
 }
 
 // xpuUsable checks that xpu-smi answered in the JSON its -j flag promises. An

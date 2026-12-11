@@ -5,6 +5,51 @@ import (
 	"unicode/utf8"
 )
 
+// TrimASCIIWS trims ASCII whitespace (space, tab, newline, carriage
+// return, vertical tab, form feed) from both ends of s and leaves every
+// other byte alone. It is the trim for a configuration value — an
+// environment variable naming a directory, a level word, a login name —
+// where the padding a wrapper leaves behind ($(cat name) keeps the
+// newline) is ASCII by construction.
+//
+// strings.TrimSpace is the wrong trim there. It also removes runes
+// Unicode calls space — U+00A0, U+3000, U+202F — which a directory name
+// may legitimately start or end with: a home at " /srv/café " padded
+// with a no-break space is that directory, not "/srv/café" with the
+// padding forgiven, and trimming the space names a different store than
+// the one on disk. The same trim on the other side let a username
+// carrying a trailing no-break space reach ssh as the bare account
+// instead of being refused by validTargetField, which counts that rune
+// as whitespace on purpose. ASCII padding still forgives; a Unicode
+// space at an edge stays, and the value fails the absolute-path or
+// field checks that follow, loud, rather than naming another location.
+//
+// s is returned unchanged when neither end holds ASCII whitespace, so
+// the common case allocates nothing.
+func TrimASCIIWS(s string) string {
+	lo, hi := 0, len(s)
+	for lo < hi && isASCIIWS(s[lo]) {
+		lo++
+	}
+	for hi > lo && isASCIIWS(s[hi-1]) {
+		hi--
+	}
+	if lo == 0 && hi == len(s) {
+		return s
+	}
+	return s[lo:hi]
+}
+
+// isASCIIWS reports whether c is one of the six ASCII whitespace bytes
+// strings.TrimSpace trims.
+func isASCIIWS(c byte) bool {
+	switch c {
+	case ' ', '\t', '\n', '\r', '\v', '\f':
+		return true
+	}
+	return false
+}
+
 // FoldASCII lowercases the ASCII letters A-Z in s and leaves every other byte
 // alone. It is the fold for matching text whose names are ASCII by
 // construction: JSON keys, /proc and CLI field names, unit suffixes, DNS host

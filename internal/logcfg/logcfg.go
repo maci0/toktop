@@ -38,7 +38,7 @@ const LevelEnv = "TOKTOP_LOG_LEVEL"
 // spelled with U+0130 or U+212A would be accepted as one the operator did not
 // name.
 func ParseLogLevel(s string) (slog.Level, error) {
-	switch core.FoldASCII(strings.TrimSpace(s)) {
+	switch core.FoldASCII(core.TrimASCIIWS(s)) {
 	case "", "info":
 		return slog.LevelInfo, nil
 	case "debug":

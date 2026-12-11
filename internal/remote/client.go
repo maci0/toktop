@@ -130,7 +130,7 @@ var currentUser = func() string {
 		// validTargetField would refuse the whole value for it and fall
 		// through to the passwd name, opening the connection as a different
 		// account than the one named.
-		if u := strings.TrimSpace(os.Getenv(name)); u != "" && validTargetField(u) == nil {
+		if u := core.TrimASCIIWS(os.Getenv(name)); u != "" && validTargetField(u) == nil {
 			return u
 		}
 	}

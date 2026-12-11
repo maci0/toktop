@@ -8,7 +8,8 @@ package agentusage
 import (
 	"os"
 	"path/filepath"
-	"strings"
+
+	"github.com/maci0/toktop/internal/core"
 )
 
 // platformDataDir is the Windows data directory opencode uses:
@@ -16,7 +17,7 @@ import (
 // names nothing, the same absolute-only rule the other XDG readers apply.
 func platformDataDir() string {
 	for _, name := range PlatformDataDirEnvVars() {
-		if v := strings.TrimSpace(os.Getenv(name)); v != "" && filepath.IsAbs(v) {
+		if v := core.TrimASCIIWS(os.Getenv(name)); v != "" && filepath.IsAbs(v) {
 			return v
 		}
 	}

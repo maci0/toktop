@@ -452,7 +452,7 @@ func (o openCodeUntimedSource) sessionsTxMessages(ctx context.Context, tx *sql.T
 // reported no tokens for the whole run. A blank value reads as unset, the
 // rule frameEnv and LogLevel apply to their variables.
 func openCodeDBPath() string {
-	data := strings.TrimSpace(os.Getenv(XDGDataHomeEnv))
+	data := core.TrimASCIIWS(os.Getenv(XDGDataHomeEnv))
 	if data == "" {
 		// os.UserHomeDir().local/share is the XDG default on Linux and
 		// the spelling opencode documents on POSIX, but on Windows
@@ -470,7 +470,7 @@ func openCodeDBPath() string {
 			}
 		}
 	}
-	name := strings.TrimSpace(os.Getenv(OpenCodeDBEnv))
+	name := core.TrimASCIIWS(os.Getenv(OpenCodeDBEnv))
 	if name == "" {
 		name = "opencode.db"
 	}

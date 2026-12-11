@@ -139,7 +139,7 @@ func FuzzEndpointKey(f *testing.F) {
 			if trimmed := strings.TrimRight(hn, "."); trimmed != "" {
 				hn = trimmed
 			}
-			want := FoldASCII(norm.NFC.String(hn))
+			want := FoldCase(norm.NFC.String(hn))
 			if !foldedHostUnparseable(u, want) {
 				t.Fatalf("EndpointKey(%q) = %q fell back to composed bytes but the folded host %q re-parses", addr, key, want)
 			}
@@ -154,7 +154,7 @@ func FuzzEndpointKey(f *testing.F) {
 		if want := strings.TrimRight(u.Path, "/"); ku.Path != want {
 			t.Fatalf("EndpointKey(%q) path = %q, want %q (fold stops at the host)", addr, ku.Path, want)
 		}
-		// Hostname: ASCII-folded, NFC-composed, no trailing dot —
+		// Hostname: case-folded, NFC-composed, no trailing dot —
 		// except a host that is nothing but dots, kept verbatim so
 		// distinct dot-only hosts do not fold onto one identity, and
 		// except a composed-bytes fallback key (checked below).
@@ -165,7 +165,7 @@ func FuzzEndpointKey(f *testing.F) {
 		if trimmed := strings.TrimRight(hostname, "."); trimmed != "" {
 			hostname = trimmed
 		}
-		if want := FoldASCII(norm.NFC.String(hostname)); ku.Hostname() != want {
+		if want := FoldCase(norm.NFC.String(hostname)); ku.Hostname() != want {
 			// The one tolerated mismatch: the folded candidate was
 			// unrepresentable (e.g. hostname "A:"), so the key fell
 			// back to the composed bytes. Verify that claim rather
@@ -234,7 +234,7 @@ func foldedCandidate(u *url.URL) string {
 	if trimmed := strings.TrimRight(hn, "."); trimmed != "" {
 		hn = trimmed
 	}
-	return foldedCandidateHost(u, FoldASCII(norm.NFC.String(hn)))
+	return foldedCandidateHost(u, FoldCase(norm.NFC.String(hn)))
 }
 
 // FuzzCanonicalPort drives the port-spelling fold on its own, so

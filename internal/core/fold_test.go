@@ -82,6 +82,45 @@ func TestFoldCaseAgreesWithEqualFold(t *testing.T) {
 	}
 }
 
+func TestTrimASCIIWS(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"", ""},
+		{"info", "info"},
+		{"  info  ", "info"},
+		{"\tinfo\n", "info"},
+		{"\r\n/home/dev\r\n", "/home/dev"},
+		{" \t\v\f\r\n x \t\v\f\r\n ", "x"},
+		// Unicode spaces at an edge are content, not padding: a directory
+		// or account name may begin or end with one, and trimming it would
+		// name a different location than the one on disk.
+		{"\u00a0/home/dev", "\u00a0/home/dev"},
+		{"/home/dev\u3000", "/home/dev\u3000"},
+		{"\u202f/tmp/x\u205f", "\u202f/tmp/x\u205f"},
+		// A BOM and a zero-width space are not trimmed either: they make
+		// the value fail its absolute-path check below, loud, instead of
+		// quietly naming the bare path.
+		{"\ufeff/home/dev", "\ufeff/home/dev"},
+		{"\u200b/home/dev", "\u200b/home/dev"},
+		// Interior whitespace, ASCII or not, is untouched.
+		{"a b\u00a0c", "a b\u00a0c"},
+	}
+	for _, c := range cases {
+		if got := TrimASCIIWS(c.in); got != c.want {
+			t.Errorf("TrimASCIIWS(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestTrimASCIIWSNoAllocWhenUnpadded(t *testing.T) {
+	const already = "/home/dev/café"
+	if got := TrimASCIIWS(already); got != already {
+		t.Fatalf("TrimASCIIWS(%q) = %q, want it unchanged", already, got)
+	}
+	if allocs := testing.AllocsPerRun(100, func() { TrimASCIIWS(already) }); allocs != 0 {
+		t.Errorf("TrimASCIIWS on an unpadded path allocated %.1f times, want 0", allocs)
+	}
+}
+
 func TestFoldCaseNoAllocWhenFolded(t *testing.T) {
 	const already = "home/user/project"
 	if got := FoldCase(already); got != already {

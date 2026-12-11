@@ -85,7 +85,7 @@ func KimiStorePath() string { return kimiStore() }
 // under whatever directory the run started in, where it is simply empty and
 // every kimi session reads as an agent producing no tokens.
 func kimiStore() string {
-	if h := strings.TrimSpace(os.Getenv(KimiHomeEnv)); filepath.IsAbs(h) {
+	if h := core.TrimASCIIWS(os.Getenv(KimiHomeEnv)); filepath.IsAbs(h) {
 		return filepath.Join(h, "sessions")
 	}
 	return home(".kimi-code", "sessions")

@@ -18,6 +18,8 @@ import (
 	"sync/atomic"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/maci0/toktop/internal/core"
 )
 
 // knownAgents are the CLIs this package recognizes by name.
@@ -641,7 +643,7 @@ const OpenCodeDBEnv = "OPENCODE_DB"
 // documented default keeps the run reading the file it always read; the
 // startup warning (warnIgnoredGauntletHome) names the ignored value.
 func DefinitionsPath() string {
-	if h := strings.TrimSpace(os.Getenv(GauntletHomeEnv)); filepath.IsAbs(h) {
+	if h := core.TrimASCIIWS(os.Getenv(GauntletHomeEnv)); filepath.IsAbs(h) {
 		return filepath.Join(h, "agents.json")
 	}
 	home := HomeDir()

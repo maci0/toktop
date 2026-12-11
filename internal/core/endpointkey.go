@@ -12,8 +12,9 @@ import (
 )
 
 // EndpointKey is the identity form of an endpoint address: NFC-composed,
-// scheme and host ASCII-folded, trailing dot on the host and explicit
-// default port dropped, trailing slashes on the path trimmed. A trailing
+// scheme ASCII-folded and host case-folded, trailing dot on the host and
+// explicit default port dropped, trailing slashes on the path trimmed. A
+// trailing
 // dot, an explicit default port, and a trailing slash name no different
 // engine (attach polls the slash-trimmed form, and DNS treats the dot as
 // the root), so without the fold "http://example.com:11434",
@@ -80,7 +81,16 @@ func endpointKeyOnce(addr string) string {
 	if trimmed := strings.TrimRight(hostname, "."); trimmed != "" {
 		hostname = trimmed
 	}
-	host := FoldASCII(norm.NFC.String(hostname))
+	// The host is case-folded (FoldCase, the fold strings.EqualFold and
+	// remote.foldHost compare by), not ASCII-folded: a host label may
+	// carry an IDN in U-label form, and FoldASCII leaves É alone, so
+	// "CAFÉ.example" and "café.example" keyed as two endpoints for one
+	// engine, billed twice. Simple folding keeps the distinctions a full
+	// mapping erases (U+0130 stays itself, SS stays itself), the same
+	// ruling foldHost makes for ssh targets. It is the identity key only:
+	// the stored address, and the URL polled through it, keep their case,
+	// so the dial still sees the spelling the operator wrote.
+	host := FoldCase(norm.NFC.String(hostname))
 	// A host that folds to nothing (empty hostname with only a port,
 	// "//:11434") likewise keys verbatim: stripping its port below
 	// would store it as the empty key, folding every port-only

@@ -220,7 +220,7 @@ var platformAgentSock = defaultAgentSock
 // naming nothing about the cause. A value that is only whitespace is the same
 // misreading and resolves to the platform default rather than a path.
 func agentSock() string {
-	if s := strings.TrimSpace(os.Getenv(AgentSockEnv)); s != "" {
+	if s := core.TrimASCIIWS(os.Getenv(AgentSockEnv)); s != "" {
 		return s
 	}
 	return platformAgentSock()

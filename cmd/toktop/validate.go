@@ -133,7 +133,7 @@ func warnIgnoredFrameEnv(once, plain, jsonOut bool) {
 		return
 	}
 	for _, e := range frameEnvVars {
-		if strings.TrimSpace(os.Getenv(e.name)) == "" {
+		if core.TrimASCIIWS(os.Getenv(e.name)) == "" {
 			continue
 		}
 		if !once {
@@ -166,7 +166,7 @@ func warnIgnoredGauntletHome(agents bool) {
 	if !agents {
 		return
 	}
-	v := strings.TrimSpace(os.Getenv(agentusage.GauntletHomeEnv))
+	v := core.TrimASCIIWS(os.Getenv(agentusage.GauntletHomeEnv))
 	if v == "" {
 		return
 	}
@@ -213,17 +213,17 @@ func warnIgnoredUserHome() {
 func warnIgnoredXDGHome(opencodeDB, sshTargets, agents bool) {
 	// Trimmed the way the readers trim: a padded absolute value resolves in
 	// the reader and must not warn as relative here.
-	dbName := strings.TrimSpace(os.Getenv(agentusage.OpenCodeDBEnv))
+	dbName := core.TrimASCIIWS(os.Getenv(agentusage.OpenCodeDBEnv))
 	if opencodeDB && dbName == ":memory:" {
 		fmt.Fprintf(os.Stderr, "toktop: $%s is :memory:; opencode's session database cannot be read from memory, so opencode reports no tokens\n", agentusage.OpenCodeDBEnv)
 	}
 	// An absolute $OPENCODE_DB bypasses $XDG_DATA_HOME entirely, so the
 	// data home is not read in that run; a relative one is named only
 	// in its consequence below.
-	if opencodeDB && dbName != "" && strings.TrimSpace(os.Getenv(agentusage.XDGDataHomeEnv)) != "" && filepath.IsAbs(dbName) {
+	if opencodeDB && dbName != "" && core.TrimASCIIWS(os.Getenv(agentusage.XDGDataHomeEnv)) != "" && filepath.IsAbs(dbName) {
 		fmt.Fprintf(os.Stderr, "toktop: $%s is absolute; $%s is not read\n", agentusage.OpenCodeDBEnv, agentusage.XDGDataHomeEnv)
 	}
-	if data := strings.TrimSpace(os.Getenv(agentusage.XDGDataHomeEnv)); opencodeDB && data != "" && !filepath.IsAbs(data) && !filepath.IsAbs(dbName) && dbName != ":memory:" {
+	if data := core.TrimASCIIWS(os.Getenv(agentusage.XDGDataHomeEnv)); opencodeDB && data != "" && !filepath.IsAbs(data) && !filepath.IsAbs(dbName) && dbName != ":memory:" {
 		fmt.Fprintf(os.Stderr, "toktop: $%s is relative; OpenCode databases resolve from each agent's working directory\n", agentusage.XDGDataHomeEnv)
 	}
 	// The Windows data-dir probe is read only when $XDG_DATA_HOME is unset
@@ -251,7 +251,7 @@ func warnIgnoredXDGHome(opencodeDB, sshTargets, agents bool) {
 		if !e.read {
 			continue
 		}
-		v := strings.TrimSpace(os.Getenv(e.name))
+		v := core.TrimASCIIWS(os.Getenv(e.name))
 		if v == "" {
 			continue
 		}
@@ -363,7 +363,7 @@ func warnUnusedEnv(bearerFlag, demo, noIngest, agents bool, nAdd, nRemote int, n
 	// resolves to, the way ParseLogLevel, logActiveConfig and warnIgnoredFrameEnv
 	// all read it. Naming a blank $TOKTOP_LOG_LEVEL as a knob in force would be
 	// the same false claim the config line avoids.
-	if demo && noIngest && !agents && strings.TrimSpace(os.Getenv(logcfg.LevelEnv)) != "" {
+	if demo && noIngest && !agents && core.TrimASCIIWS(os.Getenv(logcfg.LevelEnv)) != "" {
 		fmt.Fprintf(os.Stderr, "toktop: $%s with --demo --no-ingest sets only the startup config record; no engine, ssh or ingest audit log is written in that run\n", logcfg.LevelEnv)
 	}
 }
@@ -445,7 +445,7 @@ const (
 // width alone, apart from the year range below: a digit string shaped like a
 // date is refused, and every other Unix second in range is accepted.
 func parseOrigin(s string) (time.Time, error) {
-	s = strings.TrimSpace(s)
+	s = core.TrimASCIIWS(s)
 	if s == "" {
 		return time.Time{}, nil
 	}
@@ -729,7 +729,7 @@ var frameEnvVars = [...]struct {
 // means default (set is false). Surrounding whitespace is ignored so a value
 // copied with a trailing newline still parses, matching TOKTOP_LOG_LEVEL.
 func frameEnv(name string, least, most int) (n int, set bool, err error) {
-	v := strings.TrimSpace(os.Getenv(name))
+	v := core.TrimASCIIWS(os.Getenv(name))
 	if v == "" {
 		return 0, false, nil
 	}

@@ -246,11 +246,14 @@ def resolve_fonts() -> tuple[str, str]:
     Raises:
         SystemExit: no usable regular-weight face was found.
     """
-    # Stripped, the rule $TOKTOP_SSH_PASSWORD and $GITHUB_TOKEN follow on the
-    # Go side: `export TOKTOP_SCREENSHOT_FONT=$(cat font.path)` keeps the
-    # newline, and a path carrying one names no file, so the check below
-    # reports a file the operator can see does exist.
-    if override := os.environ.get("TOKTOP_SCREENSHOT_FONT", "").strip():
+    # ASCII-stripped only, the rule $TOKTOP_SSH_PASSWORD and $GITHUB_TOKEN
+    # follow on the Go side: `export TOKTOP_SCREENSHOT_FONT=$(cat font.path)`
+    # keeps the newline, and a path carrying one names no file, so the check
+    # below reports a file the operator can see does exist. str.strip() with
+    # no argument also removes Unicode spaces — U+00A0, U+3000 — which a font
+    # file name may legitimately start or end with, and would then look for
+    # the bare name instead of the file on disk.
+    if override := os.environ.get("TOKTOP_SCREENSHOT_FONT", "").strip(" \t\n\r\v\f"):
         pinned = Path(override)
         if not pinned.is_file():
             print(
