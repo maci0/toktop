@@ -32,8 +32,11 @@ func Discover(ctx context.Context, c *Client, wellKnown []int) (*Discovery, erro
 
 	// A sweep that could not read /proc/net/tcp is not fatal: hardened kernels
 	// hide it from unprivileged readers and the active probe below covers the
-	// gap. The reason is still logged: without it, a sweep that never read a
-	// listening port is indistinguishable from a host that has none.
+	// gap, as it does on a remote with no /proc at all (macOS, *BSD), which
+	// the script marks separately so the log names the missing platform
+	// rather than an unreadable table. The reason is still logged: without
+	// it, a sweep that never read a listening port is indistinguishable
+	// from a host that has none.
 	//
 	// The script ends in `true` so a host with no /proc/net/tcp6 still exits
 	// 0, which means its exit status cannot report the failure this line
@@ -50,6 +53,10 @@ func Discover(ctx context.Context, c *Client, wellKnown []int) (*Discovery, erro
 			"target", logcfg.RedactedField(c.Target.LogHost(), logcfg.FieldCap),
 			"port", c.Target.Port,
 			"error", logcfg.RedactedField(c.Target.RedactUser(core.RedactHome(core.Snippet([]byte(err.Error())))), logcfg.FieldCap))
+	} else if strings.Contains(out, noProcMarker) {
+		audit().Warn("toktop: remote listening-port sweep found no /proc, falling back to an active probe",
+			"target", logcfg.RedactedField(c.Target.LogHost(), logcfg.FieldCap),
+			"port", c.Target.Port)
 	} else if strings.Contains(out, noProcNetTCPMarker) {
 		audit().Warn("toktop: remote listening-port sweep could not read /proc/net/tcp, falling back to an active probe",
 			"target", logcfg.RedactedField(c.Target.LogHost(), logcfg.FieldCap),
@@ -114,15 +121,28 @@ func (d *Discovery) ForwardSet(wellKnown []int) []int {
 // header nor a socket row.
 const noProcNetTCPMarker = "__no_proc_net_tcp__"
 
+// noProcMarker is printed instead when the remote has no /proc at all
+// (macOS, *BSD): the sweep is not unreadable there, it does not exist, and
+// the fallback probe is the only discovery path, so the log line has to say
+// "no procfs" rather than send the operator looking for a hardened kernel
+// on a host that never had one.
+const noProcMarker = "__no_proc__"
+
 // netTCPScriptFor dumps the kernel's TCP tables at the given paths. It ends in
 // `true` so a host with no /proc/net/tcp6 (or with one this account may not
 // read) still exits 0 and the sibling sweep is not lost with it, so the exit
 // status carries no information about whether the sweep worked at all. The
 // marker carries it instead: without it, a hardened kernel that hides
 // /proc/net/tcp from unprivileged readers produces empty output and a success,
-// and the run continues as if the host had no listening port.
+// and the run continues as if the host had no listening port. A host with no
+// /proc directory at all gets the second marker for the same reason: both
+// cats fail there, and reporting that as an unreadable table misnames it.
 func netTCPScriptFor(tcp, tcp6 string) string {
-	return `(r=0; cat ` + tcp + ` 2>/dev/null || r=1; cat ` + tcp6 + ` 2>/dev/null; [ "$r" = 1 ] && echo ` + noProcNetTCPMarker + `; true)`
+	proc := tcp
+	if i := strings.Index(tcp, "/net/tcp"); i >= 0 {
+		proc = tcp[:i]
+	}
+	return `(r=0; cat ` + tcp + ` 2>/dev/null || r=1; cat ` + tcp6 + ` 2>/dev/null; if [ "$r" = 1 ]; then if [ -d ` + proc + ` ]; then echo ` + noProcNetTCPMarker + `; else echo ` + noProcMarker + `; fi; fi; true)`
 }
 
 var netTCPScript = netTCPScriptFor("/proc/net/tcp", "/proc/net/tcp6")

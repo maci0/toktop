@@ -2918,11 +2918,19 @@ install: build ## install into PREFIX/bin (default ~/.local/bin, or %USERPROFILE
 		mv -f "$$tmp" "$$dest" || exit 1; \
 	fi; \
 	trap - EXIT INT TERM
-	@case ":$$PATH:" in \
-		*":$(PREFIX)/bin:"*) ;; \
-		*) echo "make install: installed to $(PREFIX)/bin, which is not on PATH; add it before '$(BINARY)' resolves" >&2; \
-		   echo "  export PATH=\"$(PREFIX)/bin:$$PATH\"" >&2 ;; \
-	esac
+	@if [ -n "$(INSTALL_WIN)" ]; then \
+		case ":$$PATH:" in \
+			*";$(PREFIX)/bin;"*|*":$(PREFIX)/bin:"*) ;; \
+			*) echo "make install: installed to $(PREFIX)/bin, which is not on PATH; add it before '$(BINARY)' resolves" >&2; \
+			   echo "  set PATH to include $(PREFIX)/bin (in PowerShell: \$$env:PATH += \";$(PREFIX)/bin\"; in Git Bash: export PATH=\"$(PREFIX)/bin:$$PATH\")" >&2 ;; \
+		esac; \
+	else \
+		case ":$$PATH:" in \
+			*":$(PREFIX)/bin:"*) ;; \
+			*) echo "make install: installed to $(PREFIX)/bin, which is not on PATH; add it before '$(BINARY)' resolves" >&2; \
+			   echo "  export PATH=\"$(PREFIX)/bin:$$PATH\"" >&2 ;; \
+		esac; \
+	fi
 
 # The remove half of the install path, and it removes only what install put
 # there: the installed binary and any staging file a killed install left. It

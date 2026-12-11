@@ -210,7 +210,9 @@ func TestNetTCPScriptMarksAnUnreadableProcNetTCP(t *testing.T) {
 		return string(out)
 	}
 
-	const hidden = "/proc/toktop-does-not-exist/tcp"
+	// Under an existing /proc, so the sweep reads as an unreadable table
+	// (a hardened kernel) rather than a host with no procfs at all.
+	const hidden = "/proc/net/tcp-toktop-does-not-exist"
 	if out := run(hidden, hidden+"-6"); !strings.Contains(out, noProcNetTCPMarker) {
 		t.Fatalf("an unreadable /proc/net/tcp printed no marker:\n%s", out)
 	} else if got := parseNetTCP(out); len(got) != 0 {
@@ -221,6 +223,30 @@ func TestNetTCPScriptMarksAnUnreadableProcNetTCP(t *testing.T) {
 	// IPv4-only host, not an unreadable sweep, so the marker must stay off.
 	if out := run("/proc/net/tcp", "/proc/toktop-does-not-exist/tcp6"); strings.Contains(out, noProcNetTCPMarker) {
 		t.Fatalf("a missing /proc/net/tcp6 was reported as an unreadable sweep:\n%s", out)
+	}
+}
+
+// A remote with no /proc at all (macOS, *BSD) fails both cats, which used to
+// read as an unreadable table on a hardened kernel. The sweep now names the
+// missing tree instead, so the fallback-probe log line tells the operator
+// which platform they are looking at.
+func TestNetTCPScriptMarksAMissingProc(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh unavailable")
+	}
+	const absent = "/proc/toktop-does-not-exist"
+	out, err := exec.Command("sh", "-c", netTCPScriptFor(absent+"/net/tcp", absent+"/net/tcp6")).Output()
+	if err != nil {
+		t.Fatalf("sweep script: %v", err)
+	}
+	if !strings.Contains(string(out), noProcMarker) {
+		t.Fatalf("a missing /proc printed no no-proc marker:\n%s", out)
+	}
+	if strings.Contains(string(out), noProcNetTCPMarker) {
+		t.Fatalf("a missing /proc was reported as an unreadable table:\n%s", out)
+	}
+	if got := parseNetTCP(string(out)); len(got) != 0 {
+		t.Errorf("parseNetTCP = %v, want none from a missing-proc sweep", got)
 	}
 }
 
