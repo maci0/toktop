@@ -231,7 +231,7 @@ func warnIgnoredXDGHome(opencodeDB, sshTargets, agents bool) {
 	// there with no record, and the database is read from the next probe
 	// or the POSIX home spelling instead. Named the way IgnoredDataDirEnv
 	// resolves it, and only on that path.
-	if opencodeDB && strings.TrimSpace(os.Getenv(agentusage.XDGDataHomeEnv)) == "" && !filepath.IsAbs(dbName) && dbName != ":memory:" {
+	if opencodeDB && core.TrimASCIIWS(os.Getenv(agentusage.XDGDataHomeEnv)) == "" && !filepath.IsAbs(dbName) && dbName != ":memory:" {
 		if name := agentusage.IgnoredDataDirEnv(); name != "" {
 			fmt.Fprintf(os.Stderr, "toktop: $%s must be an absolute path; ignoring it and reading the default data directory instead\n", name)
 		}
@@ -328,7 +328,7 @@ func warnUnusedEnv(bearerFlag, demo, noIngest, agents bool, nAdd, nRemote int, n
 	}
 	if !agents {
 		for _, name := range []string{agentusage.GauntletHomeEnv, agentusage.KimiHomeEnv, agentusage.OpenCodeDBEnv} {
-			if strings.TrimSpace(os.Getenv(name)) != "" {
+			if core.TrimASCIIWS(os.Getenv(name)) != "" {
 				fmt.Fprintf(os.Stderr, "toktop: $%s has no effect without --agents\n", name)
 			}
 		}

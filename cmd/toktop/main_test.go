@@ -624,6 +624,10 @@ func TestWarnIgnoredXDGHome(t *testing.T) {
 			name: "both are named", opencodeDB: true, sshTarget: true,
 			dataHome: "share", configHome: "cfg", wantStderr: []string{"$XDG_DATA_HOME", "$XDG_CONFIG_HOME"},
 		},
+		// Readers trim ASCII only: a U+2003-only XDG_DATA_HOME is set
+		// (relative), so the Windows data-dir probe is not consulted and
+		// the probe warning must stay silent on every platform.
+		{name: "unicode-space data home is set, not the probe fallback", opencodeDB: true, dataHome: "\u2003", wantStderr: []string{"$XDG_DATA_HOME", "each agent's working directory"}},
 		{name: "data home unread without the opencode database", sshTarget: true, dataHome: "share"},
 		{name: "config home unread without an ssh target", opencodeDB: true, configHome: "cfg"},
 		{name: "kimi home unread without --agents", kimiHome: "kimi"},
@@ -1585,6 +1589,9 @@ func TestWarnUnusedEnv(t *testing.T) {
 		{name: "gauntlet home without agents warns", gauntlet: "/tmp/g", wantSub: "GAUNTLET_HOME"},
 		{name: "gauntlet home with agents silent", gauntlet: "/tmp/g", agents: true},
 		{name: "blank gauntlet home without agents silent", gauntlet: "  "},
+		// Readers trim ASCII only, so a U+2003-only value is content, not
+		// blank: the warning must name it the way the reader treats it.
+		{name: "unicode-space gauntlet home without agents warns", gauntlet: "\u2003", wantSub: "GAUNTLET_HOME"},
 		{name: "kimi home without agents warns", kimi: "/tmp/k", wantSub: "KIMI_CODE_HOME"},
 		{name: "kimi home with agents silent", kimi: "/tmp/k", agents: true},
 		{name: "opencode db without agents warns", opencodeDB: "/tmp/x.db", wantSub: "OPENCODE_DB"},

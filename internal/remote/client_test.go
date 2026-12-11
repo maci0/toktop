@@ -283,6 +283,7 @@ func TestIgnoredUserEnv(t *testing.T) {
 		{name: "bad user named", user: "bad user", username: "bob", want: "USER"},
 		{name: "bad username named when user unset", user: "", username: "bad\tname", want: "USERNAME"},
 		{name: "dash user named", user: "-alice", want: "USER"},
+		{name: "unicode-space user is content, not blank", user: "\u2003", want: "USER"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

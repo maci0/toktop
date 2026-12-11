@@ -152,7 +152,7 @@ var currentUser = func() string {
 // the value: a login name may be sensitive and is not needed to fix it.
 func IgnoredUserEnv() string {
 	for _, name := range []string{"USER", "USERNAME"} {
-		u := strings.TrimSpace(os.Getenv(name))
+		u := core.TrimASCIIWS(os.Getenv(name))
 		if u == "" {
 			continue
 		}

@@ -8,7 +8,8 @@ package agentusage
 import (
 	"os"
 	"path/filepath"
-	"strings"
+
+	"github.com/maci0/toktop/internal/core"
 )
 
 // PlatformDataDirEnvVars names the variables platformDataDir probes, in
@@ -23,7 +24,7 @@ func PlatformDataDirEnvVars() []string { return []string{"LOCALAPPDATA", "APPDAT
 // is set.
 func IgnoredDataDirEnv() string {
 	for _, name := range PlatformDataDirEnvVars() {
-		v := strings.TrimSpace(os.Getenv(name))
+		v := core.TrimASCIIWS(os.Getenv(name))
 		if v == "" {
 			continue
 		}
