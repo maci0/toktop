@@ -2493,4 +2493,31 @@ test("the site OpenAPI declares every served path and its statuses", () => {
   ]) {
     expect(spec).toContain(`#/components/responses/${head}`);
   }
+  // A HEAD carries the GET's headers, so the spec's HEAD operations declare
+  // the same Cache-Control the GET declares: the icon's 304s, the capture
+  // HEAD 304 (the GET's carries the day-long image policy), and the probe's
+  // 200/503, whose `no-store` the HEAD-only declaration used to omit. The
+  // shared failure responses carry `no-store` too, and the shared 406 the
+  // `Vary` the page's inline GET 406 already declared, so a generated client
+  // reading headers off any answer knows the caching it was handed. The
+  // probe and the shared failures state `no-store` through the NoStore
+  // component rather than inline, so those slices are pinned by the
+  // reference the component carries, not the literal it expands to.
+  const headImage304 = spec.slice(spec.indexOf("operationId: headImage"));
+  expect(headImage304).toContain("public, max-age=86400");
+  const headFavicon = spec.slice(
+    spec.indexOf("operationId: headFavicon"),
+    spec.indexOf("/dashboard.png:"),
+  );
+  expect(headFavicon).toContain("public, max-age=300");
+  expect(headFavicon.match(/public, max-age=300/g)).toHaveLength(2);
+  const health = spec.slice(
+    spec.indexOf("operationId: getHealth"),
+    spec.indexOf("operationId: getFavicon"),
+  );
+  expect(health).toContain("#/components/headers/NoStore");
+  expect(health.match(/#\/components\/headers\/NoStore/g).length).toBeGreaterThanOrEqual(4);
+  const shared = spec.slice(spec.indexOf("MethodNotAllowed:"));
+  expect(shared).toContain("#/components/headers/NoStore");
+  expect(shared).toContain("const: Accept-Encoding");
 });

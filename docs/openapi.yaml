@@ -537,9 +537,11 @@ components:
         the 1-based line index (`<hash>:1`, `<hash>:2`). So retrying the whole
         request under the same key counts once, and a key built from the clock
         is a different key on every attempt, which counts every attempt. Mint
-        it per operation and namespace it per sender.
+        it per operation and namespace it per sender. An empty value counts
+        as no key, so the body-derived key applies instead.
       schema:
         type: string
+        minLength: 1
     RequestId:
       name: X-Request-Id
       in: header
