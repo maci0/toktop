@@ -270,3 +270,100 @@ Host *
 		}
 	})
 }
+
+// FuzzPatternMatch drives the ssh_config Host glob directly. parseSSHConfig
+// only reaches it with a folded host and a single pattern token at a time,
+// so a pattern/name pair that hangs or misaligns here (many stars with
+// long backtracking runs, '?' spanning a multi-byte or ill-formed rune)
+// hides inside an otherwise ordinary config parse: the block that answers
+// decides the host dialed, the port and the IdentityFile offered. What
+// must hold: deterministic, '*' alone matches everything (including the
+// empty name), a pattern with no wildcards matches only itself, and
+// '?' consumes exactly one rune. The exact-answer cases (character
+// classes, backslash literals, accented names) are pinned in
+// remote_test.go; this target covers the shapes unit cases cannot
+// enumerate: star-heavy patterns against long names.
+func FuzzPatternMatch(f *testing.F) {
+	for _, seed := range []struct{ pat, s string }{
+		{"*", ""},
+		{"*", "anything"},
+		{"*", "café-prod-01"},
+		{"box[12]", "box[12]"},
+		{"box[12]", "box1"},
+		{`web\1`, `web\1`},
+		{"caf?", "café"},
+		{"caf?", "caf\xff"},
+		{"a*a*", "aa*é"},
+		{"*é*", "café-prod"},
+		{"a*b*c", "axxbyyc"},
+		{"a*b*c", "acb"},
+		{"?a", "a"},
+		{"*a*b*c*", "xxaxxbxxcxx"},
+		{"host?", "host12"},
+		{"", ""},
+		{"", "x"},
+		{"?", ""},
+		{"?", "é"},
+		{"**", "abc"},
+		{"a**b", "ab"},
+		{"*?", ""},
+		{"*?", "x"},
+		{"????", "café"},
+		{"*a*a*a*a*b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+		{"*\xff*", "\xff\xfe\xff"},
+		{"[a-z]*", "[a-z]box"},
+	} {
+		f.Add(seed.pat, seed.s)
+	}
+	f.Fuzz(func(t *testing.T, pat, s string) {
+		got := patternMatch(pat, s)
+		if again := patternMatch(pat, s); again != got {
+			t.Fatalf("patternMatch(%q,%q) is not deterministic: %v then %v", pat, s, got, again)
+		}
+		// Wildcard-free pattern is a literal: only equality matches.
+		// ('[' and '\' are literals in this language, so this also pins
+		// that no character-class or escape handling crept in.) Equality
+		// is rune-by-rune, the way the implementation converts both sides:
+		// two different ill-formed bytes both decode to RuneError and so
+		// compare equal, which the comment on patternMatch documents
+		// ("the byte stands in") -- a byte-wise pat == s would fail on
+		// "\xff" vs "\x87" without any matching bug.
+		if !strings.ContainsAny(pat, "*?") {
+			pr, sr := []rune(pat), []rune(s)
+			want := len(pr) == len(sr)
+			if want {
+				for i := range pr {
+					if pr[i] != sr[i] {
+						want = false
+						break
+					}
+				}
+			}
+			if got != want {
+				t.Fatalf("patternMatch(%q,%q) = %v, want %v (no wildcards)", pat, s, got, want)
+			}
+			return
+		}
+		if pat == "*" && !got {
+			t.Fatalf("patternMatch(%q,%q) = false, want true: lone star matches everything", pat, s)
+		}
+		// A pattern of only stars matches every name.
+		onlyStars := pat != ""
+		for _, r := range pat {
+			if r != '*' {
+				onlyStars = false
+				break
+			}
+		}
+		if onlyStars && !got {
+			t.Fatalf("patternMatch(%q,%q) = false, want true: all-star pattern", pat, s)
+		}
+		// '?' alone matches exactly one rune (one ill-formed byte counts
+		// as one in []rune conversion, matching the implementation).
+		if pat == "?" {
+			if want := len([]rune(s)) == 1; got != want {
+				t.Fatalf("patternMatch(%q,%q) = %v, want %v (one rune)", pat, s, got, want)
+			}
+		}
+	})
+}

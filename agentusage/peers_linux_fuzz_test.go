@@ -6,8 +6,11 @@
 package agentusage
 
 import (
+	"bytes"
 	"encoding/hex"
 	"net/netip"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -175,4 +178,95 @@ func strings30Lines() string {
 		s += "p" + string(rune('a'+i)) + "\nn127.0.0.1:5000" + string(rune('0'+i%10)) + "->127.0.0.1:11434\n"
 	}
 	return s
+}
+
+// FuzzTCPTableFields drives tcpField and tcpInode, the two halves of the
+// /proc/net/tcp[6] line reader readTCPTable feeds parseHexAddrPort. The
+// table shape is a kernel convention, so a line that does not match it
+// (a future column, a wrapped or truncated row) must degrade to "no such
+// field / no such inode" rather than misaligning the inode column onto
+// the remote address or a neighbouring field, which would attribute a
+// peer to the wrong process. What must hold: tcpField returns exactly
+// the n-th space/tab-delimited token (or nil past the end), tcpInode
+// accepts only a plain decimal that fits a uint64 (an overflowing field
+// must not wrap onto a wanted inode), and both are deterministic.
+func FuzzTCPTableFields(f *testing.F) {
+	for _, seed := range []string{
+		"  17: 00000000000000000000000001000000:1F90 0000000000000000FFFF00000100007F:C1B4 01 00000000:00000000 00:00000000 00000000  1000        0 4823917 4 000000 100 0 0 10 0",
+		"0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000 0 0 12345 1 x",
+		"",
+		"   ",
+		"\t\t",
+		"single",
+		"a b",
+		"  sl  local_address rem_address   st tx_queue rx_queue",
+		"9999999999999999999999999999999999 18446744073709551616 18446744073709551615",
+		"1\x00\xff 2\xfe 3",
+		strings.Repeat("x ", 64),
+		strings.Repeat(" ", 100) + "field",
+		"a\tb\tc\td\te\tf\tg\th\ti\tj",
+		strings.Repeat("9", 10000),
+	} {
+		f.Add([]byte(seed))
+	}
+	f.Fuzz(func(t *testing.T, line []byte) {
+		if len(line) > 1<<20 {
+			t.Skip()
+		}
+		var tokens [][]byte
+		for i := 0; i < len(line); {
+			for i < len(line) && (line[i] == ' ' || line[i] == '\t') {
+				i++
+			}
+			if i >= len(line) {
+				break
+			}
+			start := i
+			for i < len(line) && line[i] != ' ' && line[i] != '\t' {
+				i++
+			}
+			tokens = append(tokens, line[start:i])
+		}
+		for _, n := range []int{0, 1, 2, 9, 10, 12, 32} {
+			got := tcpField(line, n)
+			if again := tcpField(line, n); !bytes.Equal(got, again) {
+				t.Fatalf("tcpField(line, %d) is not deterministic: %q then %q", n, got, again)
+			}
+			if n >= len(tokens) {
+				if got != nil {
+					t.Fatalf("tcpField(line, %d) = %q, want nil past the last of %d tokens", n, got, len(tokens))
+				}
+				continue
+			}
+			if !bytes.Equal(got, tokens[n]) {
+				t.Fatalf("tcpField(line, %d) = %q, want token %d %q", n, got, n, tokens[n])
+			}
+			v, ok := tcpInode(got)
+			if ok {
+				parsed, err := strconv.ParseUint(string(got), 10, 64)
+				if err != nil || parsed != v {
+					t.Fatalf("tcpInode(%q) = %d,true but ParseUint = %d,%v", got, v, parsed, err)
+				}
+				for _, c := range got {
+					if c < '0' || c > '9' {
+						t.Fatalf("tcpInode accepted non-decimal %q", got)
+					}
+				}
+			} else if v != 0 {
+				t.Fatalf("tcpInode(%q) refused but returned %d", got, v)
+			}
+			if v2, ok2 := tcpInode(got); v2 != v || ok2 != ok {
+				t.Fatalf("tcpInode(%q) is not deterministic", got)
+			}
+		}
+		v, ok := tcpInode(line)
+		if ok {
+			parsed, err := strconv.ParseUint(string(line), 10, 64)
+			if err != nil || parsed != v {
+				t.Fatalf("tcpInode(%q) = %d,true but ParseUint = %d,%v", line, v, parsed, err)
+			}
+		} else if v != 0 {
+			t.Fatalf("tcpInode refused but returned %d", v)
+		}
+	})
 }
