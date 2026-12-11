@@ -171,8 +171,12 @@ Verify the archive, because a backup that was never restored is a hypothesis.
 [verifying a restore](#verifying-a-restore) uses. Both files the restore reads
 are checked, not only `known_hosts`: a damaged store is restored from
 `known_hosts.bak` ([Restoring a store that is present but
-damaged](#restoring-a-store-that-is-present-but-damaged)), so an archive whose
-copy does not parse verifies clean and restores nothing. Name the archive the
+damaged](#restoring-a-store-that-is-present-but-damaged)), and a lost store
+from whichever copy is fresher, so an archive whose copy does not parse
+verifies clean and restores nothing where it is. A `known_hosts.displaced`
+in the archive is checked the same way where the archive holds one: it is
+the copy a killed Windows write left, and on a host where the backup write
+failed it is the fresher copy a restore reads first. Name the archive the
 backup step wrote (the timestamp in a later shell is a new one, and a missing
 file lists as an empty archive here rather than as an error, so the name has
 to be the `backup:` line the backup step printed, not a pattern guessed at
@@ -184,7 +188,8 @@ test -s "$archive" || { echo "no archive at $archive; re-run the backup step" >&
 tar -tzf "$archive"                              # names toktop/known_hosts and toktop/known_hosts.bak
 tmp=$(mktemp -d) && tar -xzf "$archive" -C "$tmp" \
   && ssh-keygen -l -f "$tmp/toktop/known_hosts" \
-  && ssh-keygen -l -f "$tmp/toktop/known_hosts.bak"
+  && ssh-keygen -l -f "$tmp/toktop/known_hosts.bak" \
+  && { test ! -e "$tmp/toktop/known_hosts.displaced" || ssh-keygen -l -f "$tmp/toktop/known_hosts.displaced"; }
 s=$?; rm -rf "$tmp"; test $s -eq 0 || exit $s
 ```
 
@@ -314,11 +319,16 @@ first contact with nothing but the fingerprint line to judge it by. That is
 the accepted loss for a second copy beside the store; it covers an
 interrupted write and a damaged store, not a lost directory.
 
-The first-use line names the backup at the moment a pin lands, so the copy
-can be taken out of that domain while the operator is still looking at it:
+The first-use line names both copies at the moment a pin lands, so they
+can be taken out of that domain while the operator is still looking at
+them. Both, not only the backup: a restore reads the freshest copy that
+parses (`copiesByRecency`), so a moment when the displaced copy is the
+only one holding a pin is a moment an instruction naming only the backup
+takes the older file out of the directory:
 
 ```sh
-cp "$store/known_hosts.bak" ~/backups/known_hosts.bak
+cp "$store/known_hosts.bak" ~/backups/
+test ! -e "$store/known_hosts.displaced" || cp "$store/known_hosts.displaced" ~/backups/
 ```
 
 Restore from the out-of-domain copy only into a store toktop is refusing or a

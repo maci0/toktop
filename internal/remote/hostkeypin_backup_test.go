@@ -12,11 +12,15 @@ import (
 	"testing"
 )
 
-// The backup a pin write refreshes sits beside the store, in the same
+// The backups a pin write leaves beside the store sit in the same
 // failure domain: a config reset, a cleanup sweep or a lost disk takes the
-// store and its only copy together, and the next connect re-trusts on first
+// store and its copies together, and the next connect re-trusts on first
 // contact. The first-use stderr line is the one moment the operator is
-// looking at the pin, so it has to name that copy. An accepted pin and a
+// looking at the pin, so it has to name those copies. Both of them, not only
+// the backup: a restore reads the freshest copy that parses
+// (copiesByRecency), so a moment when the displaced copy is the only one
+// holding a pin is a moment an instruction naming only the backup sends the
+// operator out of the directory with the older file. An accepted pin and a
 // refused changed key name nothing: there is no new backup to copy out, and
 // naming one there would send the operator to copy a store toktop just
 // refused to trust.
@@ -64,7 +68,10 @@ func TestTOFUPinNamesItsBackupOnFirstUse(t *testing.T) {
 	if !strings.Contains(stderr, backupPath(path)) {
 		t.Errorf("first-use line does not name the backup beside the store: %q", stderr)
 	}
-	if !strings.Contains(stderr, "copy it out") {
+	if !strings.Contains(stderr, displacedPath(path)) {
+		t.Errorf("first-use line does not name the displaced copy beside the store, which a restore reads when it is the freshest copy that parses: %q", stderr)
+	}
+	if !strings.Contains(stderr, "copy them out") {
 		t.Errorf("first-use line does not say the copy shares the store's failure domain: %q", stderr)
 	}
 	if _, err := os.Stat(backupPath(path)); err != nil {

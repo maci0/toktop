@@ -56,6 +56,12 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Changed
 
+- The first-use line naming a newly pinned host now names both copies beside
+  the store (`known_hosts.bak` and `known_hosts.displaced`) as the ones to
+  copy out of the store's directory, not only the backup: a restore reads
+  the freshest copy that parses, so on a host where the displaced copy is
+  the only one holding a pin, naming only the backup sent the operator out
+  of the directory with the older file.
 - The shipped logo wordmarks (`docs/logo-dark.svg`, `docs/logo-light.svg`) are
   now drawn like the site brand: the word in the scheme foreground and only
   the cursor underscore in the accent, instead of the whole word in the

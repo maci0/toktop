@@ -82,6 +82,12 @@ func TestTheRunbookSaysHowThePinStoreIsBackedUp(t *testing.T) {
 		// whose copy is garbage verifies clean against known_hosts alone and
 		// restores nothing where the runbook sends the operator.
 		{"the copy beside the store verified", "ssh-keygen -l -f \"$tmp/toktop/known_hosts.bak\""},
+		// The displaced copy is checked where the archive holds one, for the
+		// same reason: a restore reads the freshest copy that parses, so an
+		// archive whose displaced copy is garbage verifies clean against the
+		// backup alone and restores nothing from it where it is the fresher
+		// copy. The check is conditional because most archives hold none.
+		{"the displaced copy verified where present", "ssh-keygen -l -f \"$tmp/toktop/known_hosts.displaced\""},
 	} {
 		if !strings.Contains(section, want.line) {
 			t.Errorf("the backup section in %s is missing %s (%q): the store's directory is "+

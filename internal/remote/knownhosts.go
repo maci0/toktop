@@ -200,12 +200,17 @@ func tofu() (ssh.HostKeyCallback, error) {
 			// key. OpenSSH says so; a silent trust means a fresh config dir, a
 			// different account, or a container with no store accepts whatever
 			// key is presented, with nothing in the output to notice.
-			// The backup this write refreshed sits beside the store, in the same
-			// failure domain: losing the config directory loses both, and the
-			// next connect re-trusts on first contact. Say so at the one moment
-			// the operator can still copy it out (docs/RECOVERY.md).
-			fmt.Fprintf(os.Stderr, "toktop: first use of %s, host key %s pinned to %s (backup: %s; copy it out of this directory -- losing both means re-pinning on first contact)\n",
-				hostname, short(line), fingerprintOf(line), backupPath(path))
+			// The backups this write leaves beside the store sit in the same
+			// failure domain: losing the config directory loses all of them, and
+			// the next connect re-trusts on first contact. Say so at the one
+			// moment the operator can still copy them out (docs/RECOVERY.md).
+			// Both copies are named, not only the backup: a restore reads the
+			// freshest copy that parses (copiesByRecency), so a moment when the
+			// displaced copy is the only one holding a pin is a moment an
+			// instruction naming only the backup sends the operator out of the
+			// directory with the older file.
+			fmt.Fprintf(os.Stderr, "toktop: first use of %s, host key %s pinned to %s (backups: %s, %s; copy them out of this directory -- losing them means re-pinning on first contact)\n",
+				hostname, short(line), fingerprintOf(line), backupPath(path), displacedPath(path))
 			// The pin is also an audit event: the stderr line dies with the
 			// alt screen, and the log is the only record that this host key
 			// was trusted on first contact rather than rejected. The
