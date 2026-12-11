@@ -70,6 +70,13 @@ const drainDeadline = 1 * time.Second
 // poll, up to 5m selfupdate) — or past it when the request ctx outlived
 // the client — so one paused engine pinned its poll goroutine per tick.
 func drain(body io.ReadCloser, limit int64, ctx context.Context) {
+	drainReader(body, body, limit, ctx)
+}
+
+// drainReader is drain over a head reader followed by body: head holds
+// bytes already pulled off body (a decoder's buffer), which the tail to
+// discard must include or the connection cannot return to the idle pool.
+func drainReader(head io.Reader, body io.ReadCloser, limit int64, ctx context.Context) {
 	if limit <= 0 {
 		body.Close()
 		return
@@ -77,7 +84,7 @@ func drain(body io.ReadCloser, limit int64, ctx context.Context) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = io.Copy(io.Discard, io.LimitReader(body, limit))
+		_, _ = io.Copy(io.Discard, io.LimitReader(io.MultiReader(head, body), limit))
 	}()
 	timer := time.NewTimer(drainDeadline)
 	defer timer.Stop()
@@ -108,6 +115,20 @@ func drain(body io.ReadCloser, limit int64, ctx context.Context) {
 // rather than holding the caller on a read that answers nothing.
 func DrainAndCloseCtx(body io.ReadCloser, limit int64, ctx context.Context) {
 	drain(body, limit, ctx)
+}
+
+// DrainReaderAndCloseCtx is DrainAndCloseCtx for a caller that stopped
+// reading through a buffered reader: head holds bytes already pulled off
+// the body (a json.Decoder's Buffered), so the tail to discard is head
+// followed by body. The time bound matters here exactly as it does for a
+// plain body: a synchronous copy over this pair held getJSON on a peer
+// that answered one JSON value then paused mid-body until the shared
+// client's full timeout, every poll of a healthy-looking engine, where
+// every other drain path in this package already gave up at drainDeadline
+// and closed the body undrained. Closing the body is what unblocks the
+// background copy on the deadline, so the goroutine always exits.
+func DrainReaderAndCloseCtx(head io.Reader, body io.ReadCloser, limit int64, ctx context.Context) {
+	drainReader(head, body, limit, ctx)
 }
 
 // StatusError renders the failure a non-200 engine response carries: the

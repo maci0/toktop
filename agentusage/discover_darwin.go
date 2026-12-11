@@ -96,8 +96,17 @@ func cwdOf(pid int) string {
 	out, err := commandOutput(ctx, lsofPathDarwin, "-a", "-w", "-p", strconv.Itoa(pid),
 		"-d", "cwd", "-Fn")
 	if err != nil {
+		// An ordinary miss (pid exited, another user's process) drops
+		// just this agent, the way the Linux cwd readlink miss does. A
+		// probe that could not run at all would drop every agent on
+		// every sweep while reading as "no agents running", the ps
+		// failure Discover already audits: latch it the same way.
+		if !lsofOrdinaryMiss(ctx, err) {
+			auditLsofFailure("cwd", err)
+		}
 		return ""
 	}
+	noteLsofOK("cwd")
 	// A directory name need not be valid UTF-8 (the file system permits
 	// arbitrary bytes). Decoded raw, an ill-formed byte would enter Dir —
 	// the identity every watcher keys on — where no other reader of the

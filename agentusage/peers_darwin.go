@@ -26,7 +26,11 @@ func Peers(pid int) []netip.AddrPort {
 	out, err := commandOutput(ctx, lsofPathDarwin, "-a", "-w", "-p", strconv.Itoa(pid),
 		"-iTCP", "-FnP", "-n")
 	if err != nil {
+		if !lsofOrdinaryMiss(ctx, err) {
+			auditLsofFailure("peers", err)
+		}
 		return nil // exited, or another user's process
 	}
+	noteLsofOK("peers")
 	return parseLsofPeers(string(out))
 }

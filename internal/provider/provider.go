@@ -127,8 +127,13 @@ func getJSON(ctx context.Context, url string, out any) error {
 	// so the cap has to cover both. Bounded by the same cap as the discovery
 	// drain, and for the same reason: this copy runs on the poll path, so an
 	// engine that answers and then keeps the body open would otherwise cost
-	// every poll the full client timeout instead of the cap.
-	_, _ = io.Copy(io.Discard, io.LimitReader(io.MultiReader(dec.Buffered(), resp.Body), bearer.DrainCap))
+	// every poll the full client timeout instead of the cap. The drain is
+	// time-bounded too (bearer.DrainReaderAndCloseCtx, ctx included): an
+	// engine that answers correctly behind a paused tail cost every poll
+	// the full client timeout under a plain synchronous copy here, the one
+	// drain path that had not taken the drainDeadline bound every other
+	// caller of bearer.drain already had.
+	bearer.DrainReaderAndCloseCtx(dec.Buffered(), resp.Body, bearer.DrainCap, ctx)
 	return nil
 }
 
