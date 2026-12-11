@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/maci0/toktop/internal/core"
+	unorm "golang.org/x/text/unicode/norm"
 )
 
 // The --json report: the same snapshot the frame and the text report draw,
@@ -256,6 +257,18 @@ func stamp(t time.Time) time.Time {
 	return t.UTC()
 }
 
+// jsonText is SanitizeText composed to NFC. Identity and display names
+// (labels, addresses, kinds, model and agent names, driver keys) are
+// composed at their producers -- core.ModelName and core.CanonicalAgent --
+// and the badge comparison in panels.go composes before comparing, so a
+// name reaching the report still decomposed (a remote host's label, a
+// GPU vendor key) would publish two JSON strings NFC-equal consumers
+// read as different engines or models. Free text (notes, errors) keeps
+// SanitizeText alone: composing it would rewrite prose no consumer keys on.
+func jsonText(s string) string {
+	return unorm.NFC.String(core.SanitizeText(s))
+}
+
 func jsonReportOf(cfg Config, s core.Snapshot) jsonReport {
 	now := frameNow(s, time.Time{})
 	sum := core.Summarize(s.Agents, now)
@@ -291,13 +304,13 @@ func jsonReportOf(cfg Config, s core.Snapshot) jsonReport {
 	}
 	for _, r := range sum.Rates {
 		rep.AgentRates = append(rep.AgentRates, jsonRate{
-			Agent:     core.SanitizeText(r.Agent),
+			Agent:     jsonText(r.Agent),
 			TokPS:     reportFloat(r.TokPS),
 			PromptPS:  reportFloat(r.PromptPS),
 			Tokens:    r.Tokens,
 			Prompt:    r.Prompt,
 			Thinking:  r.Thinking,
-			ViaEngine: core.SanitizeText(r.ViaEngine),
+			ViaEngine: jsonText(r.ViaEngine),
 			Last:      stamp(r.Last),
 		})
 	}
@@ -306,9 +319,9 @@ func jsonReportOf(cfg Config, s core.Snapshot) jsonReport {
 
 func jsonEngineOf(p core.ProviderSnapshot) jsonEngine {
 	e := jsonEngine{
-		Label:      core.SanitizeText(p.Label),
-		Kind:       core.SanitizeText(p.Kind),
-		Addr:       core.SanitizeText(p.Addr),
+		Label:      jsonText(p.Label),
+		Kind:       jsonText(p.Kind),
+		Addr:       jsonText(p.Addr),
 		OK:         p.OK,
 		Error:      core.SanitizeText(p.Err),
 		Version:    core.SanitizeText(p.Version),
@@ -328,7 +341,7 @@ func jsonEngineOf(p core.ProviderSnapshot) jsonEngine {
 	}
 	for _, m := range p.Models {
 		e.Models = append(e.Models, jsonModel{
-			Name:     core.SanitizeText(m.Name),
+			Name:     jsonText(m.Name),
 			SizeVRAM: m.SizeVRAM,
 			CtxMax:   m.CtxMax,
 		})
@@ -339,15 +352,15 @@ func jsonEngineOf(p core.ProviderSnapshot) jsonEngine {
 func jsonAgentOf(a core.AgentEvent) jsonAgent {
 	return jsonAgent{
 		At:             stamp(a.At),
-		ID:             core.SanitizeText(a.ID),
-		Agent:          core.SanitizeText(a.Agent),
-		Model:          core.SanitizeText(a.Model),
-		Kind:           core.SanitizeText(a.Kind),
+		ID:             jsonText(a.ID),
+		Agent:          jsonText(a.Agent),
+		Model:          jsonText(a.Model),
+		Kind:           jsonText(a.Kind),
 		PromptTokens:   a.PromptTokens,
 		OutputTokens:   a.OutputTokens,
 		ThinkingTokens: a.ThinkingTokens,
 		SpanMs:         spanMillis(a.Span),
-		ViaEngine:      core.SanitizeText(a.ViaEngine),
+		ViaEngine:      jsonText(a.ViaEngine),
 		Note:           core.SanitizeText(a.Note),
 	}
 }
@@ -380,8 +393,8 @@ func spanMillis(d time.Duration) int64 {
 func jsonProbeOf(p core.ProbeSample) jsonProbe {
 	return jsonProbe{
 		At:     stamp(p.At),
-		Addr:   core.SanitizeText(p.Addr),
-		Model:  core.SanitizeText(p.Model),
+		Addr:   jsonText(p.Addr),
+		Model:  jsonText(p.Model),
 		OK:     p.OK,
 		Error:  core.SanitizeText(p.Err),
 		TTFTms: reportFloat(p.TTFTms),
@@ -402,11 +415,11 @@ func jsonDrivers(drivers map[string]string) map[string]string {
 	}
 	out := make(map[string]string, len(drivers))
 	for vendor, version := range drivers {
-		key := core.SanitizeText(vendor)
+		key := jsonText(vendor)
 		if key == "" {
 			continue
 		}
-		out[key] = core.SanitizeText(version)
+		out[key] = jsonText(version)
 	}
 	if len(out) == 0 {
 		return nil
@@ -419,9 +432,9 @@ func jsonSystemOf(s *core.SysSample) *jsonSystem {
 		return nil
 	}
 	out := &jsonSystem{
-		CPUModel:     core.SanitizeText(s.CPUModel),
-		OsName:       core.SanitizeText(s.OsName),
-		Kernel:       core.SanitizeText(s.Kernel),
+		CPUModel:     jsonText(s.CPUModel),
+		OsName:       jsonText(s.OsName),
+		Kernel:       jsonText(s.Kernel),
 		MemTotalMiB:  s.MemTotal / bytesPerMiB,
 		MemUsedMiB:   s.MemUsed / bytesPerMiB,
 		SwapTotalMiB: s.SwapTotal / bytesPerMiB,
@@ -431,7 +444,7 @@ func jsonSystemOf(s *core.SysSample) *jsonSystem {
 		Load15:       reportFloat(s.Load15),
 		HostUptimeS:  reportFloat(s.HostUptime.Seconds()),
 		Drivers:      jsonDrivers(s.Drivers),
-		RemoteHost:   core.SanitizeText(s.RemoteHost),
+		RemoteHost:   jsonText(s.RemoteHost),
 		RemoteErr:    core.SanitizeText(s.RemoteErr),
 	}
 	// Every measured list publishes as an array, never null: allocate from
@@ -441,28 +454,28 @@ func jsonSystemOf(s *core.SysSample) *jsonSystem {
 	out.Temps = make([]jsonTemp, 0, len(s.Temps))
 	out.GPUs = make([]jsonGPU, 0, len(s.GPUs))
 	for _, n := range s.NPUs {
-		if n = core.SanitizeText(n); n != "" {
+		if n = jsonText(n); n != "" {
 			out.NPUs = append(out.NPUs, n)
 		}
 	}
 	for _, t := range s.Temps {
 		out.Temps = append(out.Temps, jsonTemp{
-			Label:  core.SanitizeText(t.Label),
+			Label:  jsonText(t.Label),
 			MilliC: t.MilliC,
 			IsGPU:  t.IsGPU,
 		})
 	}
 	for _, g := range s.GPUs {
 		out.GPUs = append(out.GPUs, jsonGPU{
-			Vendor:      core.SanitizeText(g.Vendor),
+			Vendor:      jsonText(g.Vendor),
 			Index:       g.Index,
-			Name:        core.SanitizeText(g.Name),
+			Name:        jsonText(g.Name),
 			MilliC:      g.MilliC,
 			MemUsedMiB:  g.MemUsed / bytesPerMiB,
 			MemTotalMiB: g.MemTotal / bytesPerMiB,
 			UtilPct:     reportFloat(g.UtilPct),
 			PowerW:      reportFloat(g.PowerW),
-			Driver:      core.SanitizeText(g.Driver),
+			Driver:      jsonText(g.Driver),
 		})
 	}
 	return out

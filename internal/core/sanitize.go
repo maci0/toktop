@@ -45,6 +45,16 @@ func SanitizeText(s string) string {
 				i++
 				continue
 			}
+			if r == 0x2028 || r == 0x2029 || r == 0x0085 {
+				// Line/paragraph separators and NEL are whitespace, not invisible
+				// marks: fold to a space so "foo\u2028bar" reads as two
+				// words, not one glued "foobar". SingleLine then joins
+				// them like any other space; block text keeps the break
+				// visible instead of losing it.
+				b.WriteByte(' ')
+				i += size
+				continue
+			}
 			if unsafeRune(r) {
 				i += size
 				continue
@@ -61,7 +71,9 @@ func SanitizeText(s string) string {
 // characters used to spoof or hide names. U+200D (ZWJ) is kept so
 // 👩‍💻-style emoji survive as one cluster. Variation selectors are stripped
 // so "claude" and "claude" + VS1 stay one name; emoji remain as their base
-// characters. Line and paragraph separators would split a single-line field.
+// characters. Line and paragraph separators fold to a space (see the
+// SanitizeText loop) so they cannot split a single-line field without
+// gluing the words on either side together.
 // Tag characters (U+E0001, U+E0020-U+E007F) are Cf and come out here too:
 // "clau" + TAG LATIN SMALL LETTER D + "e" must not be a distinct agent.
 func unsafeRune(r rune) bool {
@@ -76,8 +88,7 @@ func unsafeRune(r rune) bool {
 	}
 	switch r {
 	case 0x034F, // combining grapheme joiner
-		0x180B, 0x180C, 0x180D, 0x180F, // mongolian free variation selectors
-		0x2028, 0x2029: // line/paragraph separators
+		0x180B, 0x180C, 0x180D, 0x180F: // mongolian free variation selectors
 		return true
 	}
 	if r >= 0xFE00 && r <= 0xFE0F {

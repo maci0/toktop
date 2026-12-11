@@ -47,7 +47,7 @@ func TestSanitizeTextStripsTerminalInjection(t *testing.T) {
 		// skipEscapeSeq's two-byte default arm.
 		{"two-byte esc", "pre\x1bZpost", "prepost"},
 		{"esc mid-sequence truncation", "\x1b]52;c;no terminator at all", ""},
-		{"c1 others", "a\xc2\x85b\xc2\x90c", "abc"},
+		{"c1 others (NEL folds, rest drop)", "a\xc2\x85b\xc2\x90c", "a bc"},
 		{"nul and controls", "a\x00b\x01c\x1fd", "abcd"},
 		{"del", "a\x7fb", "ab"},
 	}
@@ -124,8 +124,8 @@ func TestSanitizeTextStripsBidiAndZeroWidth(t *testing.T) {
 		{"ZWJ emoji stays one sequence", "👩\u200d💻", "👩\u200d💻"},
 		{"VS1 cannot spoof a name", "clau\ufe00de", "claude"},
 		{"emoji VS16 stripped, base stays", "\u2764\ufe0f", "\u2764"},
-		{"line separator cannot split a row", "foo\u2028bar", "foobar"},
-		{"paragraph separator", "foo\u2029bar", "foobar"},
+		{"line separator folds to space, no glue", "foo\u2028bar", "foo bar"},
+		{"paragraph separator folds to space", "foo\u2029bar", "foo bar"},
 		// Tag characters are invisible Cf; a TAG LATIN SMALL LETTER D
 		// inside a name must not create a second agent that looks like claude.
 		{"tag char cannot hide in a name", "clau\U000E0064e", "claue"},

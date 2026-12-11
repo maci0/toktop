@@ -272,6 +272,30 @@ func TestJSONSystemOmitsAbsentDrivers(t *testing.T) {
 // A remote host's driver versions arrive parsed out of another machine's own
 // output, so both halves of the pair are sanitized before they reach the
 // report, and a vendor that sanitizes away is not filed under an empty key.
+// Identity fields in the report are composed to NFC, the form
+// core.ModelName and core.CanonicalAgent already produce: a decomposed
+// label or model id (a macOS store, a remote host's own spelling) must not
+// publish a second key NFC-equal consumers read as a different engine.
+func TestJSONIdentityFieldsComposeToNFC(t *testing.T) {
+	nfdLabel := "cafe\u0301-mon"
+	nfdModel := "mode\u0300le"
+	doc := decodeReport(t, core.Snapshot{Providers: []core.ProviderSnapshot{{
+		Label: nfdLabel, Kind: "ollama", Addr: "http://cafe\u0301.example:11434", OK: true,
+		Models: []core.ModelInfo{{Name: nfdModel}},
+	}}})
+	eng := doc["engines"].([]any)[0].(map[string]any)
+	if got, want := eng["label"], "caf\u00e9-mon"; got != want {
+		t.Errorf("label = %q, want NFC %q", got, want)
+	}
+	if got, want := eng["addr"], "http://caf\u00e9.example:11434"; got != want {
+		t.Errorf("addr = %q, want NFC %q", got, want)
+	}
+	models := eng["models"].([]any)
+	if got, want := models[0].(map[string]any)["name"], "mod\u00e8le"; got != want {
+		t.Errorf("model name = %q, want NFC %q", got, want)
+	}
+}
+
 func TestJSONSystemSanitizesDrivers(t *testing.T) {
 	doc := decodeReport(t, core.Snapshot{Sys: &core.SysSample{
 		Drivers: map[string]string{"nvidia": "\x1b[31m570\x1b[0m", "\x1b[2J": "9.9.9"},
