@@ -52,7 +52,7 @@ def table_spdx() -> dict[str, str]:
             continue
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
         # A pin row has at least a name cell and a license cell.
-        if len(cells) < 2 or not cells[0]:  # noqa: PLR2004
+        if len(cells) < 2 or not cells[0]:  # ruff: ignore[magic-value-comparison]
             continue
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", cells[0]):
             continue
@@ -79,7 +79,7 @@ def spdx_from_metadata(dist: str, text: str) -> str:
     lic = re.search(r"^License:\s*(.+)$", text, re.MULTILINE)
     if lic is not None:
         stripped = str(lic.group(1)).strip()
-        if stripped.lower() not in ("unknown", "license not specified"):
+        if stripped.lower() not in {"unknown", "license not specified"}:
             return (
                 stripped[: -len(" License")].strip()
                 if stripped.endswith(" License")
@@ -137,10 +137,10 @@ def equivalent(table_value: str, installed: str) -> bool:
     """
     if table_value == installed:
         return True
-    return installed == "LGPL-3.0-or-later" and table_value in (
+    return installed == "LGPL-3.0-or-later" and table_value in {
         "LGPL-3.0",
         "LGPL-3.0-or-later",
-    )
+    }
 
 
 def drift_problems(site: Path) -> list[str]:
@@ -175,7 +175,7 @@ def main() -> int:
         missing site-packages directory, 2 on a usage error.
     """
     # argv is the program name plus the one site-packages argument.
-    if len(sys.argv) != 2:  # noqa: PLR2004
+    if len(sys.argv) != 2:  # ruff: ignore[magic-value-comparison]
         print("usage: check_python_licenses.py <site-packages-dir>", file=sys.stderr)
         return 2
     site = Path(sys.argv[1])

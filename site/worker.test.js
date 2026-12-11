@@ -1600,6 +1600,7 @@ test("the inline script is the page's only script and only measures and stops th
   // It observes and writes one custom property, and handles the one button.
   expect(scripts[0][1]).toContain("ResizeObserver");
   expect(scripts[0][1]).toContain(".bar");
+  // biome-ignore lint/security/noSecrets: the high-entropy string is an element id in the served page, not a credential; this asserts the inline script's own markup.
   expect(scripts[0][1]).toContain('getElementById("stop-blink")');
   expect(scripts[0][1]).toContain("cursor-still");
   expect(scripts[0][1]).not.toMatch(NETWORK_RE);
@@ -1830,7 +1831,7 @@ test("recorded transfer sizes stay inside the initial congestion window", async 
   const brotli = new Uint8Array(await (await call({ "accept-encoding": "br" })).arrayBuffer())
     .byteLength;
   // Recorded sizes: identity 15181, gzip 5497, br 4681 bytes.
-  expect(identity).toBe(15181);
+  expect(identity).toBe(15_181);
   expect(gzipped).toBeLessThan(budget);
   expect(brotli).toBeLessThan(budget);
   expect(brotli).toBeLessThan(gzipped);

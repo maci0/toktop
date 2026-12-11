@@ -116,7 +116,7 @@ func TestSystemStripCountsHiddenIdentityRow(t *testing.T) {
 	if strings.Contains(short, "ShortPaneCPU") {
 		t.Errorf("identity leaked into the one-row strip:\n%s", short)
 	}
-	if !strings.Contains(short, "+3 more") && !strings.Contains(short, "+3 more") {
+	if !strings.Contains(short, "+3 more") {
 		if !strings.Contains(short, "more") {
 			t.Errorf("one-row strip does not count its hidden identity row:\n%s", short)
 		}

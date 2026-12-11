@@ -187,7 +187,7 @@ def display_width(text: str) -> int:
     here and laying out there cannot disagree; both read the same Unicode
     data from the same installed pin.
     """
-    from wcwidth import wcswidth  # noqa: PLC0415
+    from wcwidth import wcswidth  # ruff: ignore[import-outside-top-level]
 
     # wcswidth returns -1 for a control character, which a sanitized capture
     # cannot hold but a hand-written one can. A row of them measures as one
@@ -275,7 +275,9 @@ def resolve_fonts() -> tuple[str, str]:
     # no argument also removes Unicode spaces — U+00A0, U+3000 — which a font
     # file name may legitimately start or end with, and would then look for
     # the bare name instead of the file on disk.
-    if override := os.environ.get("TOKTOP_SCREENSHOT_FONT", "").strip(" \t\n\r\v\f"):
+    if override := os.environ.get("TOKTOP_SCREENSHOT_FONT", "").strip(
+        string.whitespace
+    ):
         pinned = Path(override)
         if not pinned.is_file():
             print(
@@ -316,7 +318,7 @@ def load_fonts(regular: str, bold: str, size: int) -> tuple[FreeTypeFont, FreeTy
     """
     # Imported here for the same reason render imports pillow: the module has
     # to answer --help with no dependency installed.
-    from PIL import ImageFont  # noqa: PLC0415
+    from PIL import ImageFont  # ruff: ignore[import-outside-top-level]
 
     loaded: list[FreeTypeFont] = []
     for role, path in (("regular", regular), ("bold", bold)):
@@ -337,7 +339,7 @@ def load_fallback_fonts(paths: tuple[str, ...], size: int) -> tuple[FreeTypeFont
     face whatever this returns empty. A path here that names a directory or a
     truncated download would otherwise cost the whole screenshot.
     """
-    from PIL import ImageFont  # noqa: PLC0415
+    from PIL import ImageFont  # ruff: ignore[import-outside-top-level]
 
     faces: list[FreeTypeFont] = []
     for path in paths:
@@ -525,8 +527,8 @@ def render(src: str, out: str, scale: int, cols: int, rows: int) -> None:
     try:
         # Imported here, not at module scope, so `screenshot.py --help` works
         # without pyte/pillow and the except branch below reports them by name.
-        import pyte  # noqa: PLC0415
-        from PIL import Image, ImageDraw  # noqa: PLC0415
+        import pyte  # ruff: ignore[import-outside-top-level]
+        from PIL import Image, ImageDraw  # ruff: ignore[import-outside-top-level]
     except ImportError as e:
         print(f"screenshot.py: missing dependency ({e})", file=sys.stderr)
         print(
@@ -628,6 +630,7 @@ def _draw_cells(
                 anchor="mm",
             )
             x += 1
+
 
 def record_faces(
     font_path: str,

@@ -322,7 +322,7 @@ in day-to-day work:
 | `make lint` | staticcheck over both halves of the sqlite tag gate |
 | `make govulncheck` | `govulncheck` over both sqlite tag halves at the Makefile pin (same pin as CI) |
 | `make scripts-check` | black, ruff and ty check over `scripts/` (same pins as CI) |
-| `make site-lint` | biome format-check and lint over the files `biome.jsonc` includes (the Worker and the jsonc configs) at the Makefile `BIOME` pin (CI parity) |
+| `make site-lint` | biome format-check and lint over the files `biome.jsonc` includes (the Worker, the jsonc configs and `site/package.json`) at the Makefile `BIOME` pin (CI parity) |
 | `make site-fmt` | rewrite those files with the biome formatter, then re-lint |
 | `make site-check` | `bun test site/` |
 | `make site-assets` | rebuild the shipped dashboard captures in `site/public/` from `docs/images/dashboard.png`, then run `bun test site/` (needs `magick`, `avifenc`, and the pinned `bun`) |
@@ -424,7 +424,7 @@ That is `make ci` (gofmt, tidy, staticcheck, vet, yamllint over the
 workflows and the feed contract, shellcheck plus a zsh and a fish parse over
 the completion scripts, govulncheck, race tests for both sqlite tag halves),
 `make site-lint` (biome formatter and linter over the
-Worker and the jsonc configs, at the `BIOME` pin in the Makefile, config in
+Worker, the jsonc configs and `site/package.json`, at the `BIOME` pin in the Makefile, config in
 `biome.jsonc`; run
 `make site-fmt` to apply the formatter), `make site-check`
 (`bun test site/`), `make check-wrangler-doc` (the wrangler pin in the

@@ -33,6 +33,15 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 - The pin-store recovery example now copies `known_hosts.bak` (and
   `known_hosts.displaced` where present) to a destination outside `$HOME`
   rather than `~/backups/`, which shares the store's failure domain.
+- The analysis gates now run what they claimed to run: Ruff's preview rules
+  are enabled so `PLR6201`, `FURB156` and `RUF105` check in `make
+  scripts-check` instead of warning and checking nothing (`PLR0914` is
+  ignored by name, measured against its cap, until `render` is split);
+  Biome also reads `site/package.json`; three lint findings that were
+  already red at the last release are fixed (Black blank line in
+  `screenshot.py`, Biome `noSecrets`/`useNumericSeparators` in the site
+  tests, `gofmt` trailing blank line), and three unused helpers plus a
+  tautological test condition staticcheck flagged are removed.
 
 ### Added
 

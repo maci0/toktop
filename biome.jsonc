@@ -9,8 +9,13 @@
   "$schema": "https://biomejs.dev/schemas/2.5.14/schema.json",
   // The jsonc entries are the site config and this file: they are the only
   // other files biome can check, and both were being formatted by hand with
-  // no gate over them.
-  "files": { "includes": ["site/**/*.js", "site/**/*.jsonc", "*.jsonc"] },
+  // no gate over them. site/package.json is the remaining machine-readable
+  // config beside them (the wrangler pin the deploy path installs from), and
+  // it was the one file under site/ no analyzer read, so a malformed manifest
+  // would have merged green; it is formatted under the same two-space rule.
+  "files": {
+    "includes": ["site/**/*.js", "site/**/*.jsonc", "site/**/*.json", "*.jsonc"]
+  },
   // Two-space indent, as the worker has always been written. lineWidth 100 is
   // the width the tree already lives at: every line past it is embedded markup,
   // a long literal, or a biome-ignore comment, none of which a formatter
