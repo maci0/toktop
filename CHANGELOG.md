@@ -137,6 +137,12 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 - `toktop schema`'s completion flags now come from its own flag set
   (`--output` reads as value-taking, and only `schema`'s four flags
   complete there instead of every top-level flag completing as schema's).
+- `make install` on Windows now installs the `toktop.exe` that
+  `make build` wrote (it copied the bare `toktop` name, which does not
+  exist there) and displaces an installed binary to `toktop.exe.old`
+  before renaming the new one in, restoring it on failure: a rename
+  cannot replace a running Windows image, so a reinstall over a live
+  dashboard failed outright. `make uninstall` clears the displaced copy.
 
 ### Added
 

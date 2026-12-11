@@ -2857,7 +2857,17 @@ INSTALL_NAME = $(HOST_BINARY)
 # rename has no such window. It also has to be the same directory rather than
 # /tmp, because a rename across filesystems is a copy, which is the window
 # again.
+#
+# On Windows the rename cannot replace the installed image while it runs (or
+# is held by an indexer or AV scanner): the create-file call behind `mv -f`
+# fails against an image the loader has mapped, which is why the self-update
+# path displaces to a `.old` name first (installDisplacing in
+# internal/selfupdate/install.go). `make install` does the same dance here:
+# move the existing binary to `<name>.old`, rename the staging file in, put
+# the old one back if the second rename fails, and leave `<name>.old` for the
+# next install or uninstall to clear once the old process exits.
 INSTALL_TMP = .toktop-install-
+INSTALL_WIN = $(if $(filter Windows_NT,$(OS)),1,)
 
 # The reader check-install-prefix drives. A target of its own rather than a
 # line of that recipe, so the recipe can hand it a different HOME and
@@ -2878,9 +2888,19 @@ install: build ## install into PREFIX/bin (default ~/.local/bin, or %USERPROFILE
 	fi
 	mkdir -p "$(PREFIX)/bin"
 	@tmp=$$(mktemp "$(PREFIX)/bin/$(INSTALL_TMP)XXXXXX") || exit 1; \
+	dest="$(PREFIX)/bin/$(INSTALL_NAME)"; \
 	trap 'rm -f "$$tmp"' EXIT INT TERM; \
-	install -m 0755 $(BINARY) "$$tmp" || exit 1; \
-	mv -f "$$tmp" "$(PREFIX)/bin/$(INSTALL_NAME)" || exit 1; \
+	install -m 0755 $(HOST_BINARY) "$$tmp" || exit 1; \
+	if [ -n "$(INSTALL_WIN)" ]; then \
+		rm -f "$$dest.old" 2>/dev/null || true; \
+		if [ -e "$$dest" ]; then mv -f "$$dest" "$$dest.old" || exit 1; displaced=1; else displaced=0; fi; \
+		if ! mv -f "$$tmp" "$$dest"; then \
+			if [ "$$displaced" = 1 ]; then mv -f "$$dest.old" "$$dest" || echo "make install: could not restore $$dest from $$dest.old" >&2; fi; \
+			exit 1; \
+		fi; \
+	else \
+		mv -f "$$tmp" "$$dest" || exit 1; \
+	fi; \
 	trap - EXIT INT TERM
 	@case ":$$PATH:" in \
 		*":$(PREFIX)/bin:"*) ;; \
@@ -2900,6 +2920,7 @@ uninstall: ## remove the binary from PREFIX/bin (default ~/.local/bin, or %USERP
 	fi
 	@found=0; \
 	if [ -f "$(PREFIX)/bin/$(INSTALL_NAME)" ]; then rm -f "$(PREFIX)/bin/$(INSTALL_NAME)" && found=1; fi; \
+	if [ -f "$(PREFIX)/bin/$(INSTALL_NAME).old" ]; then rm -f "$(PREFIX)/bin/$(INSTALL_NAME).old" && found=1; fi; \
 	for stale in "$(PREFIX)/bin/$(INSTALL_TMP)"*; do \
 		[ -e "$$stale" ] || continue; \
 		rm -f "$$stale" && found=1; \
