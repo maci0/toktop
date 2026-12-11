@@ -336,7 +336,7 @@ func TestIngestDistinctIdempotencyKeys(t *testing.T) {
 		keys [2]string
 	}{
 		{"suffix space", [2]string{strings.Repeat("k", 126) + "a", strings.Repeat("k", 126) + "b"}},
-		{"header cap", [2]string{strings.Repeat("k", 128) + "a", strings.Repeat("k", 128) + "b"}},
+		{"at cap", [2]string{strings.Repeat("k", 127) + "a", strings.Repeat("k", 127) + "b"}},
 		{"whitespace", [2]string{"batch  one", "batch one"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -357,6 +357,38 @@ func TestIngestDistinctIdempotencyKeys(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// An Idempotency-Key longer than the id cap is refused before the body is
+// decoded, with the field and the cap in the 400 a sender can act on, the
+// same answer an over-long id field gets. The body mints nothing, so the
+// same events under a conforming key are accepted after.
+func TestIngestOverLongIdempotencyKeyRefused(t *testing.T) {
+	rec := &onceRecorder{}
+	s := &Server{rec: rec}
+	over := strings.Repeat("k", core.AgentIDMax+1)
+	req := httptest.NewRequest(http.MethodPost, "/v1/events", strings.NewReader(`{"agent":"coder","output_tokens":50}`))
+	req.Header.Set("Idempotency-Key", over)
+	w := httptest.NewRecorder()
+	s.handlePost(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("over-long key status = %d, want 400", w.Code)
+	}
+	want := fmt.Sprintf("bad idempotency-key: must be at most %d characters\n", core.AgentIDMax)
+	if got := w.Body.String(); got != want {
+		t.Errorf("body = %q, want %q", got, want)
+	}
+	if rec.count() != 0 {
+		t.Fatalf("refused key recorded %d events, want 0", rec.count())
+	}
+	at := strings.Repeat("k", core.AgentIDMax)
+	req = httptest.NewRequest(http.MethodPost, "/v1/events", strings.NewReader(`{"agent":"coder","output_tokens":50}`))
+	req.Header.Set("Idempotency-Key", at)
+	w = httptest.NewRecorder()
+	s.handlePost(w, req)
+	if w.Code != http.StatusAccepted {
+		t.Fatalf("at-cap key status = %d, want 202", w.Code)
 	}
 }
 

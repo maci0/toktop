@@ -33,6 +33,15 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 - The site Worker no longer serves its default `*.workers.dev` name
   (`workers_dev` off in `site/wrangler.jsonc`); only the custom domains
   `toktop.ai` and `www.toktop.ai` reach it.
+- The site OpenAPI now declares the `Server-Timing` every capture answer
+  carries (200/304 on GET, 200 on HEAD) and the `Content-Length` every
+  capture and icon GET 200 carries, matching what the Worker already
+  sends. No wire behaviour changes.
+- An ingest `Idempotency-Key` longer than 128 characters is now refused
+  with `400 bad idempotency-key: must be at most 128 characters` before
+  the body is decoded, the same cap and field-naming answer an over-long
+  `id` field gets, instead of being hashed at any length. Keys at or
+  under the cap are unchanged.
 - `docs/openapi.yaml` and `docs/openapi-site.yaml` now declare the headers a
   generated client reads on failure answers: `Content-Length` on every
   handler-written ingest failure, and `Cache-Control: no-store`,

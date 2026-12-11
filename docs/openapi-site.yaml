@@ -228,6 +228,8 @@ paths:
               schema:
                 type: string
                 const: "public, max-age=300, stale-while-revalidate=3600"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
             Server-Timing:
               $ref: "#/components/headers/ServerTiming"
         "304":
@@ -474,6 +476,10 @@ components:
                 schema:
                   type: string
                   const: "public, max-age=86400, stale-while-revalidate=3600"
+              Content-Length:
+                $ref: "#/components/headers/ContentLength"
+              Server-Timing:
+                $ref: "#/components/headers/ServerTiming"
           "304":
             description: The held copy is fresh; no body.
             headers:
@@ -488,6 +494,8 @@ components:
                 schema:
                   type: string
                   const: "public, max-age=86400, stale-while-revalidate=3600"
+              Server-Timing:
+                $ref: "#/components/headers/ServerTiming"
           "404":
             description: No capture behind that name (`not found`).
             headers:
@@ -555,6 +563,10 @@ components:
                 schema:
                   type: string
                   const: "public, max-age=86400, stale-while-revalidate=3600"
+              Content-Length:
+                $ref: "#/components/headers/ContentLength"
+              Server-Timing:
+                $ref: "#/components/headers/ServerTiming"
           "304":
             description: The held copy is fresh; no body.
             headers:

@@ -538,10 +538,13 @@ components:
         request under the same key counts once, and a key built from the clock
         is a different key on every attempt, which counts every attempt. Mint
         it per operation and namespace it per sender. An empty value counts
-        as no key, so the body-derived key applies instead.
+        as no key, so the body-derived key applies instead. A value longer
+        than 128 characters is refused with `bad idempotency-key: must be at
+        most 128 characters`, the same cap the `id` field carries.
       schema:
         type: string
         minLength: 1
+        maxLength: 128
     RequestId:
       name: X-Request-Id
       in: header
@@ -635,6 +638,7 @@ components:
         - "bad ts: must be an RFC 3339 string"
         - "bad json: prompt_tokens is out of range"
         - "bad id: must be at most 128 characters"
+        - "bad idempotency-key: must be at most 128 characters"
         - "empty body: expected one JSON object or an NDJSON stream"
         - "bad json: expected a JSON object or NDJSON stream, got array"
         - "bad json: truncated"

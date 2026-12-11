@@ -11,8 +11,10 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/rivo/uniseg"
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/logcfg"
 )
 
@@ -141,8 +143,19 @@ func (b *progressBody) stallReason() string {
 // any. Only Idempotency-Key counts: X-Request-Id is a correlation id, often
 // reused across distinct sends or minted per attempt, so treating it as an
 // event id would collapse unrelated turns or fail to collapse retries.
-func clientEventKey(r *http.Request) string {
-	return r.Header.Get("Idempotency-Key")
+//
+// The key length is checked where the key is read, before the body is
+// drained, so an over-long key is a 400 that costs the sender nothing but
+// the answer: it mints no events, and the same body under a conforming key
+// is accepted. The cap is the id field's own (core.AgentIDMax graphemes,
+// 128), the sibling every other identifier on this surface carries; hashing
+// an unbounded header would accept what the spec's schema could not declare.
+func clientEventKey(r *http.Request) (string, error) {
+	key := r.Header.Get("Idempotency-Key")
+	if key != "" && uniseg.GraphemeClusterCount(key) > core.AgentIDMax {
+		return "", fmt.Errorf("bad idempotency-key: must be at most %d characters", core.AgentIDMax)
+	}
+	return key, nil
 }
 
 // derivedKeyPrefix normalizes a replay key and hashes it into the 16 hex
@@ -275,7 +288,7 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
 	}
 	dec := json.NewDecoder(br)
 	defer r.Body.Close()
-	replayKey := clientEventKey(r)
+	replayKey, keyErr := clientEventKey(r)
 	// The prefix is a property of the POST, not of a line, so it is hashed
 	// once here and handed to decodeStream per line rather than re-normalizing
 	// and re-hashing the same key for every event.
@@ -320,6 +333,12 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
 		}
 		armWrite()
 		reject(res.status, msg, append(append([]any{}, res.extra...), writeArm...)...)
+	}
+	if keyErr != nil {
+		// Before the first decode nothing is recorded, so this is the
+		// plain 400 the id cap answers with, not a stream failure suffix.
+		fail(streamResult{status: 400, msg: keyErr.Error()})
+		return
 	}
 	res := s.decodeStream(dec, progress, replayKey, keyPrefix, state)
 	n, stored = res.decoded, res.stored

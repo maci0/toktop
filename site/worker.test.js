@@ -2512,4 +2512,21 @@ test("the site OpenAPI declares every served path and its statuses", () => {
   const shared = spec.slice(spec.indexOf("MethodNotAllowed:"));
   expect(shared).toContain("#/components/headers/NoStore");
   expect(shared).toContain("const: Accept-Encoding");
+  // Every capture answer carries Server-Timing, the 200/304 pair ahead of
+  // the failures included, and every capture 200 states its length: the
+  // info description promises Server-Timing on every answer, and the
+  // capture block used to omit it on 200/304 (GET) and 200 (HEAD) while
+  // declaring it on the failures, so a generated client read those
+  // successes as untimed and lengthless where the Worker sends both.
+  const image = spec.slice(spec.indexOf("Image:"));
+  expect(image.match(/#\/components\/headers\/ServerTiming/g).length).toBeGreaterThanOrEqual(8);
+  expect(image.match(/#\/components\/headers\/ContentLength/g).length).toBeGreaterThanOrEqual(5);
+  // The icon's GET 200 states its length the way its HEAD twin already did:
+  // the bytes are in the Worker, and Content-Length is the header a HEAD
+  // carries, so the GET declaring it is the sibling pattern, not a new one.
+  const getFavicon = spec.slice(
+    spec.indexOf("operationId: getFavicon"),
+    spec.indexOf("operationId: headFavicon"),
+  );
+  expect(getFavicon).toContain("#/components/headers/ContentLength");
 });
