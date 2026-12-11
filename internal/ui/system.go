@@ -181,19 +181,6 @@ func fitSeg(s string, n int) string {
 	return shorten(s, n)
 }
 
-// nonEmpty returns the parts that carry a reading, so a segment composed of
-// two optional halves joins only the ones present instead of padding an
-// absent one in with a separator.
-func nonEmpty(parts ...string) []string {
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
 // hostSegments adds CPU model, OS·kernel and driver versions to the strip.
 // All values can originate from another host (ssh vitals) or vendor tooling,
 // so they pass the terminal sanitizer.
@@ -225,10 +212,8 @@ func hostSegments(sy *core.SysSample, lim hostSegmentLimits, plain bool) []strin
 		// Joined from the halves that are present: a kernel-only sample came
 		// out as " · 6.11.0", a segment opening on a separator that joins
 		// nothing. A host carrying both prints the same "os · kernel".
-		osPart := strings.Join(nonEmpty(
-			core.SanitizeText(sy.OsName),
-			core.SanitizeText(sy.Kernel),
-		), " · ")
+		osHalves := []string{core.SanitizeText(sy.OsName), core.SanitizeText(sy.Kernel)}
+		osPart := strings.Join(slices.DeleteFunc(osHalves, func(s string) bool { return s == "" }), " · ")
 		segs = append(segs, muted(fitSeg(osPart, lim.os)))
 	}
 	if len(sy.Drivers) > 0 {

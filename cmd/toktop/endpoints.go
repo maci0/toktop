@@ -72,8 +72,8 @@ func parseAdd(v string, target *[]string) error {
 	}
 	// One poll per endpoint. Each --add builds its own provider, and the
 	// dashboard sums them, so the same URL named twice reads as double the
-	// tokens. Compared the way the collector keys the poll (collector.
-	// endpointKey): composed to NFC (a macOS terminal hands the operator the
+	// tokens. Compared the way the collector keys the poll (core.
+	// EndpointKey): composed to NFC (a macOS terminal hands the operator the
 	// NFD spelling of an accented host), host case-folded, trailing dot and
 	// explicit default port dropped, trailing slashes trimmed. Without the
 	// fold "http://EXAMPLE.com:80/v1" and "http://example.com./v1/" slipped

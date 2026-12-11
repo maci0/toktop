@@ -212,19 +212,12 @@ func ParseMeminfo(b []byte, s *core.SysSample) {
 			vals.swapFree = v
 		}
 	}
-	s.MemTotal = kibBytes(vals.total)
-	s.MemUsed = kibBytes(satSub(vals.total, vals.avail))
-	s.SwapTotal = kibBytes(vals.swapTotal)
-	s.SwapUsed = kibBytes(satSub(vals.swapTotal, vals.swapFree))
-}
-
-// bytesPerKiB is the meminfo unit: every value in /proc/meminfo is KiB.
-const bytesPerKiB uint64 = 1 << 10
-
-// kibBytes converts a meminfo KiB count to bytes. An absurd magnitude must
-// saturate rather than wrap to a small byte count in the shift.
-func kibBytes(kib uint64) uint64 {
-	return core.MulSatU64(kib, bytesPerKiB)
+	// meminfo values are KiB; MulSatU64 saturates rather than wrapping an
+	// absurd magnitude into a small byte count.
+	s.MemTotal = core.MulSatU64(vals.total, 1<<10)
+	s.MemUsed = core.MulSatU64(satSub(vals.total, vals.avail), 1<<10)
+	s.SwapTotal = core.MulSatU64(vals.swapTotal, 1<<10)
+	s.SwapUsed = core.MulSatU64(satSub(vals.swapTotal, vals.swapFree), 1<<10)
 }
 
 // satSub subtracts saturating at zero: some ballooning/virtualized kernels
@@ -385,7 +378,7 @@ func parseSwapUsage(s string) (total, used uint64) {
 
 // splitSizeToken splits "512.00M" into bytes. Darwin vm.swapusage is
 // kernel-produced, but the same parser is reachable from tests and must
-// saturate on absurd magnitudes the way kibBytes does for meminfo: a
+// saturate on absurd magnitudes the way the meminfo KiB conversion does: a
 // float product that overflows to +Inf converts to a platform-defined
 // integer, often zero, which would read as "no swap" instead of "full".
 func splitSizeToken(tok string) uint64 {

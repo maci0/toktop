@@ -109,7 +109,9 @@ func (w *Watcher) discover(ctx context.Context) {
 		startCtx = append(startCtx, tctx)
 	}
 	follow := func(p agentusage.Process) {
-		t := &tracked{proc: p, generation: generations[p.PID], dirNote: core.ShortDir(p.Dir), done: closedDone(), cancel: func() {}}
+		done := make(chan struct{})
+		close(done)
+		t := &tracked{proc: p, generation: generations[p.PID], dirNote: core.ShortDir(p.Dir), done: done, cancel: func() {}}
 		w.mu.Lock()
 		if _, seen := w.tracked[p.PID]; seen {
 			w.mu.Unlock()

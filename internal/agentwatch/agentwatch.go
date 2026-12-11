@@ -310,15 +310,6 @@ func sameProcess(was, found agentusage.Process) bool {
 // and two watchers would tail it.
 func storeKey(p agentusage.Process) string { return p.Tool + "\x00" + agentusage.DirKey(p.Dir) }
 
-// closedDone is the done channel of a tracker with no watcher of its own. It
-// is already closed, so stopOne's wait returns at once instead of blocking on
-// a goroutine that was never started.
-func closedDone() chan struct{} {
-	c := make(chan struct{})
-	close(c)
-	return c
-}
-
 func (w *Watcher) stopAll() {
 	w.mu.Lock()
 	gone := w.trackedList()
