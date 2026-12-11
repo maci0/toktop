@@ -67,6 +67,10 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Fixed
 
+- The workflow `GOTOOLCHAIN` pins now name the compiler `go.mod` requires
+  (`go1.27.5`, was `go1.27.0`): the older pin sat below the module's `go`
+  line, so every `go` step outside `make` refused to run, and
+  `make check-ci-env` failed on the drift the `go.mod` bump left behind.
 - `toktop update` now names an unknown `TOKTOP_*` variable and refuses a
   set-but-invalid `$TOKTOP_LOG_LEVEL` (exit 2), like the top-level command,
   instead of silently ignoring both; `--help`/`--version` still print
