@@ -164,7 +164,11 @@ func providerBlock(p core.ProviderSnapshot, w int) []string {
 // queue depths. The waiting count is never shed: a backlog is what this row
 // exists to show, and a row the pane cuts mid-number reads as a missing value
 // rather than a truncated one, which is the reading a queue backing up cannot
-// afford. What is left when even the backlog does not fit is the out rate.
+// afford. What is left when even the backlog does not fit is the out rate,
+// spelled with its unit rather than as a bare "▲12.3" the sibling rows beside
+// it disambiguate only by position: an arrow plus a number does not say
+// tok/s, out, or either (WCAG 1.1.1), and on a monochrome or NO_COLOR
+// terminal color is no help either.
 func engineStats(p core.ProviderSnapshot, w int) string {
 	out := "▲" + fmtRate(p.OutTokPS)
 	// Each candidate is built only when every wider one has missed: the
@@ -178,6 +182,18 @@ func engineStats(p core.ProviderSnapshot, w int) string {
 		return row
 	}
 	if row := out + " wait " + fmtInt(int64(p.Waiting)); widthOf(row) <= w {
+		return row
+	}
+	// The fallback is the squeezed forms, spelled: the fully spelled
+	// "▲12.3 tok/s" needs 10 cells the narrowest pane does not give this
+	// row, so it yields to "/s" (3 cells over the number, 7 under), the
+	// one abbreviation probeOutcome's narrow form already sanctions.
+	// A width under even that leaves the arrow and the number alone: cutting
+	// into the number would lose the reading itself.
+	if row := out + " tok/s"; widthOf(row) <= w {
+		return row
+	}
+	if row := out + "/s"; widthOf(row) <= w {
 		return row
 	}
 	return out

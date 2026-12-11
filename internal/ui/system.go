@@ -43,11 +43,19 @@ func (m Model) renderSystem() string {
 		// The gauge shows only a percentage, so its band rode color alone —
 		// the one channel a monochrome or colorblind reader loses
 		// (WCAG 1.4.1). KV rows already spell the word when they fit;
-		// memory does the same, dropping it whole when the strip has no
-		// room rather than clipping the reading it describes. The plain
-		// report already spells it unconditionally.
-		memSeg := "mem " + gaugeBar(memPct, min(max(w/6, 8), 18), memHeat)
-		if word := severityWord(memBand(memPct)); word != "" {
+		// memory does the same, and carries the band's mark prefix the way
+		// swap and the temperature readings beside it do: the word is
+		// dropped whole when the strip has no room rather than clipping
+		// the reading it describes, and a mark dropped on the same
+		// condition would leave two identical conditions (critical
+		// memory, critical swap) reading opposite ways on one strip.
+		// The plain report already spells it unconditionally.
+		memb := memBand(memPct)
+		// The prefix's trailing space is its separator when it leads a
+		// reading; here it trails the gauge's percentage, where the word
+		// that follows supplies the space, so only the marks ride along.
+		memSeg := "mem " + gaugeBar(memPct, min(max(w/6, 8), 18), memHeat) + strings.TrimRight(memb.markPrefix(), " ")
+		if word := severityWord(memb); word != "" {
 			memSeg += word
 		}
 		vitals = append(vitals,

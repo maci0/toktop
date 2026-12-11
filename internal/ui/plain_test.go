@@ -72,7 +72,7 @@ func TestPlainFrameCarriesTheData(t *testing.T) {
 		// header: count spelled out, partial state named
 		"toktop vt", "1/2 engines up (partial)",
 		// engines: status as a word, error text attached to the down one
-		"up   ollama", "down vllm", "connection refused", "kv cache " + fmtPct(7),
+		"up   ollama", "down (unreachable): vllm", "connection refused", "kv cache " + fmtPct(7),
 		"running 2", "waiting 3",
 		// system strip content survives as text, and a reading on the warn or
 		// crit band names its severity: this report has no color, so a word is
@@ -183,7 +183,7 @@ func TestEngineModelLabels(t *testing.T) {
 			}
 			var plain strings.Builder
 			writeEnginesPlain(&plain, snap)
-			want := "\nENGINES\n✗ down engine (ollama)\n"
+			want := "\nENGINES\ndown (unreachable): engine (ollama)\n"
 			if tc.label != "" && tc.label != "-" {
 				want += "       " + tc.label + "\n"
 			}
@@ -201,7 +201,7 @@ func TestPlainFrameAllDown(t *testing.T) {
 		}},
 	}
 	out := PlainTextFrame(Config{Version: "t"}, snap)
-	for _, want := range []string{"0/1 engines up (all down)", "✗ down box", "error: no route"} {
+	for _, want := range []string{"0/1 engines up (all down)", "down (unreachable): box", "error: no route"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("plain frame missing %q in:\n%s", want, out)
 		}

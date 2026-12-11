@@ -76,3 +76,40 @@ func TestSystemStripMemorySeveritySpelledOnDrawnStrip(t *testing.T) {
 		t.Errorf("SYS strip at 10%% memory spells a severity it does not have:\n%s", out)
 	}
 }
+
+// The narrowest drawn engine row fell back to a bare arrow plus number
+// with no unit and no label: tok/s, out, or either (WCAG 1.1.1).
+// The fallback now spells the unit where the pane allows it, and squeezes
+// to "/s" where it does not, before giving up the unit entirely.
+func TestEngineStatsFallbackSpellsItsUnit(t *testing.T) {
+	p := core.ProviderSnapshot{OK: true, OutTokPS: 48.3, InTokPS: 153.7, Running: 1, Waiting: 3}
+	if got := engineStats(p, 11); got != "\u25b2"+localeDecimal("48.3")+" tok/s" {
+		t.Errorf("stats at w=11 = %q, want the out rate spelled with its unit", got)
+	}
+	if got := engineStats(p, 10); got != "\u25b2"+localeDecimal("48.3")+"/s" {
+		t.Errorf("stats at w=10 = %q, want the squeezed unit kept", got)
+	}
+	if got := engineStats(p, 6); got != "\u25b2"+localeDecimal("48.3") {
+		t.Errorf("stats at w=6 = %q, want the bare number rather than a cut reading", got)
+	}
+	// The plain report carries no ballot-x glyph: a screen reader meets it
+	// as "ballot x" ahead of the word it decorates (WCAG 1.1.1). The word
+	// down, spelled out as unreachable, carries the state alone.
+	m := New(Config{Version: "t", Plain: true}, nil)
+	m.w, m.h, m.ready, m.clock = 110, 36, true, time.Now()
+	m.snap = core.Snapshot{Providers: []core.ProviderSnapshot{{Label: "box", OK: false, Err: "no route"}}}
+	if out := m.View(); strings.Contains(out, "\u2717") {
+		t.Errorf("plain view carries the drawn ballot glyph (WCAG 1.1.1):\n%s", out)
+	} else if !strings.Contains(out, "down (unreachable): box") {
+		t.Errorf("plain view does not spell the unreachable engine:\n%s", out)
+	}
+	// The SYS memory gauge carries its band marks the way swap constraints
+	// and temperature readings beside it do, so the mark survives where the
+	// severity word is dropped for width (WCAG 1.4.1).
+	d := New(Config{Version: "t"}, nil)
+	d.w, d.h, d.ready = 170, 40, true
+	d.snap = core.Snapshot{Sys: &core.SysSample{MemTotal: 100, MemUsed: 95}}
+	if out := strip(d.renderSystem()); !strings.Contains(out, "!!") {
+		t.Errorf("SYS strip at 95%% memory carries no critical mark (WCAG 1.4.1):\n%s", out)
+	}
+}

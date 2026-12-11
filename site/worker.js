@@ -113,7 +113,7 @@ const FAVICON_PATH = "/favicon.ico";
 // Worker sends, so a script edited without the hash failing that test,
 // rather than the page quietly losing its measured scroll offset.
 // biome-ignore lint/security/noSecrets: a SHA-256 content digest, not a credential. Both it and the script it digests are public, and the test recomputes one from the other.
-const SCRIPT_HASH = "sha256-LT0W/lZKTRME0XWwvMpKvGGWxSppRLS4hyUseJyemP0=";
+const SCRIPT_HASH = "sha256-S1YGpPoBbpxyi8JrOyFbcYM6zDDRueGb5FpVSVARBm8=";
 
 const HTML = htmlForWire(`<!doctype html>
 <html lang="en">
@@ -299,7 +299,12 @@ const HTML = htmlForWire(`<!doctype html>
   @media (prefers-reduced-motion: no-preference) {
     h1 .cursor { color: var(--accent); animation: blink 1.2s step-end 4; }
     @keyframes blink { 50% { opacity: 0; } }
+    html.cursor-still h1 .cursor { animation: none; }
   }
+  /* The blink stop scanned below keeps the page's one control on the one
+     line box every other control buys its 24px target with, and names its
+     boundary the way the keycaps beside it do (WCAG 1.4.11, 2.5.8). */
+  button.stop-blink{font:inherit;font-size:var(--fs-small);line-height:1.6;min-height:24px;color:var(--fg);background:var(--bg);border:1px solid var(--fg);padding:0 .4rem}
   .tag { color: var(--dim); margin: .6rem 0 2rem; font-size: var(--fs-lead); max-width: 62ch; }
   /* Section titles are sentence case on their own step of the scale, not
      uppercase micro-labels: the h2 is large enough to find while scrolling
@@ -395,7 +400,8 @@ const HTML = htmlForWire(`<!doctype html>
      there, so every link the pointer crossed read as a rendering fault rather
      than as a link; hover thickens the underline it already has instead. */
   a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px;
-      text-decoration-thickness: 1px; line-height: 1.6; }
+      text-decoration-thickness: 1px; line-height: 1.6; display: inline-flex;
+      align-items: center; min-height: 24px; vertical-align: middle; }
   a:hover { text-decoration-thickness: 2px; }
   /* The footer is a sibling of main, not a child: only a footer outside the
      landmark scopes is exposed as the contentinfo landmark (WCAG 1.3.1), and
@@ -495,6 +501,7 @@ const HTML = htmlForWire(`<!doctype html>
   <p class="tag"><code>btop</code> for AI: a terminal dashboard for LLM inference
   engines and the coding agents hammering them. One static binary, no daemon,
   no telemetry, no account.</p>
+  <p><button type="button" class="stop-blink" id="stop-blink">Stop blinking</button></p>
   </div>
 
   <figure class="shot">
@@ -601,17 +608,17 @@ toktop ssh://you@box      <span class="dim"># watch another host over ssh</span>
      Obscured, 2.4.7 Focus Visible, 1.4.4 Resize Text). Measuring is the only
      way to be right at every width and every text size, and the observer
      keeps it right when the reader resizes rather than only at load. The
-     inline script, 245 bytes, runs after first paint and does nothing
-     but write one custom property; the --bar-h fallback in :root is what a
+     inline script, runs after first paint and does nothing
+     but write one custom property, and stop the h1 cursor's blink when
+     its button is pressed (WCAG 2.2.2); the --bar-h fallback in :root is what a
      reader with scripting off gets, and it over-clears. The CSP admits this
      script and nothing else, by a hash of exactly these bytes. -->
 <script>
 (() => {
-  const bar = document.querySelector(".bar");
-  const root = document.documentElement;
-  new ResizeObserver(([e]) => {
-    root.style.setProperty("--bar-h", Math.ceil(e.borderBoxSize[0].blockSize) + 8 + "px");
-  }).observe(bar);
+  const bar = document.querySelector(".bar"), root = document.documentElement;
+  const stop = document.getElementById("stop-blink");
+  stop.addEventListener("click", () => { root.classList.add("cursor-still"); stop.textContent = "Blinking stopped"; stop.disabled = true; });
+  new ResizeObserver(([e]) => root.style.setProperty("--bar-h", Math.ceil(e.borderBoxSize[0].blockSize) + 8 + "px")).observe(bar);
 })();
 </script>
 </body>
@@ -869,7 +876,7 @@ const SECURITY_HEADERS = {
   "strict-transport-security": "max-age=31536000; includeSubDomains",
   "referrer-policy": "strict-origin-when-cross-origin",
   "content-security-policy":
-    // script-src names one hash, the bar-measuring script at the end of the
+    // script-src names one hash, the inline script at the end of the
     // body and nothing else: default-src 'none' would otherwise refuse it and
     // the measured scroll offset would never be written, leaving every reader
     // on the over-clearing fallback. The hash is of the script's own text and

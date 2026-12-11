@@ -247,10 +247,11 @@ func writeEnginesPlain(b *strings.Builder, s core.Snapshot) {
 		if p.OK {
 			b.WriteString("up   " + head + "\n")
 		} else {
-			// The drawn frame's ✗ rides the word here: up/down alone leaves
-			// a failed engine one glyph from a healthy line, and the glyph
-			// is what a greyscale reader keeps (WCAG 1.4.1).
-			b.WriteString("✗ down " + head + "\n")
+			// Words, not the drawn frame's ✗: a screen reader meets the
+			// glyph as "ballot x" before the state it decorates, and the
+			// word down already carries the state (WCAG 1.1.1). The
+			// greyscale non-color channel is the word itself.
+			b.WriteString("down (unreachable): " + head + "\n")
 		}
 		var detail []string
 		// Engine-supplied model name on its own detail line: fold newlines
