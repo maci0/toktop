@@ -145,8 +145,25 @@ UNMAPPED = "\U0010fffe"
 
 def _search(pattern: str) -> list[str]:
     hits: list[str] = []
+    # Font files are commonly shipped .TTF/.OTF (uppercase) and Path.glob is
+    # case-sensitive where the filesystem is (Linux), so a lowercase-only
+    # pattern misses them there while matching on Windows/macOS. Try the
+    # uppercased extension too; on a case-insensitive filesystem the second
+    # glob returns the same hits, so dedupe.
+    patterns = [pattern]
+    lowered = pattern.lower()
+    if lowered.endswith((".ttf", ".otf", ".ttc")):
+        patterns.append(
+            pattern[: -len(lowered.rsplit(".", 1)[-1]) - 1]
+            + "."
+            + lowered.rsplit(".", 1)[-1].upper()
+        )
     for root in FONT_ROOTS:
-        hits.extend(str(p) for p in sorted(Path(root).glob(f"**/{pattern}")))
+        for pat in patterns:
+            for p in sorted(Path(root).glob(f"**/{pat}")):
+                s = str(p)
+                if s not in hits:
+                    hits.append(s)
     return hits
 
 

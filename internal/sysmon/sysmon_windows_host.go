@@ -5,6 +5,7 @@ package sysmon
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 	"unsafe"
 
@@ -34,7 +35,9 @@ func init() {
 }
 
 func hostInfoWindows(s *core.SysSample) {
-	s.OsName = "Windows " + windowsVersion()
+	// TrimSpace: a failed RtlGetVersion leaves "" here, which rendered
+	// "Windows " with a trailing space the strip then printed.
+	s.OsName = strings.TrimSpace("Windows " + windowsVersion())
 	s.HostUptime = tickUptime()
 }
 

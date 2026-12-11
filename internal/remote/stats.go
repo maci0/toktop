@@ -123,13 +123,15 @@ echo ` + sectionMark + secMeminfo + `
 cat /proc/meminfo 2>/dev/null
 echo ` + sectionMark + secUptime + `
 cut -d' ' -f1 /proc/uptime 2>/dev/null
-boot=$(sysctl -n kern.boottime 2>/dev/null)
-sec=${boot#*sec = }
-sec=${sec%%,*}
-case $sec in
-  ''|*[!0-9]*) ;;
-  *) echo $(($(date +%s) - sec));;
-esac
+if command -v sysctl >/dev/null 2>&1; then
+  boot=$(sysctl -n kern.boottime 2>/dev/null)
+  sec=${boot#*sec = }
+  sec=${sec%%,*}
+  case $sec in
+    ''|*[!0-9]*) ;;
+    *) echo $(($(date +%s) - sec));;
+  esac
+fi
 echo ` + sectionMark + secCPU + `
 cpu=$(sed -n 's/^model name[[:space:]]*:[[:space:]]*//p' /proc/cpuinfo 2>/dev/null | sed -n 1p)
 [ -n "$cpu" ] || cpu=$(sysctl -n machdep.cpu.brand_string 2>/dev/null)

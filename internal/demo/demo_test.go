@@ -52,9 +52,10 @@ func TestSeedReportsConstructionSeed(t *testing.T) {
 // Origin is the second replay input beside Seed: a report naming the seed
 // but not the instant its stamps were laid out from cannot be reproduced.
 // Origin is a read-back, not a pin (see TestOriginReadBackDoesNotPin):
-// a caller that needs the launch instant pins it explicitly through Now
-// before reading Origin back, as main does, so Origin, Now and the first
-// frame share one timeline; after SetOrigin it reports that instant exactly.
+// before any frame or Now it reports zero without pinning; a caller that
+// needs the launch instant pins it explicitly through Now before reading
+// Origin back, as main does, so Origin, Now and the first frame share one
+// timeline; after SetOrigin it reports that instant exactly.
 func TestOriginPinsAndReportsTheTimelineStart(t *testing.T) {
 	pinned := time.Date(2026, 1, 2, 3, 4, 5, 123, time.UTC)
 	s := NewSource(time.Second, 7)
@@ -67,17 +68,18 @@ func TestOriginPinsAndReportsTheTimelineStart(t *testing.T) {
 	}
 
 	fresh := NewSource(time.Second, 7)
-	// Pin explicitly, as main does before Run, instead of expecting the
-	// read-back itself to stamp the wall clock.
+	// Reading Origin must not pin: pin explicitly through Now, as main
+	// does before Run, instead of expecting the read-back itself to
+	// stamp the wall clock.
+	if got := fresh.Origin(); !got.IsZero() {
+		t.Fatalf("Origin() before any frame = %v, want zero (reading must not pin)", got)
+	}
 	first := fresh.Now()
 	if first.IsZero() {
 		t.Fatal("Now() before any frame returned the zero time")
 	}
 	if got := fresh.Origin(); !got.Equal(first) {
-		t.Errorf("Origin() = %v, want the instant Now pinned, %v", got, first)
-	}
-	if again := fresh.Origin(); !again.Equal(first) {
-		t.Errorf("Origin() re-pinned on a second call: %v then %v", first, again)
+		t.Errorf("Origin() after Now pinned = %v, want %v", got, first)
 	}
 	if got := fresh.Now(); !got.Equal(first) {
 		t.Errorf("Now() = %v, want the instant it pinned, %v", got, first)
