@@ -20,9 +20,11 @@ type Config struct {
 	// DEMO tag: a demo frame is reproducible from it, so the frame itself
 	// has to say which run produced it.
 	DemoSeed int64
-	// DemoOrigin is the pinned start of the simulated timeline (--origin),
-	// zero when the run started on the wall clock. Reported with the seed so
-	// the two inputs a replay needs are both in the output.
+	// DemoOrigin is the start of the simulated timeline: the pinned
+	// --origin when one was given, else the instant the source started at
+	// (cmd/toktop backfills it from the source clock and New seeds it from
+	// Now), zero only for a Config no caller populated. Reported with the
+	// seed so the two inputs a replay needs are both in the output.
 	DemoOrigin time.Time
 	IngestAddr string
 	PollEvery  time.Duration // sampling cadence; anchors the chart timescale

@@ -887,8 +887,8 @@ ssh://user@host   positional; monitor remote hosts (repeatable;
 --origin TIME     with --demo: pin the instant the simulated timeline
                   starts at (RFC3339 or Unix seconds), so a seed and an
                   origin replay a run byte for byte; without it the timeline
-                  starts at the wall clock, and the JSON report omits
-                  `demo_origin`
+                  starts at the wall clock, and the JSON report carries that
+                  start instant as `demo_origin`
 --no-hot-reload   disable restart-on-rebuild while running
 --no-color        strip terminal styling (same as NO_COLOR=1)
 --version         print version and exit
