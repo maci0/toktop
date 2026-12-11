@@ -233,14 +233,21 @@ if [ -n "${BASH_VERSION:-}" ]; then
   done
 elif command -v nc >/dev/null 2>&1; then
   for p in $ports; do
-    # -z (zero-I/O scan) is an OpenBSD/ncat/BusyBox spelling; the
-    # traditional netcat has no -z and reads the probe as a usage error.
-    # A closed port fails both forms alike, so trying the plain connect
-    # only on -z failure costs one extra probe per closed port and
-    # reports a listening one either way.
+    # nc's flag spellings differ by implementation: OpenBSD/macOS nc reads
+    # -z -w 1, busybox nc reads -w 1, and GNU netcat reads -w 1 -z order
+    # insensitively. Trying both connect forms, not usage parsing, is what
+    # carries the probe: a closed port fails both alike, a listening one
+    # passes the form the local nc understands, and the extra attempt on a
+    # closed port costs one probe.
     if nc -z -w 1 127.0.0.1 "$p" >/dev/null 2>&1 || nc -w 1 127.0.0.1 "$p" </dev/null >/dev/null 2>&1; then
       echo "$p"
     fi
+  done
+elif command -v ruby >/dev/null 2>&1; then
+  # No nc at all (a minimal Alpine/BSD image): ruby is the interpreter
+  # most such images still carry, and a TCP connect needs no gem.
+  for p in $ports; do
+    ruby -rsocket -e 'begin; TCPSocket.new("127.0.0.1", ARGV[0].to_i).close; exit 0; rescue SystemCallError; exit 1; end' "$p" 2>/dev/null && echo "$p"
   done
 fi
 exit 0`)

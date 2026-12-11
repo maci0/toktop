@@ -461,7 +461,10 @@ func TestCrushDBSymlinkOutsideProjectIsIgnored(t *testing.T) {
 
 	dir2 := t.TempDir()
 	if err := os.Symlink(filepath.Join(outside, ".crush"), filepath.Join(dir2, ".crush")); err != nil {
-		t.Fatal(err)
+		// The file-symlink arm above already pinned the refusal; a Windows
+		// runner without symlink privilege fails here the same way, and
+		// failing the test for the platform's privilege is not the claim.
+		t.Skip("symlinks:", err)
 	}
 	if path := crushDBPath(dir2); withinTree(path, dir2) {
 		t.Fatalf("followed a .crush directory symlink out of the project: %s", path)
