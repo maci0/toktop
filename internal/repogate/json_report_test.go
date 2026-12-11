@@ -58,14 +58,32 @@ func TestJSONReportSchemaCoversRemovedFields(t *testing.T) {
 
 	baseTag := lastReleaseTag(t)
 	if baseTag == "" {
+		// A shallow clone has a parent in the real history and carries
+		// neither HEAD^ nor the tags, so describe fails for lack of the
+		// history this comparison reads, not for lack of a release: the
+		// Makefile gates refuse it (check-api, check-changelog-covers)
+		// rather than passing on nothing, and this test must refuse it
+		// the same way instead of skipping on every CI leg that checks
+		// out at fetch-depth: 1. A full clone with genuinely no tag
+		// before HEAD^ (a repository's first commits) has nothing to
+		// compare against and still skips, naming why.
+		if isShallowRepository(t) {
+			t.Fatalf("shallow checkout: no released tag before HEAD^ is reachable, so the report schema cannot be compared against %s; unshallow the clone (git fetch --unshallow --tags) rather than skipping the comparison here", jsonReportFile)
+		}
 		t.Skip("no released tag before HEAD^ to compare the report against")
 	}
 	base, err := gitFileAt(t, baseTag, jsonReportFile)
 	if err != nil {
+		if isShallowRepository(t) {
+			t.Fatalf("shallow checkout: %s does not carry %s (%v); unshallow the clone (git fetch --unshallow --tags)", baseTag, jsonReportFile, err)
+		}
 		t.Skipf("%s does not carry %s: %v", baseTag, jsonReportFile, err)
 	}
 	baseSchema, ok := jsonReportSchemaRevision(t, base)
 	if !ok {
+		if isShallowRepository(t) {
+			t.Fatalf("shallow checkout: %s declares no %s constant to compare against; unshallow the clone (git fetch --unshallow --tags)", baseTag, jsonReportSchema)
+		}
 		t.Skipf("%s declares no %s constant to compare against", baseTag, jsonReportSchema)
 	}
 
@@ -102,7 +120,9 @@ func TestJSONReportSchemaCoversRemovedFields(t *testing.T) {
 // lastReleaseTag names the newest tag reachable from the commit before HEAD,
 // the base make check-api and make check-changelog-covers measure a cut
 // against. An empty result means there is no release to compare against, which
-// the caller reports as a skip rather than a pass.
+// the caller reports as a skip rather than a pass — except in a shallow clone,
+// where the history exists and the clone simply does not carry it, and the
+// caller refuses instead (see isShallowRepository).
 func lastReleaseTag(t *testing.T) string {
 	t.Helper()
 	out, err := exec.Command("git", "-C", moduleRoot, "describe", "--tags", "--abbrev=0", "HEAD^").Output()
@@ -110,6 +130,24 @@ func lastReleaseTag(t *testing.T) string {
 		return ""
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// isShallowRepository reports whether the module root sits in a shallow
+// clone: a checkout whose real history continues past HEAD^ but whose local
+// copy stops at the shallow boundary, so every history read (describe, log,
+// show of an older tree) comes back empty for lack of the clone's depth
+// rather than for lack of anything to compare. The Makefile gates ask the
+// same question of the same clone (check-api, check-changelog-covers) and
+// refuse it; a gate that only skips on an unreadable history passes exactly
+// the checkouts those gates exist to catch. An unreadable answer (no git at
+// all) reads as not shallow, so a source export keeps its skip.
+func isShallowRepository(t *testing.T) bool {
+	t.Helper()
+	out, err := exec.Command("git", "-C", moduleRoot, "rev-parse", "--is-shallow-repository").Output()
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(string(out)) == "true"
 }
 
 // gitFileAt reads one file as the named tag's tree holds it.

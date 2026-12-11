@@ -87,10 +87,12 @@ jobs:
         env:
           RUNNER_OS: ${{ runner.os }}
         run: |
-          echo "ci.yml test job: the linux-only steps (gofmt, tidy-diff, the Makefile/CI guards,"
-          echo "check-shell, check-workflow-shell, govulncheck, the screenshot gate, test-asan)"
-          echo "are skipped on this $RUNNER_OS leg; they run on the ubuntu-24.04 leg over the same bytes"
-          echo "this leg still runs staticcheck, vet and both race test halves for its own platform"
+          echo "ci.yml test job: every linux-only step is skipped on this $RUNNER_OS leg and runs on the ubuntu-24.04 leg over the same bytes:"
+          echo "  gofmt -s, go mod tidy -diff, check-ci-tags, check-test-flags, check-ci-env, check-ci-platforms,"
+          echo "  check-install-prefix, check-help-docs, check-site-records, check-site-rollback-states, check-site-tools,"
+          echo "  check-changelog-structure, check-changelog-covers, check-shell, check-workflow-shell, govulncheck,"
+          echo "  the screenshot gate (uv pins, scripts-env, TestScreenshot) and test-asan"
+          echo "  this leg's pass does not include them; it still runs staticcheck, vet and both race test halves for its own platform"
       - name: gofmt -s (linux only; formatting is platform-independent)
         if: runner.os == 'Linux'
         run: |

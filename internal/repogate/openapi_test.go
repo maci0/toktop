@@ -52,12 +52,34 @@ func TestOpenAPIVersionNamesTheReleaseItDescribes(t *testing.T) {
 	}
 	newest := releases[0].version
 
+	// A shallow clone holds exactly one commit, so `git log` for the file
+	// answers with HEAD's date whatever the file's real last change was:
+	// the comparison below would date the document by the checkout, not
+	// by the change it names, and pass a version that stood still through
+	// real edits for that reason. The Makefile gates refuse a shallow
+	// clone outright for the same reason; refuse it here too rather than
+	// dating by HEAD.
+	if isShallowRepository(t) {
+		t.Fatalf("shallow checkout: the last change to docs/openapi.yaml cannot be dated against a release from a one-commit history; unshallow the clone (git fetch --unshallow --tags) rather than skipping the comparison here")
+	}
+
 	out, err := exec.Command("git", "-C", moduleRoot, "log", "-1", "--format=%cI", "--", "docs/openapi.yaml").Output()
 	if err != nil {
+		if isShallowRepository(t) {
+			t.Fatalf("shallow checkout: cannot read the history of docs/openapi.yaml (%v), so its last change cannot be dated against a release; unshallow the clone (git fetch --unshallow --tags) rather than skipping the comparison here", err)
+		}
 		t.Skipf("cannot read the history of docs/openapi.yaml: %v", err)
 	}
 	changed := strings.TrimSpace(string(out))
 	if len(changed) < 10 {
+		if isShallowRepository(t) {
+			// A shallow clone's HEAD is the file's only commit locally, so
+			// log answers with HEAD's date whatever the file's real last
+			// change was: the comparison would date the document by the
+			// checkout, not by the change it names, and pass a version
+			// that stood still through real edits for that reason.
+			t.Fatalf("shallow checkout: no committed change to docs/openapi.yaml is reachable (%q), so the document cannot be dated against a release; unshallow the clone (git fetch --unshallow --tags)", changed)
+		}
 		t.Skipf("no committed change to docs/openapi.yaml to compare a release against (%q)", changed)
 	}
 	changed = changed[:10]

@@ -409,12 +409,18 @@ func TestChangelogRecordsWorkSinceLastRelease(t *testing.T) {
 	}
 	lines, ok := gitRuns("describe", "--tags", "--abbrev=0", "HEAD")
 	if !ok || len(lines) == 0 {
+		if isShallowRepository(t) {
+			t.Fatalf("shallow checkout: no released tag before HEAD is reachable, so whether CHANGELOG.md owes an entry for the work since the last release cannot be judged; unshallow the clone (git fetch --unshallow --tags) rather than skipping the comparison here")
+		}
 		t.Skip("no released tag before HEAD; nothing for the changelog to owe an entry to")
 	}
 	tag := lines[0]
 
 	changed, ok := gitRuns("diff", "--no-renames", "--name-only", tag+"..HEAD", "--", "CHANGELOG.md")
 	if !ok {
+		if isShallowRepository(t) {
+			t.Fatalf("shallow checkout: git diff %s..HEAD is unavailable, so whether CHANGELOG.md moved since the last release cannot be judged; unshallow the clone (git fetch --unshallow --tags)", tag)
+		}
 		t.Skipf("git diff unavailable")
 	}
 	if len(changed) > 0 {
