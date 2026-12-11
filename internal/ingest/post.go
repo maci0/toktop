@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/rivo/uniseg"
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/maci0/toktop/internal/core"
@@ -167,7 +166,7 @@ func (b *progressBody) stallReason() string {
 // an unbounded header would accept what the spec's schema could not declare.
 func clientEventKey(r *http.Request) (string, error) {
 	key := r.Header.Get("Idempotency-Key")
-	if key != "" && uniseg.GraphemeClusterCount(key) > core.AgentIDMax {
+	if key != "" && overClusterCap(key, core.AgentIDMax) {
 		return "", fmt.Errorf("bad idempotency-key: must be at most %d characters", core.AgentIDMax)
 	}
 	return key, nil

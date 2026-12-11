@@ -16,6 +16,23 @@ import (
 	"github.com/maci0/toktop/internal/core"
 )
 
+// overClusterCap reports whether s holds more than cap grapheme clusters,
+// stopping the walk as soon as the cap is exceeded. A sender-shaped id or
+// key can be as long as the request body allows; counting every cluster
+// of a megabyte line to learn it is over a 128 cap is the whole field's
+// passes before the rejection the count was for.
+func overClusterCap(s string, cap int) bool {
+	state := -1
+	for range cap + 1 {
+		if s == "" {
+			return false
+		}
+		_, s, _, state = uniseg.FirstGraphemeClusterInString(s, state)
+	}
+	// cap+1 clusters consumed without running dry: over the cap.
+	return true
+}
+
 // eventFromWire sanitizes one decoded event. Timestamp clamping against
 // arrival time stays in decodeStream: that bound is a property of the request,
 // not of the wire object.
@@ -181,7 +198,7 @@ func wireEventID(raw string) (string, error) {
 	// Clusters, not bytes or runes: the cap is a display cap the feed applies
 	// in clusters, so an id of 129 flags is over it and an id of 129 bytes of
 	// a two-byte rune is not.
-	if uniseg.GraphemeClusterCount(line) > core.AgentIDMax {
+	if overClusterCap(line, core.AgentIDMax) {
 		return "", fmt.Errorf("bad id: must be at most %d characters", core.AgentIDMax)
 	}
 	id := core.ClampField(line, core.AgentIDMax)

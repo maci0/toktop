@@ -118,6 +118,20 @@ func TestClampFieldComposesToNFCAndCapsClusters(t *testing.T) {
 	}
 }
 
+// TailClusters over cap walks the clusters to drop; the total count is
+// computed once. This bench guards against reintroducing the second full
+// GraphemeClusterCount walk on that path (a hostile stderr tail is the
+// input shape: long, over cap).
+func BenchmarkTailClustersOverCap(b *testing.B) {
+	in := strings.Repeat("abcdefghij", 200)
+	b.ReportAllocs()
+	var sink string
+	for b.Loop() {
+		sink = TailClusters(in, 300)
+	}
+	_ = sink
+}
+
 // Ill-formed bytes pass norm.NFC unchanged. A field handed raw bytes
 // (a /proc comm, a JSON sender's invalid sequence) must come back valid
 // UTF-8, with a genuine U+FFFD kept whole.

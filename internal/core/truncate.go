@@ -60,10 +60,11 @@ func TailClusters(s string, n int) string {
 	if n <= 0 {
 		return ""
 	}
-	if uniseg.GraphemeClusterCount(s) <= n {
+	total := uniseg.GraphemeClusterCount(s)
+	if total <= n {
 		return s
 	}
-	drop := uniseg.GraphemeClusterCount(s) - n
+	drop := total - n
 	state := -1
 	for ; drop > 0 && s != ""; drop-- {
 		_, s, _, state = uniseg.FirstGraphemeClusterInString(s, state)
