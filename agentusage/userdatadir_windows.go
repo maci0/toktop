@@ -15,7 +15,7 @@ import (
 // %LOCALAPPDATA%, falling back to %APPDATA%. A blank or relative value
 // names nothing, the same absolute-only rule the other XDG readers apply.
 func platformDataDir() string {
-	for _, name := range []string{"LOCALAPPDATA", "APPDATA"} {
+	for _, name := range PlatformDataDirEnvVars() {
 		if v := strings.TrimSpace(os.Getenv(name)); v != "" && filepath.IsAbs(v) {
 			return v
 		}

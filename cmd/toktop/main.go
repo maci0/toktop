@@ -290,7 +290,14 @@ func runMain() int {
 	warnIgnoredFlags(explicit, f, len(f.adds), len(targets))
 	warnIgnoredOutput(explicit, f, leading)
 	warnIgnoredFrameEnv(f.once, f.plain, f.jsonOut)
-	warnUnusedEnv(explicit["bearer"], f.demo, f.noIngest, f.agents, len(f.adds), len(targets))
+	needsUser := false
+	for _, t := range targets {
+		if t.User == "" {
+			needsUser = true
+			break
+		}
+	}
+	warnUnusedEnv(explicit["bearer"], f.demo, f.noIngest, f.agents, len(f.adds), len(targets), needsUser)
 	warnIgnoredGauntletHome(f.agents)
 	warnIgnoredXDGHome(opencodeOn, !f.demo && len(targets) > 0, f.agents)
 	if !f.noIngest {

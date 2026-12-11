@@ -142,6 +142,28 @@ var currentUser = func() string {
 	return ""
 }
 
+// IgnoredUserEnv returns the first of USER, USERNAME that is set and
+// non-blank after trimming but unusable as a login name: the same
+// values currentUser skips. Exported for the startup warning, which
+// names the variable when an ssh target without a user would otherwise
+// silently fall through to the passwd name and authenticate as a
+// different account than the operator exported. "" when the first set
+// value is usable or neither is set. Only the name is returned, never
+// the value: a login name may be sensitive and is not needed to fix it.
+func IgnoredUserEnv() string {
+	for _, name := range []string{"USER", "USERNAME"} {
+		u := strings.TrimSpace(os.Getenv(name))
+		if u == "" {
+			continue
+		}
+		if validTargetField(u) == nil {
+			return ""
+		}
+		return name
+	}
+	return ""
+}
+
 // basenameLogin strips a Windows DOMAIN\user or user/user prefix so the
 // default ssh username is the account name, not the qualified form
 // os/user.Current reports on domain-joined machines.

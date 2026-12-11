@@ -226,6 +226,16 @@ func warnIgnoredXDGHome(opencodeDB, sshTargets, agents bool) {
 	if data := strings.TrimSpace(os.Getenv(agentusage.XDGDataHomeEnv)); opencodeDB && data != "" && !filepath.IsAbs(data) && !filepath.IsAbs(dbName) && dbName != ":memory:" {
 		fmt.Fprintf(os.Stderr, "toktop: $%s is relative; OpenCode databases resolve from each agent's working directory\n", agentusage.XDGDataHomeEnv)
 	}
+	// The Windows data-dir probe is read only when $XDG_DATA_HOME is unset
+	// and $OPENCODE_DB is not absolute; a relative probe value is skipped
+	// there with no record, and the database is read from the next probe
+	// or the POSIX home spelling instead. Named the way IgnoredDataDirEnv
+	// resolves it, and only on that path.
+	if opencodeDB && strings.TrimSpace(os.Getenv(agentusage.XDGDataHomeEnv)) == "" && !filepath.IsAbs(dbName) && dbName != ":memory:" {
+		if name := agentusage.IgnoredDataDirEnv(); name != "" {
+			fmt.Fprintf(os.Stderr, "toktop: $%s must be an absolute path; ignoring it and reading the default data directory instead\n", name)
+		}
+	}
 	for _, e := range [...]struct {
 		name string
 		read bool
@@ -303,7 +313,19 @@ func warnMissingKimiStore() {
 // set by ordinary shells for other tools, so naming them in every plain
 // run would warn about a correct environment. Trimmed like every reader: a
 // blank value reads as unset, so it is not warned about.
-func warnUnusedEnv(bearerFlag, demo, noIngest, agents bool, nAdd, nRemote int) {
+func warnUnusedEnv(bearerFlag, demo, noIngest, agents bool, nAdd, nRemote int, needsUser ...bool) {
+	// A target without a user takes its login name from $USER/$USERNAME,
+	// then the passwd database. A set-but-unusable value is skipped by
+	// currentUser with no record, so the connection opens as the passwd
+	// account while the operator believes the exported name is in force.
+	// Named here, where the other set-but-unread variables are named, and
+	// only for a target that needs the fallback: with an explicit user, or
+	// no target, the variable is not read for a login name at all.
+	if len(needsUser) > 0 && needsUser[0] {
+		if name := remote.IgnoredUserEnv(); name != "" {
+			fmt.Fprintf(os.Stderr, "toktop: $%s is not a usable login name; ignoring it and using the account name instead\n", name)
+		}
+	}
 	if !agents {
 		for _, name := range []string{agentusage.GauntletHomeEnv, agentusage.KimiHomeEnv, agentusage.OpenCodeDBEnv} {
 			if strings.TrimSpace(os.Getenv(name)) != "" {
@@ -789,6 +811,15 @@ func knownForeignEnv() []string {
 	// reach the near-miss pass (nearMissMinLen), and the whole set is a
 	// name every shell legitimately exports.
 	names = append(names, selfupdate.TokenEnvVars()...)
+	// The Windows data-dir probes opencode's database is read under when
+	// $XDG_DATA_HOME is unset. LOCALAPPDATA reaches the near-miss pass;
+	// APPDATA at seven runes does not (nearMissMinLen), so listing it would
+	// claim a check that cannot fire.
+	for _, name := range agentusage.PlatformDataDirEnvVars() {
+		if len(name) >= nearMissMinLen {
+			names = append(names, name)
+		}
+	}
 	// The bearer chain's other name is OMNIROUTE_API_KEY: the program reads
 	// it, it is the first source a token is resolved from, and a misspelling
 	// of it falls through to the next source with nothing naming the cause.

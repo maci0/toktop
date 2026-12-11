@@ -1023,6 +1023,8 @@ completed into a subcommand name.
 | `XDG_CONFIG_HOME` | directory for the ssh trust-on-first-use host-key store (`toktop/known_hosts`; default is the platform user config directory, `~/.config` on Linux, `~/Library/Application Support` on macOS, `%AppData%` on Windows); a relative value is ignored rather than placing the store under the working directory, and is named at startup with a non-demo `ssh://` target; a run on Linux with one fails at connect |
 | `KIMI_CODE_HOME` | with `--agents`: directory under which kimi's `sessions` are read (default `~/.kimi-code`); a relative value is ignored and named at startup, and so is an absolute one with no `sessions` directory under it |
 | `SSH_AUTH_SOCK` | ssh-agent socket for `ssh://` targets; on Windows the OpenSSH named pipe is used when unset. Surrounding whitespace and a trailing newline (from `$(...)`) are stripped, the rule the other secret variables follow, since a socket named with one does not exist and the run would fall back to keys and then to a password prompt |
+| `USER` / `USERNAME` | login name for an `ssh://` target with no user, in that order; the account database is the fallback. A set value that is not a usable login name (whitespace, a control character, or a leading `-`) is ignored and named at startup when a target without a user would otherwise fall through to the account name |
+| `LOCALAPPDATA` / `APPDATA` | on Windows with `--opencode-db` and no `XDG_DATA_HOME`: data directory under which `opencode/opencode.db` is read (`LOCALAPPDATA` first, then `APPDATA`, then `~/.local/share`); a relative value is ignored and named at startup |
 | `NO_COLOR` | strips terminal styling when set to a non-empty value (honored by the terminal renderer, as usual) |
 | `TERM` | `dumb` selects the linear `--plain` text report for a text run (the drawn frame cannot paint there); `--plain=false` opts out and JSON still replaces the report |
 | `LC_ALL` / `LANG` / `LC_NUMERIC` / `LC_COLLATE` / `LC_TIME` | display locale for number formatting (decimal separator, percent placement, count digits), agent-name ordering, and clock stamps; `LC_NUMERIC` wins for numbers, `LC_COLLATE` for ordering and `LC_TIME` for clock digits, then `LC_ALL`, then `LANG`; an unparsable value falls back to the root locale rather than failing |
@@ -1050,7 +1052,7 @@ be: `GAUNTLET_HOM` is a definitions file in a directory nobody reads, and
 `OMNIROUTE_API_KY` is a gateway queried with no token, both with nothing in
 the output until now. The names checked are the table's non-`TOKTOP_*` operator exports
 (GAUNTLET_HOME, KIMI_CODE_HOME, XDG_DATA_HOME, OPENCODE_DB, XDG_CONFIG_HOME,
-GITHUB_TOKEN, GH_TOKEN, SSH_AUTH_SOCK, OMNIROUTE_API_KEY), plus the `TOKTOP_*` ones; a name closer to two of them
+GITHUB_TOKEN, GH_TOKEN, SSH_AUTH_SOCK, OMNIROUTE_API_KEY, LOCALAPPDATA), plus the `TOKTOP_*` ones; a name closer to two of them
 than to either alone is left alone rather than guessed at. `$TOKTOP_BEARER` / `$OMNIROUTE_API_KEY` without `--add` (or set to a
 blank value, which is named as ignored where another source supplies the
 token and as sending no token at all where none does),
@@ -1058,8 +1060,10 @@ token and as sending no token at all where none does),
 `--demo --no-ingest` (and no `--agents`) are named as unused, matching the flag
 warnings. Startup also names an unusable `GAUNTLET_HOME` or `KIMI_CODE_HOME`
 under `--agents`, explains a relative `XDG_DATA_HOME` while reading OpenCode's
-database, and names a relative `XDG_CONFIG_HOME` with an `ssh://` target outside
-`--demo`. Out-of-range flag values (`--interval 0`, `--interval`
+database, names a relative `XDG_CONFIG_HOME` with an `ssh://` target outside
+`--demo`, names an unusable `USER`/`USERNAME` for a target without a user, and
+names a relative Windows `LOCALAPPDATA`/`APPDATA` while reading OpenCode's
+database. Out-of-range flag values (`--interval 0`, `--interval`
 below 50ms or above 1h, negative `--probe`, `--probe` above 86400, `--frames`
 below 1 or above 180 with `--once`, an empty `--repo`, a malformed or duplicated
 `--add` or `--ingest`, an `ssh://` URL with a password, a path other than the

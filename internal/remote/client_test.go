@@ -269,6 +269,32 @@ func TestCurrentUserRejectsUnusableEnvValue(t *testing.T) {
 	}
 }
 
+func TestIgnoredUserEnv(t *testing.T) {
+	// The startup warning names the variable currentUser skips, and only
+	// that variable: the first set value decides, so a usable $USER
+	// silences a bad $USERNAME it never reaches, and a bad $USER is named
+	// even when $USERNAME would have been usable.
+	tests := []struct {
+		name, user, username, want string
+	}{
+		{name: "both unset", want: ""},
+		{name: "blank reads as unset", user: "  ", username: "", want: ""},
+		{name: "usable user silent", user: "alice", username: "bad user", want: ""},
+		{name: "bad user named", user: "bad user", username: "bob", want: "USER"},
+		{name: "bad username named when user unset", user: "", username: "bad\tname", want: "USERNAME"},
+		{name: "dash user named", user: "-alice", want: "USER"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("USER", tt.user)
+			t.Setenv("USERNAME", tt.username)
+			if got := IgnoredUserEnv(); got != tt.want {
+				t.Errorf("IgnoredUserEnv() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestBasenameLoginStripsWindowsDomain(t *testing.T) {
 	cases := map[string]string{
 		"alice":           "alice",

@@ -9,4 +9,5 @@ package agentusage
 // (openCodeDBPath) already resolved $XDG_DATA_HOME and falls back to
 // ~/.local/share, so no platform probe is needed here. Gated to sqlite
 // because the sole caller lives in opencode_sqlite.go.
-func platformDataDir() string { return "" }
+
+func platformDataDir() string { return "" } // no Windows probe to run

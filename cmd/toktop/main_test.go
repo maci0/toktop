@@ -1563,6 +1563,9 @@ func TestWarnUnusedEnv(t *testing.T) {
 		gauntlet   string
 		kimi       string
 		opencodeDB string
+		user       string
+		username   string
+		needsUser  bool
 		wantSub    string
 	}{
 		{name: "unset is silent"},
@@ -1586,6 +1589,11 @@ func TestWarnUnusedEnv(t *testing.T) {
 		{name: "kimi home with agents silent", kimi: "/tmp/k", agents: true},
 		{name: "opencode db without agents warns", opencodeDB: "/tmp/x.db", wantSub: "OPENCODE_DB"},
 		{name: "opencode db with agents silent", opencodeDB: "/tmp/x.db", agents: true},
+		{name: "unusable user with userless target warns", user: "bad user", nRemote: 1, needsUser: true, wantSub: "USER"},
+		{name: "unusable user without target silent", user: "bad user"},
+		{name: "unusable user with explicit-user target silent", user: "bad user", nRemote: 1},
+		{name: "usable user with userless target silent", user: "alice", nRemote: 1, needsUser: true},
+		{name: "unusable username named when user unset", username: "bad user", nRemote: 1, needsUser: true, wantSub: "USERNAME"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1596,8 +1604,10 @@ func TestWarnUnusedEnv(t *testing.T) {
 			t.Setenv("GAUNTLET_HOME", tt.gauntlet)
 			t.Setenv("KIMI_CODE_HOME", tt.kimi)
 			t.Setenv("OPENCODE_DB", tt.opencodeDB)
+			t.Setenv("USER", tt.user)
+			t.Setenv("USERNAME", tt.username)
 			got := captureStderr(t, func() {
-				warnUnusedEnv(tt.bearerFlag, tt.demo, tt.noIngest, tt.agents, tt.nAdd, tt.nRemote)
+				warnUnusedEnv(tt.bearerFlag, tt.demo, tt.noIngest, tt.agents, tt.nAdd, tt.nRemote, tt.needsUser)
 			})
 			if tt.wantSub == "" {
 				if got != "" {

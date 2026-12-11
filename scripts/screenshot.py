@@ -77,10 +77,15 @@ def _font_roots() -> tuple[str, ...]:
         roots += ["/Library/Fonts"]
         _append_home_root(roots, "Library", "Fonts")
     elif sys.platform == "win32":
-        windir = os.environ.get("WINDIR", "").strip() or "C:\\Windows"
+        # Absolute only, the rule the Go XDG readers apply: a relative
+        # WINDIR/LOCALAPPDATA would search fonts under the working directory
+        # and could pick up an unrelated tree that shares the name.
+        windir = os.environ.get("WINDIR", "").strip()
+        if not windir or not Path(windir).is_absolute():
+            windir = "C:\\Windows"
         roots.append(str(Path(windir) / "Fonts"))
         local = os.environ.get("LOCALAPPDATA", "").strip()
-        if local:
+        if local and Path(local).is_absolute():
             roots.append(str(Path(local) / "Microsoft" / "Windows" / "Fonts"))
         else:
             _append_home_root(

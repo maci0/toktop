@@ -209,6 +209,12 @@ Environment (a flag always wins over the variable it mirrors):
                           GH_TOKEN is the fallback; set but blank is named,
                           and carries no token
   SSH_AUTH_SOCK           ssh-agent socket for ssh:// targets
+  USER / USERNAME         login name for an ssh:// target with no user;
+                          an unusable value is ignored and named, and the
+                          account database is the fallback
+  LOCALAPPDATA / APPDATA  on Windows, where opencode's database is read
+                          when XDG_DATA_HOME is unset; a relative value
+                          is ignored and named
   NO_COLOR                recognized by the terminal renderer, as usual;
                           --no-color is its flag form for one run
   TERM                    dumb selects the linear --plain text report for a
@@ -225,7 +231,7 @@ An unrecognized TOKTOP_* name is reported as a typo at startup, and one that
 cannot take effect in the chosen mode is named rather than silently ignored. A
 name outside that prefix that is within two edits of one this build reads
 (GAUNTLET_HOME, KIMI_CODE_HOME, XDG_DATA_HOME, OPENCODE_DB, XDG_CONFIG_HOME, GITHUB_TOKEN,
-GH_TOKEN, SSH_AUTH_SOCK, OMNIROUTE_API_KEY) is named with the variable it was meant to
+GH_TOKEN, SSH_AUTH_SOCK, OMNIROUTE_API_KEY, LOCALAPPDATA) is named with the variable it was meant to
 be, since nothing claims the prefix of those and a typo in one falls back to
 a default with nothing saying so.
 See README.md for the full environment reference.
