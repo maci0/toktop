@@ -57,3 +57,19 @@ func TestReadKnownHostsFallsBackToAnOlderCopyThatParses(t *testing.T) {
 		t.Errorf("error should name the copy that parses, got: %v", err)
 	}
 }
+
+// An over-cap store is refused by name, never truncated into a parse
+// error or read as holding no pins: the read is spent on every connect,
+// so an unbounded read would grow memory for the life of the dashboard.
+func TestReadKnownHostsRefusesOverCapStore(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "known_hosts")
+	big := pinLine("h:22", "remembered") + "\n" + strings.Repeat("# pad\n", maxKnownHostsBytes/6+1)
+	if err := os.WriteFile(path, []byte(big), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readKnownHosts(path); err == nil {
+		t.Fatal("readKnownHosts accepted an over-cap store")
+	} else if !strings.Contains(err.Error(), "over") || !strings.Contains(err.Error(), path) {
+		t.Errorf("error should name the over-cap store, got: %v", err)
+	}
+}

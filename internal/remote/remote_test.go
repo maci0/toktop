@@ -628,7 +628,8 @@ func TestTOFUStoresDoNotBlockEachOther(t *testing.T) {
 
 // storeEntryFor is keyed by path, so one store's critical section never blocks
 // another's. A single process-wide mutex would make every store wait behind
-// whichever one happened to be writing.
+// whichever one happened to be writing. Entries are dropped at zero refs,
+// so a process pinning many stores does not retain a mutex per path.
 func TestStoreMutexIsPerPath(t *testing.T) {
 	dir := t.TempDir()
 	a, b := storeEntryFor(filepath.Join(dir, "a")), storeEntryFor(filepath.Join(dir, "b"))
@@ -668,6 +669,21 @@ func TestStoreMutexIsPerPath(t *testing.T) {
 		t.Fatal("holding one store's mutex blocked another store's")
 	}
 	close(release)
+
+	// Both claims released: no registry entry is retained per path.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		storeMuTableMu.Lock()
+		n := len(storeMuTable)
+		storeMuTableMu.Unlock()
+		if n == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("store registry retained %d entries after release", n)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func TestTOFUStore(t *testing.T) {

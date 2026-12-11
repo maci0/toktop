@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"os"
@@ -139,6 +140,29 @@ func acquireStoreMutex(path string) (release func()) {
 			storeMuTableMu.Unlock()
 		})
 	}
+}
+
+// maxKnownHostsBytes bounds one store read. Each record is one line per
+// pinned host; without the cap a padded store is read whole on every
+// connect and reconnect for the life of the dashboard. Past the cap the
+// store is refused, never read as holding no pins.
+const maxKnownHostsBytes = 4 << 20
+
+// readBoundedStore reads path under maxKnownHostsBytes, deferring Close.
+func readBoundedStore(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxKnownHostsBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxKnownHostsBytes {
+		return nil, fmt.Errorf("%s: over %d bytes; refusing a host-key store that large", path, maxKnownHostsBytes)
+	}
+	return b, nil
 }
 
 // The mutex only serializes this process. Two toktop processes (a dashboard
@@ -358,7 +382,7 @@ func readKnownHosts(path string) (map[string]string, error) {
 	}
 	var copyErr error
 	for i, candidate := range candidates {
-		b, err := os.ReadFile(candidate)
+		b, err := readBoundedStore(candidate)
 		if os.IsNotExist(err) {
 			continue
 		}
@@ -412,7 +436,7 @@ func withRecoveryHint(err error, path string) error {
 // toktop would then refuse is worse than no hint.
 func freshestParsedCopy(path string) (string, bool) {
 	for _, candidate := range copiesByRecency(path) {
-		b, rerr := os.ReadFile(candidate)
+		b, rerr := readBoundedStore(candidate)
 		if rerr != nil {
 			continue
 		}
@@ -905,7 +929,7 @@ func settleOperatorRestore(path string) {
 	err := lockStore(path, func() error {
 		release := acquireStoreMutex(path)
 		defer release()
-		b, err := os.ReadFile(path)
+		b, err := readBoundedStore(path)
 		if err != nil {
 			return err
 		}
@@ -964,7 +988,7 @@ func checkStoreCopy(path string) {
 		if staleStoreCopy(path) == "" {
 			return nil
 		}
-		b, err := os.ReadFile(path)
+		b, err := readBoundedStore(path)
 		if err != nil {
 			// A store that is not there has nothing to copy, and the one
 			// case this step must not act on is a store beside its copy:
@@ -1062,7 +1086,7 @@ func clearSupersededCopy(path string) {
 // the leftover of a write that landed, and so carries nothing the store does
 // not already hold.
 func supersededCopyRemovable(path string) bool {
-	b, err := os.ReadFile(path)
+	b, err := readBoundedStore(path)
 	if err != nil {
 		return false
 	}
@@ -1095,7 +1119,7 @@ func staleStoreCopy(path string) string {
 	if bak.ModTime().Before(store.ModTime()) {
 		return "the copy beside it is older than the store"
 	}
-	b, err := os.ReadFile(backupPath(path))
+	b, err := readBoundedStore(backupPath(path))
 	if err != nil {
 		return "the copy beside it cannot be read"
 	}
@@ -1109,7 +1133,7 @@ func staleStoreCopy(path string) string {
 	// newest pin: a restore from it silently re-trusts that host. Only the
 	// pins decide, so compare them; differing bytes with differing host
 	// spelling or comments still hold the same pins and cost nothing.
-	sb, err := os.ReadFile(path)
+	sb, err := readBoundedStore(path)
 	if err != nil {
 		return "the copy beside it cannot be read"
 	}

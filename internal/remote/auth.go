@@ -3,6 +3,7 @@ package remote
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -34,13 +35,26 @@ func defaultKeyPaths() []string {
 	return paths
 }
 
+// maxPrivateKeyBytes bounds one private-key read. A real key is under
+// a kilobyte; without the cap a padded key file is read whole into
+// memory on every connect and reconnect.
+const maxPrivateKeyBytes = 1 << 20
+
 // loadSigner reads one private key file. An encrypted key yields a named
 // error rather than a prompt, so a headless run never blocks; whether that
 // error aborts the auth chain or just drops the key is keyFileAuth's call.
 func loadSigner(path string) (ssh.Signer, error) {
-	b, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxPrivateKeyBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxPrivateKeyBytes {
+		return nil, fmt.Errorf("%s: over %d bytes; refusing a private key that large", filepath.Base(path), maxPrivateKeyBytes)
 	}
 	s, err := ssh.ParsePrivateKey(b)
 	if _, ok := errors.AsType[*ssh.PassphraseMissingError](err); ok {

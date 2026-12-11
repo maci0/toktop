@@ -3,6 +3,7 @@ package remote
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -344,8 +345,21 @@ var sshConfigPath = func() string {
 	return filepath.Join(home, ".ssh", "config")
 }
 
+// maxSSHConfigBytes bounds one ~/.ssh/config read, spent on every
+// connect: an ssh_config is a few hundred lines, and without the cap a
+// padded file is read whole into memory on each reconnect for the life
+// of the dashboard. One byte past the cap marks an over-cap config.
+const maxSSHConfigBytes = 4 << 20
+
 // configReader is swappable in tests.
-var configReader = func(path string) ([]byte, error) { return os.ReadFile(path) }
+var configReader = func(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, maxSSHConfigBytes+1))
+}
 
 // lookupSSHConfig finds the first Host block matching name and returns the
 // values it defines. Like OpenSSH, the first obtained value wins. A config
@@ -365,6 +379,9 @@ func lookupSSHConfig(name string) (*sshConfigEntry, error) {
 	}
 	if len(b) == 0 {
 		return nil, nil
+	}
+	if len(b) > maxSSHConfigBytes {
+		return nil, fmt.Errorf("cannot read ssh config %s: over %d bytes; refusing a config that large", core.RedactHome(path), maxSSHConfigBytes)
 	}
 	return parseSSHConfig(b, name), nil
 }
