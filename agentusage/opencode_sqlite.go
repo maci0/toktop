@@ -331,8 +331,17 @@ func (o openCodeUntimedSource) sessionsTxContexts(ctx context.Context, tx *sql.T
 
 // sessionsTxRetries fills retries with each failed step's counters, keyed
 // session id and sequence. False (already audited) means the read failed.
+//
+// The sequence is cast and scanned as nullable for the reason the crush
+// reader casts its counters: this is another program's store, and a column
+// declared INTEGER can hold NULL or a fraction (the sequenced probe above
+// checks only that the column exists, not that it is NOT NULL or integer-
+// typed). Scanning a NULL seq into an int64 fails the statement and with it
+// every bounded read of the agent for as long as the row stands, so a row
+// with no usable sequence is dropped and the rest of the store still reads,
+// the way the crush reader drops a session with no id.
 func (o openCodeUntimedSource) sessionsTxRetries(ctx context.Context, tx *sql.Tx, dirs []string, fold bool, sessionTable, untimed, kind string, retries map[string]sessionCounts) bool {
-	query := fmt.Sprintf(`SELECT session.id, m.seq,
+	query := fmt.Sprintf(`SELECT session.id, CAST(m.seq AS INTEGER),
 		COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0),
 		COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0),
 		COALESCE(CAST(MAX(CAST(%s AS REAL), 0) AS INTEGER), 0)
@@ -349,13 +358,14 @@ func (o openCodeUntimedSource) sessionsTxRetries(ctx context.Context, tx *sql.Tx
 	defer rows.Close()
 	for rows.Next() {
 		var id sql.NullString
-		var seq, output, input, thinking int64
+		var seq sql.NullInt64
+		var output, input, thinking int64
 		if err := rows.Scan(&id, &seq, &output, &input, &thinking); err != nil {
 			o.auditRead(err)
 			return false
 		}
-		if id.Valid {
-			retries[id.String+"\x00"+strconv.FormatInt(seq, 10)] = sessionCounts{output: int64(satAdd(counter64(output), counter64(thinking))), input: int64(counter64(input)), thinking: int64(counter64(thinking))}
+		if id.Valid && seq.Valid {
+			retries[id.String+"\x00"+strconv.FormatInt(seq.Int64, 10)] = sessionCounts{output: int64(satAdd(counter64(output), counter64(thinking))), input: int64(counter64(input)), thinking: int64(counter64(thinking))}
 		}
 	}
 	if err := rows.Err(); err != nil {

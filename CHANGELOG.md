@@ -63,6 +63,10 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Fixed
 
+- An opencode store holding a failed-step event with a NULL `seq` no longer
+  fails every bounded read of the agent: the retries read casts the sequence
+  and drops a row with no usable one, so the well-formed events beside it
+  still count.
 - `make bench` and `make test-alloc` now refuse a `GOFLAGS` spelled on the
   make command line: it overrode the Makefile's empty `GOFLAGS` export and
   reached the compiler, so `-gcflags` could deoptimize a benchmark figure
