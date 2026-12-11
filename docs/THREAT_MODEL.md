@@ -1089,7 +1089,9 @@ Every externally reachable input, with its code location:
     (B9), and the only one that returns script to a browser.
 13. **Site deployment** (operator-run, not CI): `make site-deploy` and
     `make site-rollback` take `.toktop-site/site.lock` and shell to
-    `bun x wrangler@4.126.0 deploy` / `rollback` inside `site/`, then poll
+    `bun run wrangler deploy` / `rollback` inside `site/` (after
+    `bun install --frozen-lockfile` installs the tree `site/bun.lock` pins
+    with per-package integrity hashes), then poll
     `https://toktop.ai/health` 6 times, 10s apart, and exit non-zero when
     the site never answers `ok`; a failed deploy names
     `make site-rollback` as the next step (Makefile, the `site-deploy` and
@@ -1304,7 +1306,9 @@ Deployment surface:
   exists to expose buries that state.
   Deployment is a local make target, not a CI job: `make site-deploy`
   takes `.toktop-site/site.lock`, records `.toktop-site/site.deployed` and the manifest of
-  what it is about to upload, runs `bun x wrangler@4.126.0 deploy` with ambient
+  what it is about to upload, installs wrangler's tree with
+  `bun install --frozen-lockfile` in `site/` and runs `bun run wrangler deploy`
+  with ambient
   Cloudflare credentials, polls
   `https://toktop.ai/health` 6 times at 10s,
   and points at `make site-rollback` on failure. It depends on `site-lint`,
@@ -1951,7 +1955,8 @@ reads as a claim about the code when it is not one.
   entry point 2 and M56; the constants in the header still hold as written
   (`maxAssetBytes` 256 MiB is a `var` in internal/selfupdate/release.go, the
   rest unchanged), and `make check-wrangler-doc` still holds because both
-  mentions of `wrangler@4.126.0 deploy` above are unchanged. SECURITY.md
+  mentions of the `bun run wrangler deploy` path above name the command the
+  recipes run. SECURITY.md
   needed no correction: it claims no exit code, no subcommand list and no
   output shape, and its two load-bearing claims (latest-release fetch,
   checksums-only verification with the unread attestation beside it) are

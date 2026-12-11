@@ -30,3 +30,12 @@ updates:
     groups:
       scripts-tooling:
         patterns: ["*"]
+
+  # site/package.json pins wrangler exactly and site/bun.lock records the
+  # integrity hash of every package in its tree, so a bump has to move both
+  # or --frozen-lockfile refuses the deploy. Dependabot's npm updater rewrites
+  # the lockfile with the manifest in one PR.
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly

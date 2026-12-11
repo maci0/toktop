@@ -157,11 +157,19 @@ error here a reader cannot catch by reading the file.
 
 ## JavaScript, site/ only
 
-The Cloudflare Worker has no dependencies and no manifest. Biome and wrangler
-run from version pins in the Makefile (`make site-lint`, `make site-deploy`), so
-a linter and a deploy tool cannot pull a tree into the repo for themselves.
-`site/wrangler.jsonc` names the compatibility date the Worker is written
-against.
+The Cloudflare Worker has no dependencies. `site/package.json` exists for
+one reason: to pin wrangler, whose tree is dozens of packages, in
+`site/bun.lock` with a sha512 integrity hash per package. The deploy
+recipes install it with `bun install --frozen-lockfile` and run the local
+bin (`bun run wrangler deploy`), because `bun x wrangler@<version>` resolves
+its own tree in a temp project and would ignore the lockfile entirely: the
+version pin alone recorded nothing about which transitive packages ran.
+Biome needs no manifest: its package is a single native binary with no
+dependencies, so its Makefile pin is the whole closure. Both pins live in
+the Makefile (`make site-lint`, `make site-deploy`) and
+`check-wrangler-doc` holds the manifest's version and the Makefile's
+together. `site/wrangler.jsonc` names the compatibility date the Worker is
+written against.
 
 ## Shell, the completion scripts only
 

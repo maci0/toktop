@@ -329,6 +329,12 @@ VERSION_OLD = version_too_old() { awk -v min="$$1" -v have="$$2" 'BEGIN { n = sp
 # Cloudflare deploy tool for site/. Deploying with whatever `wrangler` a
 # machine happens to have installed (or a bare `cf deploy`) makes the upload
 # depend on PATH, so the pin is named here and every deploy path reads it.
+# site/package.json carries the same version as its dependency, and
+# site/bun.lock records the sha512 integrity hash of every package in
+# wrangler's tree: the deploy recipes install it with --frozen-lockfile and
+# run the local bin, because `bun x wrangler@<version>` resolves its own
+# tree in a temp project and a lockfile beside it would be decoration.
+# check-wrangler-doc holds the two spellings of the pin together.
 WRANGLER    := 4.126.0
 # The Worker answers /health with `ok`; site-deploy and site-rollback poll it
 # until the site is answering `ok` at all, or give up. The body names no
@@ -1437,12 +1443,13 @@ if command -v sha256sum >/dev/null 2>&1; then sha256() { sha256sum "$$@"; }; els
 endef
 
 # CONTRIBUTING.md spells the wrangler version out in the login command an
-# operator copies, and docs/THREAT_MODEL.md names it in the deployment paths it
-# documents, so the pin lives in three files. This is that guard, the same
-# shape as the biome schema check in site-lint: a bump of WRANGLER that does
-# not move the documented command leaves an operator logging in with, and then
-# deploying, a version the tree does not test against. Deploy-only, so a
-# rollback keeps working on a tree whose docs have moved.
+# operator copies, docs/THREAT_MODEL.md names the deploy path it documents,
+# and site/package.json pins the version the lockfile installs, so the pin
+# lives in four files. This is that guard, the same shape as the biome
+# schema check in site-lint: a bump of WRANGLER that does not move the
+# documented command and the manifest leaves an operator logging in with,
+# and then deploying, a version the tree does not test against. Deploy-only,
+# so a rollback keeps working on a tree whose docs have moved.
 # ci.yml spells out go test / go vet / staticcheck instead of calling the
 # targets above, so every tag those targets pass has to be written on the
 # workflow line too. The zone tag is the one that bites: without it a test
@@ -1953,15 +1960,20 @@ check-help-docs: ## fail if a target in CONTRIBUTING.md's table is missing from 
 	fi
 
 .PHONY: check-wrangler-doc
-check-wrangler-doc: ## fail unless CONTRIBUTING.md's login command and docs/THREAT_MODEL.md's deploy path name the WRANGLER pin
+check-wrangler-doc: ## fail unless CONTRIBUTING.md's login command and docs/THREAT_MODEL.md's deploy path name the WRANGLER pin, and site/package.json carries it
 	@grep -Fq 'bun x wrangler@$(WRANGLER) login' CONTRIBUTING.md || { \
 		echo "make: CONTRIBUTING.md does not name 'bun x wrangler@$(WRANGLER) login'; the pin and the documented command must move together" >&2; \
-		echo "  the deploy path goes through 'bun x', the subcommand require-bun already checks: 'bunx' is an optional shim some installs omit beside a bare 'bun', so a documented 'bunx' command fails on those machines while the recipe runs" >&2; \
+		echo "  the login path goes through 'bun x', the subcommand require-bun already checks: 'bunx' is an optional shim some installs omit beside a bare 'bun', so a documented 'bunx' command fails on those machines while the recipe runs" >&2; \
 		exit 1; \
 	}
-	@grep -Fq 'bun x wrangler@$(WRANGLER) deploy' docs/THREAT_MODEL.md || { \
-		echo "make: docs/THREAT_MODEL.md does not name 'bun x wrangler@$(WRANGLER) deploy'; the pin and the documented command must move together" >&2; \
-		echo "  the deploy path goes through 'bun x', the subcommand require-bun already checks: 'bunx' is an optional shim some installs omit beside a bare 'bun', so a documented 'bunx' command fails on those machines while the recipe runs" >&2; \
+	@grep -Fq 'bun run wrangler deploy' docs/THREAT_MODEL.md || { \
+		echo "make: docs/THREAT_MODEL.md does not name 'bun run wrangler deploy'; the pin and the documented command must move together" >&2; \
+		echo "  the deploy path installs site/bun.lock with --frozen-lockfile and runs the local bin, because 'bun x' resolves its own tree and would ignore the lockfile: a documented 'bun x wrangler@$(WRANGLER) deploy' would fetch an unpinned tree the lockfile never saw" >&2; \
+		exit 1; \
+	}
+	@grep -Fq '"wrangler": "$(WRANGLER)"' site/package.json || { \
+		echo "make: site/package.json does not pin wrangler $(WRANGLER); the Makefile pin and the manifest must move together" >&2; \
+		echo "  the deploy recipes install --frozen-lockfile from site/bun.lock, which records the version this manifest names: a bump of $(WRANGLER) alone would deploy the lockfile's older tree while the docs name the new one" >&2; \
 		exit 1; \
 	}
 
@@ -2000,33 +2012,35 @@ check-deploy-source: ## fail unless the files 'make site-deploy' uploads are com
 .PHONY: site-deploy
 site-deploy: require-bun site-lint site-check check-wrangler-doc check-deploy-source ## gate with site-lint/site-check, deploy the site Worker at the WRANGLER pin, then wait for /health
 	@$(SITE_GUARD) \
+	(cd site && bun install --frozen-lockfile) || { echo "make site-deploy: bun install --frozen-lockfile in site/ failed, so the wrangler tree the lockfile pins did not arrive; nothing was recorded and nothing was uploaded" >&2; exit 1; }; \
 	mkdir -p $(SITE_DEPLOYED) || { echo "cannot record $(SITE_DEPLOYED) before deploying, so a run interrupted here would leave a live upload that 'make site-rollback' cannot find" >&2; exit 1; }; \
 	rm -rf $(SITE_ROLLED_BACK); \
 	$(SITE_DEPLOYINFO) || { rm -rf $(SITE_DEPLOYED) || echo "  and the record at $(SITE_DEPLOYED) could not be removed: remove it by hand (rm -rf $(SITE_DEPLOYED)), or 'make site-rollback' will undo the last deployment that did land" >&2; echo "cannot write the manifest in $(SITE_DEPLOYED); the record was cleared, so a rollback here would need the deployment list, and the audit trail of what is serving is in the Cloudflare deployment log" >&2; exit 1; }; \
-	(cd site && bun x wrangler@$(WRANGLER) deploy) || { rm -rf $(SITE_DEPLOYED) || { echo "not deployed, and the deploy record at $(SITE_DEPLOYED) could not be removed: remove it by hand (rm -rf $(SITE_DEPLOYED)), or 'make site-rollback' will undo the last deployment that did land" >&2; exit 1; }; echo "not deployed; the deploy record was removed, so 'make site-rollback' will not undo the last deployment that did land in place of this one. To roll back what is serving, follow the deployment-list steps 'make site-rollback' prints" >&2; exit 1; }; \
+	(cd site && bun run wrangler deploy) || { rm -rf $(SITE_DEPLOYED) || { echo "not deployed, and the deploy record at $(SITE_DEPLOYED) could not be removed: remove it by hand (rm -rf $(SITE_DEPLOYED)), or 'make site-rollback' will undo the last deployment that did land" >&2; exit 1; }; echo "not deployed; the deploy record was removed, so 'make site-rollback' will not undo the last deployment that did land in place of this one. To roll back what is serving, follow the deployment-list steps 'make site-rollback' prints" >&2; exit 1; }; \
 	wait_for_site || { echo "deploy finished but the site is not serving; roll back with 'make site-rollback'" >&2; exit 1; }
 
 .PHONY: site-rollback
 site-rollback: require-bun ## roll the site Worker back to the version before the last deploy, then wait for /health
 	@$(SITE_GUARD) \
+	(cd site && bun install --frozen-lockfile) || { echo "make site-rollback: bun install --frozen-lockfile in site/ failed, so the wrangler tree the lockfile pins did not arrive; the deploy record is untouched and the rollback did not run" >&2; exit 1; }; \
 	if [ ! -d $(SITE_DEPLOYED) ] && [ -d $(SITE_ROLLED_BACK) ]; then \
 		echo "nothing to roll back: $(SITE_ROLLED_BACK) records a rollback this tree already did, and it is the only record of one"; \
 		echo "'wrangler rollback' with no version undoes the most recent deployment whoever shipped it, so a second run here would roll back that rollback and put the version you just undid back on the site"; \
-		echo "to recover from this machine anyway, check the deployment list in the Cloudflare dashboard for what the deploy before this one was, then run 'cd site && bun x wrangler@$(WRANGLER) rollback' once, or check out the commit that served correctly and run 'make site-deploy' from it"; \
+		echo "to recover from this machine anyway, check the deployment list in the Cloudflare dashboard for what the deploy before this one was, then run 'cd site && bun run wrangler rollback' once (after 'bun install --frozen-lockfile' there), or check out the commit that served correctly and run 'make site-deploy' from it"; \
 		exit 0; \
 	fi; \
 	if [ ! -d $(SITE_DEPLOYED) ]; then \
 		echo "nothing to roll back, and NO ROLLBACK FROM THIS TREE IS ON RECORD: $(SITE_DEPLOYED) is absent, so this machine did not deploy what is serving (or deploys a different checkout than the one running this)" >&2; \
 		echo "'wrangler rollback' with no version undoes the most recent deployment whoever shipped it, and that is the only undo the platform has. A wrong rollback puts the broken version back, so read the deployment list in the Cloudflare dashboard first and check what the deploy before the most recent one was:" >&2; \
-		echo "  cd site && bun x wrangler@$(WRANGLER) deployments list" >&2; \
-		echo "  cd site && bun x wrangler@$(WRANGLER) rollback \[<version-id>\]   # once, on a version you have just read there" >&2; \
+		echo "  cd site && bun run wrangler deployments list" >&2; \
+		echo "  cd site && bun run wrangler rollback [<version-id>]   # once, on a version you have just read there" >&2; \
 		echo "or check out the commit that served correctly and run 'make site-deploy' from it" >&2; \
 		echo "(a rollback this tree did leave $(SITE_ROLLED_BACK) behind, and then the undo above would be the second)" >&2; \
 		exit 2; \
 	fi; \
 	rm -rf $(SITE_ROLLED_BACK) || { echo "cannot clear $(SITE_ROLLED_BACK); the deploy it holds was already undone once, so a rollback from here would undo this one as well" >&2; exit 1; }; \
 	mv $(SITE_DEPLOYED) $(SITE_ROLLED_BACK) || { echo "cannot move $(SITE_DEPLOYED) aside; no rollback has run, so 'make site-rollback' is still the right next step" >&2; exit 1; }; \
-	(cd site && bun x wrangler@$(WRANGLER) rollback) || { \
+	(cd site && bun run wrangler rollback) || { \
 		if mv $(SITE_ROLLED_BACK) $(SITE_DEPLOYED) 2>/dev/null; then \
 			echo "not rolled back; $(SITE_DEPLOYED) is back in place, so 'make site-rollback' can retry the undo" >&2; \
 		else \
@@ -2098,11 +2112,11 @@ site-rollback: require-bun ## roll the site Worker back to the version before th
 check-site-records: ## fail unless site-deploy records the deploy before calling wrangler and site-rollback consumes it before calling wrangler
 	@block() { awk '/^site-deploy:/ { inrecipes = 1 } /^\.PHONY: check-site-records/ { inrecipes = 0 } inrecipes && /^\t/ { print }' $(MAKEFILE_LIST); }; \
 	deploy_mark=$$(block | grep -F -n 'mkdir -p $$(SITE_DEPLOYED)' | head -1 | cut -d: -f1); \
-	deploy_call=$$(block | grep -F -n 'wrangler@$$(WRANGLER) deploy)' | head -1 | cut -d: -f1); \
+	deploy_call=$$(block | grep -F -n 'bun run wrangler deploy)' | head -1 | cut -d: -f1); \
 	deploy_clear=$$(block | grep -F -n '|| { rm -rf $$(SITE_DEPLOYED)' | awk -F: -v c="$$deploy_call" '$$1 >= c { print $$1; exit }'); \
 	deploy_poll=$$(block | grep -F -n 'wait_for_site' | head -1 | cut -d: -f1); \
 	rollback_move=$$(block | grep -F -n 'mv $$(SITE_DEPLOYED)' | head -1 | cut -d: -f1); \
-	rollback_call=$$(block | grep -F -n 'wrangler@$$(WRANGLER) rollback)' | head -1 | cut -d: -f1); \
+	rollback_call=$$(block | grep -F -n 'bun run wrangler rollback)' | head -1 | cut -d: -f1); \
 	rollback_restore=$$(block | grep -F -n 'mv $$(SITE_ROLLED_BACK) $$(SITE_DEPLOYED)' | head -1 | cut -d: -f1); \
 	rollback_restores=$$(block | grep -c 'mv \$$(SITE_ROLLED_BACK).*2>/dev/null'); \
 	rollback_poll=$$(block | grep -F -n 'wait_for_site' | tail -1 | cut -d: -f1); \
