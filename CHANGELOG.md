@@ -144,6 +144,13 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   binary, so the lint no longer fails with `bunx: command not found` on a
   machine whose `bun` passes `require-bun`. The tool-pin gate reads the
   `bun x` spelling the same way it read `bunx`.
+- A host key pinned on first use now names its backup copy
+  (`known_hosts.bak`) on the `first use of ... pinned to ...` line, with the
+  reminder to copy it out of the store's directory. The backup has always
+  sat beside the store, so a lost config directory took the pins and their
+  only copy together and the next connect re-trusted on first contact with
+  no pointer to the copy that could have been taken out; a remembered key
+  and a refused changed key name no backup.
 - `make test-alloc` now runs on the bare invocation: it refused the global
   `RACE` default of 1, so the documented command failed before testing
   anything. An explicit `RACE=1` is still refused.

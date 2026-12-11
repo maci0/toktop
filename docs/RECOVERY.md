@@ -304,6 +304,31 @@ or restore the directory from whatever backs it up. Deleting the store is a
 deliberate way to do exactly that, and the next connect pins each host again
 and says so on stderr.
 
+## The backup beside the store shares its failure domain
+
+`known_hosts.bak` is the only backup toktop makes, and it sits in the same
+directory as the store, under the same permissions and the same credential:
+losing the config directory (a reset, a cleanup sweep, a lost disk, a sync
+that drops the directory) takes both, and every host is then re-trusted on
+first contact with nothing but the fingerprint line to judge it by. That is
+the accepted loss for a second copy beside the store; it covers an
+interrupted write and a damaged store, not a lost directory.
+
+The first-use line names the backup at the moment a pin lands, so the copy
+can be taken out of that domain while the operator is still looking at it:
+
+```sh
+cp "$store/known_hosts.bak" ~/backups/known_hosts.bak
+```
+
+Restore from the out-of-domain copy only into a store toktop is refusing or a
+store that is gone, never over a store that parses: a copy predating the last
+write is missing pins, and restoring it over a live store silently re-trusts
+the hosts it predates (see "Restoring a store that is present but damaged"
+above). Keep the off-machine copy on the same schedule as the config
+directory itself, and verify it the way "Verifying a restore" verifies a
+restored store.
+
 ## Restoring a store that is present but damaged
 
 A store that an interrupted write left missing is read back from a copy on its
