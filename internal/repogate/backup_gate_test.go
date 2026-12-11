@@ -283,3 +283,76 @@ func TestTheDocumentedBackupLeavesTheFailureDomain(t *testing.T) {
 			"an archive the credential holding the store can delete is not a backup")
 	}
 }
+
+// A backup name with only the date in it overwrites the day's earlier archive
+// in place, and a backup killed mid-write leaves a truncated archive at the
+// one path the restore names: the copy the operator kept is gone either way,
+// and nothing on the other side of either failure says so. The section is
+// therefore held to a timestamped name built under a staging path and renamed
+// into place, and to a verify step that refuses a missing or empty archive
+// before it lists anything, since an empty file lists as an empty archive
+// rather than as no backup at all.
+func TestTheDocumentedBackupCannotOverwriteOrVanishMidWrite(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join(moduleRoot, filepath.FromSlash(recoveryTable)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(doc)
+	idx := strings.Index(body, "## Backing the store up")
+	if idx < 0 {
+		t.Fatal("the backup section is missing")
+	}
+	section, _, ok := strings.Cut(body[idx:], "\n## ")
+	if !ok {
+		t.Fatal("the backup section has no following section to bound it")
+	}
+	for _, bad := range []string{"toktop-store-$(date +%F).tgz", "toktop-store-YYYY-MM-DD.tgz"} {
+		if strings.Contains(section, bad) {
+			t.Errorf("the backup section names the archive %q: a date-only name overwrites "+
+				"the same day's earlier archive in place, and a backup killed mid-write "+
+				"leaves a truncated archive at the path the restore names", bad)
+		}
+	}
+	for _, want := range []struct{ what, line string }{
+		{"a timestamped archive name", "toktop-store-$(date '+%F-%H%M%S').tgz"},
+		{"the archive built under a staging name", `staging="$archive.tmp.$$"`},
+		{"the staging archive renamed into place", `mv "$staging" "$archive"`},
+		{"the backup step naming the archive it wrote", `echo "backup: $archive"`},
+		{"a guard against a missing or empty archive", `test -s "$archive"`},
+	} {
+		if !strings.Contains(section, want.line) {
+			t.Errorf("the backup section is missing %s (%q): a backup that can overwrite "+
+				"the day's earlier archive or vanish mid-write is indistinguishable "+
+				"from one that never ran until the loss", want.what, want.line)
+		}
+	}
+	if strings.Contains(body, "toktop-store-YYYY-MM-DD.tgz") {
+		t.Errorf("%s still restores from a guessed date name: the restore has to unpack "+
+			"the archive the backup step named, not one reconstructed from today", recoveryTable)
+	}
+}
+
+// The restore that picks between the store's copies lists them newest first.
+// The GNU-only time-style spelling is rejected by BSD ls outright, so on
+// macOS, a platform the store lives on, the documented listing itself fails
+// before any copy can be chosen. The section is held to the portable sort,
+// which is the same order readKnownHosts reads in, on both spellings.
+func TestTheDocumentedCopyListingRunsOnEveryPlatform(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join(moduleRoot, filepath.FromSlash(recoveryTable)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(doc)
+	for _, bad := range []string{"--time" + "-style"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("%s lists the store copies with %q: that spelling is GNU ls only, "+
+				"so the first step of the restore fails on macOS before a copy can be "+
+				"chosen; ls -lt sorts newest first on GNU and BSD alike", recoveryTable, bad)
+		}
+	}
+	if !strings.Contains(body, `ls -lt "$store/known_hosts.bak"`) {
+		t.Errorf("%s names no portable newest-first listing of the store copies: the copy a "+
+			"restore reads is the newer of the two, and the operator has to be able to "+
+			"see which that is on every platform the store lives on", recoveryTable)
+	}
+}

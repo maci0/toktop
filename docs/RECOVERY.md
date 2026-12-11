@@ -137,8 +137,18 @@ file from a live write is likewise evidence about nothing.
 store=~/.config/toktop        # or $XDG_CONFIG_HOME/toktop
 backup_dir=/media/you/backup  # a path outside the store's failure domain, below
 mkdir -p "$backup_dir"
-tar -czf "$backup_dir/toktop-store-$(date +%F).tgz" -C "$(dirname "$store")" \
-  --exclude 'toktop/known_hosts.lock' --exclude 'toktop/.known_hosts-*' toktop
+# A timestamped name, not just the date: a second backup taken the same day
+# would otherwise overwrite the first archive in place, and a backup killed
+# mid-write leaves a truncated archive at the only path the restore below
+# names. The archive is built under a staging name and renamed into place,
+# so the dated path is either the whole new archive or the old one untouched.
+# `date +%F-%H%M%S` is POSIX `date` (GNU and BSD alike); the `+` spelling
+# keeps the format operand from reading as a flag on either.
+archive="$backup_dir/toktop-store-$(date '+%F-%H%M%S').tgz"
+staging="$archive.tmp.$$"
+tar -czf "$staging" -C "$(dirname "$store")" \
+  --exclude 'toktop/known_hosts.lock' --exclude 'toktop/.known_hosts-*' toktop \
+  && mv "$staging" "$archive" && echo "backup: $archive"
 ```
 
 The archive has to leave the failure domain it covers, so `$backup_dir` is not
@@ -158,16 +168,27 @@ are checked, not only `known_hosts`: a damaged store is restored from
 `known_hosts.bak` ([Restoring a store that is present but
 damaged](#restoring-a-store-that-is-present-but-damaged)), so an archive whose
 copy does not parse verifies clean and restores nothing. Name the archive the
-backup step wrote (its `$(date +%F)` in a later shell is a new date, and a
-missing file lists as an empty archive here rather than as an error):
+backup step wrote (the timestamp in a later shell is a new one, and a missing
+file lists as an empty archive here rather than as an error, so the name has
+to be the `backup:` line the backup step printed, not a pattern guessed at
+the date):
 
 ```sh
-archive="$backup_dir/toktop-store-YYYY-MM-DD.tgz"   # the name the backup step wrote
+archive="$backup_dir/toktop-store-YYYY-MM-DD-HHMMSS.tgz"  # the name the backup step wrote
+test -s "$archive" || { echo "no archive at $archive; re-run the backup step" >&2; exit 1; }
 tar -tzf "$archive"                              # names toktop/known_hosts and toktop/known_hosts.bak
 tmp=$(mktemp -d) && tar -xzf "$archive" -C "$tmp" \
   && ssh-keygen -l -f "$tmp/toktop/known_hosts" \
-  && ssh-keygen -l -f "$tmp/toktop/known_hosts.bak"; rm -rf "$tmp"
+  && ssh-keygen -l -f "$tmp/toktop/known_hosts.bak"
+s=$?; rm -rf "$tmp"; test $s -eq 0 || exit $s
 ```
+
+The `test -s` is the guard the listing cannot give: a name that does not
+exist makes `tar -tzf` error, but an empty file at that name lists as an
+empty archive and reads as a backup that holds nothing rather than no backup
+at all. A verify that stops at the listing leaves the second `ssh-keygen` —
+the copy a damaged store is restored from — unchecked, so the chain above
+runs to the end or fails, and says which archive it was checking.
 
 The fingerprints it prints are the pins the operator had when the copy was
 taken. Compare them against what each host presents today: a host rebuilt in
@@ -178,7 +199,7 @@ To put the directory back after a loss, unpack the archive where the store
 lives and let the next run settle it:
 
 ```sh
-tar -xzf "$backup_dir/toktop-store-YYYY-MM-DD.tgz" -C "$(dirname "$store")"
+tar -xzf "$archive" -C "$(dirname "$store")"   # the archive variable the verify step set
 toktop --version    # any run reaches the store's startup pass
 ```
 
@@ -200,10 +221,20 @@ assuming `~/.config` (macOS `~/Library/Application Support/toktop`, Windows
 
 ```sh
 store=~/.config/toktop        # or $XDG_CONFIG_HOME/toktop
-ls -t --time-style=long-iso "$store/known_hosts.bak" \
-                     "$store/known_hosts.displaced"
+ls -lt "$store/known_hosts.bak" "$store/known_hosts.displaced"
 cp "$store/known_hosts.bak" "$store/known_hosts"
 ```
+
+`ls -lt` sorts newest first on GNU and BSD `ls` alike, so the first line
+named is the copy `readKnownHosts` itself would read first
+(`copiesByRecency`). The GNU-only long-option spelling for the time column
+is rejected by BSD `ls` outright, so on macOS the listing above is the one
+that runs; on a host where the only copy is the `.displaced` one the
+listing has to run before any `cp` at all, which is what the portable sort
+keeps true everywhere the store lives. On Windows,
+in PowerShell, the same order is
+`Get-ChildItem "$store\known_hosts.bak", "$store\known_hosts.displaced" | Sort-Object LastWriteTime -Descending`,
+and the copy is put back with `Copy-Item`.
 
 `known_hosts.bak` is the copy to copy unless the listing says otherwise: every
 write of the store refreshes it, and `known_hosts.displaced` is what a killed
