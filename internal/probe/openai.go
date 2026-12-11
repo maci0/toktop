@@ -2,6 +2,7 @@ package probe
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -50,12 +51,12 @@ func probeOpenAI(ctx context.Context, r Request, s *core.ProbeSample, idemKey st
 			break
 		}
 		frames++
-		line := strings.TrimSpace(sc.Text())
-		payload, ok := openaiFrame(line)
+		line := bytes.TrimSpace(sc.Bytes())
+		payload, ok := openaiFrameBytes(line)
 		if !ok {
 			continue
 		}
-		if payload == "[DONE]" {
+		if bytes.Equal(payload, []byte("[DONE]")) {
 			break
 		}
 		var chunk openaiChunk
@@ -64,7 +65,7 @@ func probeOpenAI(ctx context.Context, r Request, s *core.ProbeSample, idemKey st
 		// if they were the whole generation, so the sample would report a
 		// short, plausible measurement with OK set. Same reasoning as the SSE
 		// error event below.
-		if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
+		if err := json.Unmarshal(payload, &chunk); err != nil {
 			return 0, ttft, fmt.Errorf("decode stream frame: %w", err)
 		}
 		// llama.cpp, LiteLLM and other gateways emit SSE error events with
@@ -451,14 +452,27 @@ type openaiChunk struct {
 // reporting one would hand the caller an empty string, which it decodes and
 // fails the whole probe over.
 func openaiFrame(line string) (payload string, ok bool) {
-	if strings.HasPrefix(line, "data:") {
-		payload = strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-	} else if strings.HasPrefix(line, "{") {
-		payload = line
-	} else {
+	p, ok := openaiFrameBytes([]byte(line))
+	if !ok {
 		return "", false
 	}
-	return payload, payload != ""
+	return string(p), true
+}
+
+// openaiFrameBytes is openaiFrame on the scanner's []byte: it slices the
+// line instead of copying it (sc.Text() then []byte(payload) copied every
+// frame twice before this). bytes.TrimSpace on the payload matches
+// strings.TrimSpace on the string form, including a line that is only
+// "data:" plus spaces, which yields no payload.
+func openaiFrameBytes(line []byte) (payload []byte, ok bool) {
+	if bytes.HasPrefix(line, []byte("data:")) {
+		payload = bytes.TrimSpace(line[len("data:"):])
+	} else if len(line) > 0 && line[0] == '{' {
+		payload = line
+	} else {
+		return nil, false
+	}
+	return payload, len(payload) != 0
 }
 
 // jsonNotStream reports whether a Content-Type names a plain JSON body rather

@@ -281,16 +281,38 @@ func (c *versionCache) fresh(now time.Time) (string, bool) {
 	return c.val, true
 }
 
+// versionBodyMax bounds one version-probe body read. extractVersionField
+// returns at most versionCap graphemes, and the JSON shapes it accepts
+// (flat {"version":…} or one nested backend_version_info/server_info/
+// versions object) hold that value within a few hundred bytes of the
+// document the engines actually serve; getText's 8 MiB textCap sized the
+// probe buffers for /metrics scrapes, not for a 128-grapheme version
+// string, so a hostile or wedged engine answering /version with 8 MiB
+// forced an 8 MiB allocation and copy on every probe (every versionRetry
+// on a miss, every versionRefresh on a hit) to keep the first 128
+// graphemes. Past this bound the body is refused whole, the way getText
+// refuses a body past textCap, so a version buried past it reads as no
+// version rather than as a truncated one. The bound is generous over the
+// accepted shapes: the longest nest is {"backend_version_info":{
+// "sglang_version":"<128 graphemes>"}} plus engine padding, well under
+// 4 KiB even counting escaped \uXXXX spellings of every grapheme.
+const versionBodyMax = 4 << 10
+
 // probe asks the engine's known version endpoints in turn and reports the
 // first usable answer. Every request is bounded by ctx, so a chain against a
 // wedged engine costs the caller's budget and not more.
 func (c *versionCache) probe(ctx context.Context, base string) (string, bool) {
 	for _, path := range []string{"/api/version", "/version", "/get_server_info"} {
-		text, err := getText(ctx, httpClient, base+path)
+		resp, err := get(ctx, httpClient, base+path)
 		if err != nil {
 			continue
 		}
-		if val := extractVersionField(text); val != "" {
+		b, err := io.ReadAll(io.LimitReader(resp.Body, versionBodyMax+1))
+		bearer.DrainAndClose(resp.Body)
+		if err != nil || len(b) > versionBodyMax {
+			continue
+		}
+		if val := extractVersionField(string(b)); val != "" {
 			return val, true
 		}
 	}
@@ -321,19 +343,46 @@ func capVersion(s string) string {
 // extractVersionField pulls a "version" member out of JSON-ish bodies.
 func extractVersionField(body string) string {
 	trimmed := strings.TrimSpace(body)
-	var doc map[string]any
-	if json.Unmarshal([]byte(trimmed), &doc) == nil {
-		for _, key := range []string{"version", "Version"} {
-			if s, ok := doc[key].(string); ok && s != "" {
-				return capVersion(s)
-			}
+	// Typed decode in place of map[string]any: the generic tree boxed a
+	// value per member and copied the whole body through []byte(trimmed)
+	// on every probe, to read one string of at most versionCap graphemes.
+	// The typed shape decodes directly off the string's bytes (json.Unmarshal
+	// takes []byte, so the conversion below is the one copy left, of the
+	// versionBodyMax-bounded probe body) and allocates only for the
+	// members present. Fields the typed shape does not model are skipped
+	// by the decoder, which is the same reading the map gave: a nested
+	// "version" object, a non-string version, or trailing junk all fall
+	// through to the plain-text reject below exactly as before, because a
+	// body that fails to decode as this shape, or that decodes with no
+	// usable member, yields "" here rather than the prose branch — the
+	// trimmed body starting with '{' never reaches it, and a bare quoted
+	// or plain version never decodes as an object at all.
+	if len(trimmed) > 0 && trimmed[0] == '{' {
+		type nested struct {
+			Version       *string `json:"version"`
+			SglangVersion *string `json:"sglang_version"`
+			VllmVersion   *string `json:"vllm_version"`
 		}
-		// nested (SGLang get_server_info)
-		for _, sub := range []string{"backend_version_info", "server_info", "versions"} {
-			if inner, ok := doc[sub].(map[string]any); ok {
-				for _, key := range []string{"version", "sglang_version", "vllm_version"} {
-					if s, ok := inner[key].(string); ok && s != "" {
-						return capVersion(s)
+		var doc struct {
+			Version            *string `json:"version"`
+			VersionCap         *string `json:"Version"`
+			BackendVersionInfo *nested `json:"backend_version_info"`
+			ServerInfo         *nested `json:"server_info"`
+			Versions           *nested `json:"versions"`
+		}
+		if json.Unmarshal([]byte(trimmed), &doc) == nil {
+			for _, s := range []*string{doc.Version, doc.VersionCap} {
+				if s != nil && *s != "" {
+					return capVersion(*s)
+				}
+			}
+			for _, inner := range []*nested{doc.BackendVersionInfo, doc.ServerInfo, doc.Versions} {
+				if inner == nil {
+					continue
+				}
+				for _, s := range []*string{inner.Version, inner.SglangVersion, inner.VllmVersion} {
+					if s != nil && *s != "" {
+						return capVersion(*s)
 					}
 				}
 			}
