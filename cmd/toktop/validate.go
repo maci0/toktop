@@ -405,7 +405,7 @@ func parseOrigin(s string) (time.Time, error) {
 	}
 	if secs, ok := bareUnixSeconds(s); ok {
 		at := time.Unix(secs, 0).UTC()
-		if y := at.Year(); y < 0 || y > 9999 {
+		if y := at.Year(); y < 0 || y > 9999 || at.IsZero() {
 			return time.Time{}, fmt.Errorf("--origin must be an RFC3339 instant or Unix seconds, got %q", s)
 		}
 		return at, nil
@@ -434,6 +434,14 @@ func parseOrigin(s string) (time.Time, error) {
 	// live runs rendering a year no other mode could print, and the JSON
 	// report dying at render time with exit 1 instead of this usage error.
 	if y := at.UTC().Year(); y < 0 || y > 9999 {
+		return time.Time{}, fmt.Errorf("--origin must be an RFC3339 instant or Unix seconds, got %q", s)
+	}
+	// The zero instant (0001-01-01T00:00:00Z in any offset spelling) is
+	// the sentinel every origin consumer reads as "no origin pinned": a
+	// run given it here would silently replay on the wall clock, and
+	// requireSeededOrigin would refuse a seeded run that named it, so
+	// refuse it loudly like the out-of-range years above.
+	if at.UTC().IsZero() {
 		return time.Time{}, fmt.Errorf("--origin must be an RFC3339 instant or Unix seconds, got %q", s)
 	}
 	return at, nil
