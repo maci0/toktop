@@ -330,11 +330,18 @@ func ExampleWatcher_SetPacer() {
 		return
 	}
 	pace := agentusage.NewVirtualPacer()
+	var mu sync.Mutex
 	now := time.Date(2026, time.March, 1, 9, 0, 0, 0, time.UTC)
 	// The injected clock is the driver's: it must advance with each Fire,
 	// or passes stamped at one instant reuse the listing cached at attach
-	// (rescanEvery) and never see the file this example creates.
-	w.SetNow(func() time.Time { return now })
+	// (rescanEvery) and never see the file this example creates. The clock
+	// runs on the Run goroutine while the driver advances it here, so both
+	// sides take mu: an unsynchronized advance races the stamp read.
+	w.SetNow(func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return now
+	})
 	w.SetPacer(pace)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -374,8 +381,11 @@ func ExampleWatcher_SetPacer() {
 		}
 		// Step past the listing-cache window (rescanEvery) so the pass
 		// re-walks the store instead of reusing the attach listing.
+		mu.Lock()
 		now = now.Add(5 * agentusage.DefaultPollInterval)
-		pace.Fire(now)
+		advanced := now
+		mu.Unlock()
+		pace.Fire(advanced)
 		fmt.Println(<-seen)
 	}
 	cancel()
