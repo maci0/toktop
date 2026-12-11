@@ -296,13 +296,13 @@ jobs:
         # Race tests need cgo; do not inherit the workflow CGO_ENABLED=0.
         env:
           CGO_ENABLED: "1"
-        run: go test -mod=readonly -tags timetzdata -race -shuffle=on ./...
+        run: go test -mod=readonly -tags timetzdata -race -shuffle=on -count=1 ./...
       # The sqlite tag links a database driver for crush and opencode, so
       # both halves of that gate have their own tests and both must pass.
       - name: test (sqlite build)
         env:
           CGO_ENABLED: "1"
-        run: go test -mod=readonly -tags "sqlite timetzdata" -race -shuffle=on ./agentusage/... ./internal/agentwatch/...
+        run: go test -mod=readonly -tags "sqlite timetzdata" -race -shuffle=on -count=1 ./agentusage/... ./internal/agentwatch/...
       # The repogate screenshot tests render through scripts/screenshot.py,
       # which needs pyte/wcwidth/pillow from scripts/requirements.txt. That
       # closure rides scripts/requirements-dev.txt into the scripts-env this
@@ -339,9 +339,40 @@ jobs:
           make scripts-env
       - name: run the screenshot gate (linux only)
         if: runner.os == 'Linux'
-        # -v: without it a font-less leg reports ok with every render
-        # test skipped and no line in the log saying so.
-        run: go test -mod=readonly -tags timetzdata -race -shuffle=on -v -run 'TestScreenshot' ./internal/repogate/
+        # -v with the PASS/SKIP census: without it a font-less leg reports
+        # ok with every render test skipped and exits 0, the only run of
+        # these tests CI ever does reading as coverage it never gave. The
+        # steps above build the pinned scripts env, so no TestScreenshot
+        # test may skip here except TestScreenshotFallsBackPerCharacter,
+        # whose only skip on a runner image is a font set with no CJK
+        # fallback face at all; that skip is named in the step output and
+        # as a warning annotation rather than read as coverage, and any
+        # other skip or a missing PASS fails the step naming the line.
+        run: |
+          out=$(go test -mod=readonly -tags timetzdata -race -shuffle=on -count=1 -v -run 'TestScreenshot' ./internal/repogate/ 2>&1) || { printf '%s\n' "$out"; exit 1; }
+          printf '%s\n' "$out"
+          for name in TestScreenshotColourMapping TestScreenshotMeasuresRowsInDisplayColumns TestScreenshotHonorsAnExplicitColumnCount TestScreenshotRefusesUnboundedGeometry; do
+            # TestScreenshotFallsBackPerCharacter is counted by the SKIP
+            # census below instead: its only skip here is a font set with
+            # no CJK fallback face, which the census names as a warning.
+            rights=$(printf '%s\n' "$out" | grep -c -- "--- PASS: $name" || true)
+            if [ "$rights" != "1" ]; then
+              echo "ci.yml screenshot gate: $name did not pass exactly once (found $rights); a skipped or missing render test reads as coverage in the step above, so refuse rather than pass:" >&2
+              printf '%s\n' "$out" | grep -- "--- SKIP: $name" >&2 || true
+              exit 1
+            fi
+          done
+          if printf '%s\n' "$out" | grep -q -- '--- SKIP: TestScreenshot'; then
+            if printf '%s\n' "$out" | grep -v -- '--- SKIP: TestScreenshotFallsBackPerCharacter' | grep -q -- '--- SKIP: TestScreenshot'; then
+              echo "ci.yml screenshot gate: a TestScreenshot test other than the" >&2
+              echo "no-fallback-face case skipped, so this leg rendered nothing for it; the steps above install the pinned scripts env, so a skip here is a missing prerequisite, not coverage:" >&2
+              printf '%s\n' "$out" | grep -- '--- SKIP: TestScreenshot' >&2
+              exit 1
+            fi
+            echo "ci.yml screenshot gate: TestScreenshotFallsBackPerCharacter skipped:"
+            echo "this image's font set has no CJK fallback face, so per-character fallback coverage did not run here (every other render test ran and passed)"
+            echo "::warning::TestScreenshotFallsBackPerCharacter skipped on this leg (no CJK fallback face in the image); per-character fallback coverage did not run"
+          fi
       # The allocation budgets assert on the shipped (uninstrumented)
       # allocator only: the -race runs above and the -asan run below skip
       # every budget test, because an instrumented allocator counts its own

@@ -77,6 +77,20 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   manifest's `dirty:` line also reads `unknown` instead of `false` when
   there is no git checkout to ask, so a source-export build no longer
   claims a clean tree nothing checked.
+- The gate's test runs (`make test`, `make test-pkg`, `make test-asan`,
+  `make ci`, the coverage and allocation-budget runs, and the go test
+  legs spelled out in the CI workflows) now carry `-count=1`, so the go
+  command's test cache cannot answer with a stored pass without executing
+  the tests: the cache keys on the test binary and flags, not on
+  `scripts/screenshot.py`, the scripts-env packages, a shell binary, git
+  history or the checkout's own files that tests read, so an edit there
+  passed from cache while the run rendered, parsed and diffed nothing.
+  `check-test-flags` and `check-ci-tags` refuse a gate line without it,
+  pinned by `TestGateRunsRefuseCachedVerdicts`. The CI screenshot step
+  also refuses a `TestScreenshot` test that skips (a missing prerequisite
+  after the pinned scripts env is built, not coverage) and warns by name
+  on the one no-CJK-fallback-face skip, pinned by
+  `TestScreenshotGateRefusesSilentSkips`.
 - `make bench` and `make test-alloc` now refuse a `GOFLAGS` spelled on the
   make command line: it overrode the Makefile's empty `GOFLAGS` export and
   reached the compiler, so `-gcflags` could deoptimize a benchmark figure

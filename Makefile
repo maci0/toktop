@@ -918,8 +918,8 @@ NEEDS_SCRIPTS_ENV = $(if $(filter ./... ./internal/repogate/... ./internal/repog
 test: ## run all tests shuffled (both sqlite tag halves); RACE=0 skips -race
 	@$(MAKE) --no-print-directory scripts-env
 	@if [ "$(RACE)" != "0" ]; then $(call NEED_CC,go test -race,$(RACE_CC_HINT)); fi
-	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(GOTAGS_BARE) $(race_flag)-shuffle=on ./...
-	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(GOTAGS) $(race_flag)-shuffle=on $(SQLITE_PKGS)
+	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(GOTAGS_BARE) $(race_flag)-shuffle=on -count=1 ./...
+	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(GOTAGS) $(race_flag)-shuffle=on -count=1 $(SQLITE_PKGS)
 
 # The address sanitizer, over both halves of the sqlite tag gate. The race
 # detector and -asan are mutually exclusive, so this is a target and not a
@@ -957,8 +957,8 @@ test-asan: ## run all tests under the address sanitizer (needs cgo; not combinab
 	@$(call NEED_CC,go test -asan,)
 	@echo "make test-asan: allocation-budget tests skip themselves under -asan (their counts read the sanitizer's allocator); make test-alloc asserts them uninstrumented"
 	@$(MAKE) --no-print-directory scripts-env
-	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS_BARE) -asan -shuffle=on ./...
-	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS) -asan -shuffle=on $(SQLITE_PKGS)
+	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS_BARE) -asan -shuffle=on -count=1 ./...
+	CGO_ENABLED=1 $(GO) test -mod=readonly $(GOTAGS) -asan -shuffle=on -count=1 $(SQLITE_PKGS)
 
 # The allocation budgets, asserted on the allocator that ships. The default
 # `make test` is `-race` and `test-asan` above is `-asan`; both instrument
@@ -986,7 +986,7 @@ test-alloc: ## run the allocation-budget tests on the shipped (uninstrumented) a
 		grep -rq "func $$name(t \*testing\.T)" internal/ || { echo "make test-alloc: $$name is named here but no such test exists in internal/; a renamed budget test would drop out of the -run regexp and read as a pass with nothing asserted" >&2; exit 1; }; \
 	done; \
 	listed=$$(CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(ZONE_TAG)" -list '$(ALLOC_BUDGET_TESTS)' $(ALLOC_BUDGET_PKGS) 2>/dev/null | grep -cE '^Test' || true); \
-	out=$$(CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(ZONE_TAG)" -run '$(ALLOC_BUDGET_TESTS)' -shuffle=on -v $(ALLOC_BUDGET_PKGS) 2>&1) || { printf '%s\n' "$$out"; exit 1; }; \
+	out=$$(CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(ZONE_TAG)" -run '$(ALLOC_BUDGET_TESTS)' -shuffle=on -count=1 -v $(ALLOC_BUDGET_PKGS) 2>&1) || { printf '%s\n' "$$out"; exit 1; }; \
 	printf '%s\n' "$$out"; \
 	passed=$$(printf '%s\n' "$$out" | grep -c '^--- PASS' || true); \
 	skipped=$$(printf '%s\n' "$$out" | grep -c '^--- SKIP' || true); \
@@ -1045,10 +1045,10 @@ test-pkg: ## one package/test: PKG=./internal/ui [RUN=TestName] [TESTTAGS=sqlite
 		done; \
 	fi
 	@if [ -n "$(RUN_TO_CHECK)" ]; then $(CHECK_RUN_MATCHES); fi
-	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" $(race_flag)-shuffle=on $(if $(RUN_PATTERN),-run "$(RUN_PATTERN)" )"$(PKG)"
+	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" $(race_flag)-shuffle=on -count=1 $(if $(RUN_PATTERN),-run "$(RUN_PATTERN)" )"$(PKG)"
 	@if [ -n "$(BOTH_HALVES)" ]; then \
 		echo "make test-pkg: also running the tagged half (set TESTTAGS to run one half)"; \
-		CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(GOTAGS) $(race_flag)-shuffle=on $(if $(RUN_PATTERN),-run "$(RUN_PATTERN)" )"$(PKG)" || exit 1; \
+		CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(GOTAGS) $(race_flag)-shuffle=on -count=1 $(if $(RUN_PATTERN),-run "$(RUN_PATTERN)" )"$(PKG)" || exit 1; \
 	fi
 
 # The package names under which an unset TESTTAGS means "run both halves of the
@@ -1191,7 +1191,7 @@ cover: ## test coverage summary into dist/: [PKG=./internal/ui] [RACE=0] (defaul
 	@if [ -z "$(PKG)" ] || [ -n "$(NEEDS_SCRIPTS_ENV)" ]; then $(MAKE) --no-print-directory scripts-env; fi
 	@if [ "$(RACE)" != "0" ]; then $(call NEED_CC,go test -race,$(RACE_CC_HINT)); fi
 	mkdir -p $(DIST)
-	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(if $(PKG),-tags "$(strip $(TESTTAGS) $(ZONE_TAG))",$(GOTAGS)) $(race_flag)-shuffle=on -coverprofile=$(DIST)/coverage.out "$(or $(PKG),./...)"
+	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(if $(PKG),-tags "$(strip $(TESTTAGS) $(ZONE_TAG))",$(GOTAGS)) $(race_flag)-shuffle=on -count=1 -coverprofile=$(DIST)/coverage.out "$(or $(PKG),./...)"
 	$(GO) tool cover -func=$(DIST)/coverage.out | tail -1
 
 .PHONY: sbom
@@ -1668,15 +1668,19 @@ WF_SHELL_DIR := $(DIST)/workflow-shell
 # is therefore invisible on the default loop and lands on the RACE=0 loop,
 # the one contributors are told to use for a faster cycle.
 #
-# Four rules, all read off the recipe source with index() rather than a
+# Five rules, all read off the recipe source with index() rather than a
 # regexp: the pattern text here is `$(race_flag)`, whose parentheses and
 # dollar sign are regexp metacharacters, and a mangled pattern is a check
 # that fires on every line or none. Every `$(GO) test` line must name the
 # zone tag (directly or through GOTAGS); none may put `$(race_flag)`
 # against a preceding non-space character; none may hand -tags an unquoted
 # shell variable where the shell splits a two-tag list into a tag and a
-# package pattern; and every one that runs tests rather than listing them
-# must carry -shuffle=on. A benchmark line (`go test ... -bench`) is the one
+# package pattern; every one that runs tests rather than listing them must
+# carry -shuffle=on; and every one that runs tests must carry -count=1, so
+# the go command's test cache cannot replay a stored pass over inputs it
+# does not key on (scripts/screenshot.py, the scripts-env packages, a
+# shell binary, git history, the checkout's own files) and a green gate
+# means this run executed the tests. A benchmark line (`go test ... -bench`) is the one
 # exemption: a benchmark run is not a test run, so it carries no shuffle, and
 # `make bench` is the only line that may take a figure.
 #
@@ -1684,7 +1688,7 @@ WF_SHELL_DIR := $(DIST)/workflow-shell
 # quote the very text being searched for and a check that matches itself
 # reports every line it was meant to skip.
 .PHONY: check-test-flags
-check-test-flags: ## fail if a Makefile go test line lost the zone tag, glued a flag onto it, split -tags, or dropped -shuffle=on
+check-test-flags: ## fail if a Makefile go test line lost the zone tag, glued a flag onto it, split -tags, dropped -shuffle=on, or dropped -count=1
 	@untagged=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } index($$0, "$$(GO) test") && !index($$0, "$$(ZONE_TAG)") && !index($$0, "$$(GOTAGS") { print "  Makefile:" FNR ": " $$0 }' $(MAKEFILE_LIST)); \
 	if [ -n "$$untagged" ]; then \
 		echo "make check-test-flags: these lines run go test without -tags $(ZONE_TAG), so they test a binary without the embedded zone database, which is the fallback the released binaries no longer have:" >&2; \
@@ -1707,6 +1711,12 @@ check-test-flags: ## fail if a Makefile go test line lost the zone tag, glued a 
 	if [ -n "$$split" ]; then \
 		echo "make check-test-flags: these lines hand -tags an unquoted shell variable holding more than one tag, and the shell splits it: go takes the first word as the tag list and the rest as package patterns, the run fails with 'package <tag> is not in std', and the line it was meant to run is never reached:" >&2; \
 		echo "$$split" >&2; \
+		exit 1; \
+	fi
+	@uncached=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } index($$0, "$$(GO) test") && !index($$0, "-list") && !index($$0, "-bench") && !index($$0, "-c -o") && !index($$0, "-count=1") { print "  Makefile:" FNR ": " $$0 }' $(MAKEFILE_LIST)); \
+	if [ -n "$$uncached" ]; then \
+		echo "make check-test-flags: these lines run tests without -count=1, so the go command's test cache can answer with a stored pass without executing them: the cache keys on the test binary and flags, not on scripts/screenshot.py, the scripts-env packages, a shell binary, git history or the checkout's own files that tests read, so an edit there passes from cache while this run renders, parses and diffs nothing:" >&2; \
+		echo "$$uncached" >&2; \
 		exit 1; \
 	fi
 
@@ -1795,7 +1805,7 @@ check-benchmark-modes: ## fail if a benchmark/profile command in the Makefile or
 	fi
 
 .PHONY: check-ci-tags
-check-ci-tags: ## fail if a workflow's go test/vet/staticcheck line does not carry the zone tag, or a go vet line lost -tests=true
+check-ci-tags: ## fail if a workflow's go test/vet/staticcheck line does not carry the zone tag, a go vet line lost -tests=true, or a go test line lost -count=1
 	@if [ -z "$(WORKFLOWS)" ]; then \
 		echo "make check-ci-tags: no workflow files matched .github/workflows/*.yml or *.yaml; this guard would compare nothing and pass, so refuse rather than read it as clean" >&2; \
 		exit 1; \
@@ -1810,6 +1820,12 @@ check-ci-tags: ## fail if a workflow's go test/vet/staticcheck line does not car
 	if [ -n "$$unvet" ]; then \
 		echo "make check-ci-tags: these workflow lines run go vet without $(VET_TESTS), so they skip the test files that 'make vet' analyzes:" >&2; \
 		echo "$$unvet" >&2; \
+		exit 1; \
+	fi
+	@uncached=$$(awk '/^[[:space:]]*#/ || /^[[:space:]]*-?[[:space:]]*name:/ { next } /(^|[[:space:]])go test[[:space:]]/ && $$0 !~ /-count=1[[:space:]]/ && $$0 !~ /-count=1$$/ { print "  " FILENAME ":" FNR ": " $$0 }' $(WORKFLOWS)); \
+	if [ -n "$$uncached" ]; then \
+		echo "make check-ci-tags: these workflow lines run go test without -count=1, so the go command's test cache can answer with a stored pass without executing them: the cache keys on the test binary and flags, not on scripts/screenshot.py, the scripts-env packages, a shell binary, git history or the checkout's own files that tests read, so an edit there passes from cache while this leg renders, parses and diffs nothing. The Makefile's gate lines carry -count=1 under check-test-flags; these spell the same run out:" >&2; \
+		echo "$$uncached" >&2; \
 		exit 1; \
 	fi
 
