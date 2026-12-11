@@ -477,6 +477,16 @@ func atomicWriteFile(path, contents string) (err error) {
 // creates the directory with, so tightening an existing one to match is the
 // same promise rather than a new one. A directory that cannot be tightened
 // is reported by the caller, never silently left wider.
+//
+// Both halves are flushed, here rather than only in writeKnownHosts: the
+// other caller is lockStore, which creates the directory so a first
+// connect's lock can exist, and a restore or copy rewrite driven through
+// that lock writes a store whose directory entry a crash can still take
+// with it. Creating dir is a change to its parent and tightening its mode
+// is a change to dir itself, so each gets the flush that matches it
+// (core.SyncDir on the parent, a sync on dir). Without either, the
+// guarantee every other write of the store makes — a write that reported
+// success is on disk — stopped at the directory the store lives in.
 func ensureStoreDir(dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -486,9 +496,32 @@ func ensureStoreDir(dir string) error {
 		return err
 	}
 	if fi.Mode().Perm()&^0o700 == 0 {
-		return nil
+		// An existing dir keeps its entry; only a directory this call
+		// created needs its parent flushed, and flushing an existing
+		// one is harmless. Syncing unconditionally keeps the
+		// created-or-existing question out of the durability answer.
+		return syncDirEntry(dir)
 	}
-	return os.Chmod(dir, 0o700)
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return err
+	}
+	return syncDirEntry(dir)
+}
+
+// syncDirEntry reports whether dir's own entry and mode survive a crash:
+// its mode is metadata on dir's inode, so dir is synced (SyncDir on dir
+// itself does that), and dir's entry lives in its parent, so the parent is
+// synced too. A flush that fails is returned rather than dropped, for the
+// reason core.SyncDir gives: this is the step that makes the mkdir durable,
+// and deciding what an unflushable directory means is the caller's.
+func syncDirEntry(dir string) error {
+	if err := core.SyncDir(dir); err != nil {
+		return err
+	}
+	if err := core.SyncDir(filepath.Dir(dir)); err != nil {
+		return err
+	}
+	return nil
 }
 
 func writeKnownHosts(path string, store map[string]string) error {
@@ -1071,6 +1104,17 @@ func replaceFile(tmpName, path string) error {
 	}
 	if derr := os.Rename(path, displaced); derr != nil && !os.IsNotExist(derr) {
 		return fmt.Errorf("cannot move %s aside: %w", core.RedactHome(path), derr)
+	}
+	// The move-aside is a rename in the same directory, so it gets the
+	// flush the rename it precedes returns through: unflushed, a crash
+	// here can lose it and leave the store missing with no displaced
+	// copy — no interrupted-write mark, no copy to read back, and a
+	// silent re-TOFU on the next connect. A flush that fails has not
+	// taken the store anywhere, so the write has not started in earnest
+	// and failing here is the honest answer.
+	if serr := core.SyncDir(filepath.Dir(path)); serr != nil {
+		return fmt.Errorf("moved %s aside, but the rename is not durable and a crash can lose the only copy: %w",
+			core.RedactHome(path), serr)
 	}
 	if rerr := os.Rename(tmpName, path); rerr != nil {
 		if berr := os.Rename(displaced, path); berr != nil {
