@@ -42,7 +42,7 @@ func probeOllama(ctx context.Context, r Request, s *core.ProbeSample, idemKey st
 		Prompt:  promptText,
 		Stream:  true,
 		Think:   false,
-		Options: ollamaBodyOpts{NumPredict: probeTokens, Temperature: 0.2, Seed: &probeSeed},
+		Options: ollamaBodyOpts{NumPredict: probeTokens, Temperature: probeTemp, Seed: &probeSeed},
 	})
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("encode probe request for %s: %w", r.Base, err)

@@ -48,6 +48,15 @@ const probeTokens = 32
 // refuses seed the same way.
 var probeSeed int64 = 0
 
+// probeTemp is the probe temperature. It must be 0: a seed alone does not pin
+// sampling on every engine (some ignore seed, some honor it only at temp 0),
+// so a non-zero temperature left most probes drawing fresh samples each
+// wave and tok/s noise masquerading as regressions. Greedy decoding at a
+// pinned seed is one draw. The reasoning shape drops it with the seed,
+// since a model refusing sampling values refuses both the same way (see
+// openaiBody).
+const probeTemp = 0.0
+
 // probeTokenTrust is the highest engine-reported eval_count /
 // completion_tokens we believe. Tokenizers can overshoot the request a
 // little; a billion-token usage field is junk that would poison tok/s.

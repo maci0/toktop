@@ -380,7 +380,7 @@ type openaiStreamOpts struct {
 // all.
 func openaiBody(model string, shape openaiShape) ([]byte, error) {
 	tokens := probeTokens
-	temp := 0.2
+	temp := probeTemp
 	seed := probeSeed
 	req := openaiRequest{
 		Model:    model,
