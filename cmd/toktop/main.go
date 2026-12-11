@@ -754,7 +754,7 @@ func runTUI(ctx context.Context, cfg ui.Config, ch <-chan core.Snapshot, now fun
 	// their default dispositions, so without it a `kill` left the program on
 	// screen with every backend already canceled behind it: no input could
 	// reach it on a terminal that had scrolled away, and it never exited.
-	opts := []tea.ProgramOption{tea.WithContext(ctx)}
+	opts := []tea.ProgramOption{tea.WithContext(ctx), tea.WithMouseCellMotion()}
 	if !cfg.Plain {
 		// The alt screen is what a screen reader cannot follow: every frame
 		// repaints the same rows in place, so the linear report would be

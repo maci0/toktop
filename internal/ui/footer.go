@@ -407,7 +407,7 @@ func (m Model) helpRows() [][2]string {
 			// push the pause key off the first screen a reader sees.
 			{"space", helpShortDesc([]string{"pause / resume"}, helpDescWidth(m.w))},
 			{"? / h", helpShortDesc([]string{"close help", "close"}, helpDescWidth(m.w))},
-			{"↑↓ ←→", helpShortDesc([]string{"scroll this list", "scroll list", "scroll"}, helpDescWidth(m.w))},
+			{"↑↓ ←→", helpShortDesc([]string{"scroll list, pgup/pgdn", "scroll list", "scroll"}, helpDescWidth(m.w))},
 		}
 		// p belongs here too: the compact strip renders the probe outcome
 		// (renderMinimal prints probeReadout), so the key has a visible effect
@@ -434,6 +434,9 @@ func (m Model) helpRows() [][2]string {
 		{"esc", "close this; back or quit from the dashboard"},
 		{"space", "pause / resume streaming"},
 		{"↑↓ / ←→", "scroll this list"},
+		{"pgup/pgdn", "page up / down the list"},
+		{"home/end", "jump to top / bottom of the list"},
+		{"wheel", "scroll the list"},
 	}
 	if m.canProbe() {
 		rows = append(rows, [2]string{"p", "probe every engine with a real generation"})

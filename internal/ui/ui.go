@@ -549,6 +549,31 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, waitSnap(m.ch)
 
+	case tea.MouseMsg:
+		// The wheel is the help list's native scroll input: every other
+		// surface in a terminal scrolls with it, and a reader who wheels
+		// over the box while the keys are the only live input reads the
+		// press as dropped. Outside help there is no scrollable region
+		// (the dashboard clips its panels to the pane), so the wheel
+		// keeps the same named silence every unbound key gets there.
+		ev := tea.MouseEvent(msg)
+		if ev.Type != tea.MouseWheelUp && ev.Type != tea.MouseWheelDown &&
+			ev.Button != tea.MouseButtonWheelUp && ev.Button != tea.MouseButtonWheelDown {
+			return m, nil
+		}
+		down := ev.Button == tea.MouseButtonWheelDown || ev.Type == tea.MouseWheelDown
+		if !m.help {
+			m.notice, m.noticeAt = "", time.Time{}
+			if down {
+				m.setNotice("wheel down: not bound here; press ? for keys")
+			} else {
+				m.setNotice("wheel up: not bound here; press ? for keys")
+			}
+			return m, nil
+		}
+		// One wheel notch steps two rows: terminals fire several events
+		// per notch, and one row per event reads as a laggy crawl.
+		return m.updateHelpScroll(2, down)
 	case tea.KeyMsg:
 		key := msg.String()
 		// An Alt-modified press names a different action than its plain
@@ -736,11 +761,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // generations), so every key ends here, and only the dismiss, toggle and
 // scroll keys are live.
 func (m Model) updateHelpKey(key string) (Model, tea.Cmd) {
-	// atEnd says why a scroll press that moved nothing moved nothing; the
-	// box has no footer to carry a notice, so the feedback rides the mute
-	// line instead (see helpNote). A scroll that moves scrolls silently:
-	// the indicator row already shifts.
-	atEnd := ""
 	switch key {
 	case "q", "Q", "ctrl+c", "esc", "?", "h", "H", "enter":
 		m.help = false
@@ -754,56 +774,67 @@ func (m Model) updateHelpKey(key string) (Model, tea.Cmd) {
 		// left is up's partner on a keyboard with no arrow-as-page: the
 		// reference is a list read top to bottom, so the horizontal pair
 		// pages it the way the vertical pair walks it (WCAG 2.1.1).
-		if m.helpScroll <= 0 {
-			atEnd = "top of the list"
-		} else {
-			m.helpScroll = max(m.helpScroll-1, 0)
-		}
+		return m.updateHelpScroll(1, false)
 	case "down", "ctrl+n", "right":
-		if m.helpScroll >= m.helpScrollMax() {
-			atEnd = "end of the list"
-		} else {
-			m.helpScroll = min(m.helpScroll+1, m.helpScrollMax())
-		}
+		return m.updateHelpScroll(1, true)
 	// Page keys move a window, not a row: on the pane that needs
 	// scrolling at all, a row at a time is dozens of presses to reach
 	// the flag list, and each press looks like the key was dropped.
 	case "pgup":
-		if m.helpScroll <= 0 {
-			atEnd = "top of the list"
-		} else {
-			m.helpScroll = max(m.helpScroll-m.helpWindow(), 0)
-		}
+		return m.updateHelpScroll(m.helpWindow(), false)
 	case "pgdown":
-		if m.helpScroll >= m.helpScrollMax() {
-			atEnd = "end of the list"
-		} else {
-			m.helpScroll = min(m.helpScroll+m.helpWindow(), m.helpScrollMax())
-		}
+		return m.updateHelpScroll(m.helpWindow(), true)
 	// The ends are a jump, because the flags at the bottom of the list
 	// are what a reader who had to scroll opened the box for.
 	case "home":
+		m.helpNote = ""
 		if m.helpScroll <= 0 {
-			atEnd = "top of the list"
-		} else {
-			m.helpScroll = 0
+			m.helpNote = "top of the list"
 		}
+		m.helpScroll = 0
+		return m, nil
 	case "end":
+		m.helpNote = ""
 		if m.helpScroll >= m.helpScrollMax() {
-			atEnd = "end of the list"
-		} else {
-			m.helpScroll = m.helpScrollMax()
+			m.helpNote = "end of the list"
 		}
+		m.helpScroll = m.helpScrollMax()
+		return m, nil
 	default:
 		// Action keys are muted here and the box says so, but a press that
 		// names itself beats a mute line that has scrolled out of sight:
 		// "q"/"?"/"esc" already close above, so anything reaching here
 		// (space, p, t, a) had no effect.
-		atEnd = "muted here; " + helpKeyName(key) + " acts on the dashboard"
+		m.helpNote = "muted here; " + helpKeyName(key) + " acts on the dashboard"
 	}
-	m.helpNote = atEnd
 	// A scroll changes no title segment, so it publishes none: the title goes
 	// out on the transitions that alter it, and on nothing else.
+	return m, nil
+}
+
+// updateHelpScroll steps the help list by n rows, keeping the end-of-list
+// feedback correct for every input that scrolls: the wheel, the arrows and
+// the page keys all land here, so a wheel notch at the bottom answers the
+// same way a down press does rather than reading as a dropped event.
+func (m Model) updateHelpScroll(n int, down bool) (Model, tea.Cmd) {
+	if n <= 0 {
+		n = 1
+	}
+	if down {
+		if m.helpScroll >= m.helpScrollMax() {
+			m.helpNote = "end of the list"
+		} else {
+			m.helpNote = ""
+			m.helpScroll = min(m.helpScroll+n, m.helpScrollMax())
+		}
+	} else {
+		if m.helpScroll <= 0 {
+			m.helpNote = "top of the list"
+		} else {
+			m.helpNote = ""
+			m.helpScroll = max(m.helpScroll-n, 0)
+		}
+	}
 	return m, nil
 }
 

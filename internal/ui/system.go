@@ -78,9 +78,11 @@ func (m Model) renderSystem() string {
 	// (a hardened container, a remote whose /etc/os-release is unreadable)
 	// missed it, and got "no sensors found" about a reading it had.
 	var ident []string
+	hostSegs := 0
 	if sy != nil && (sy.CPUModel != "" || sy.OsName != "" || sy.Kernel != "" ||
 		len(sy.Drivers) > 0 || len(sy.NPUs) > 0) {
 		ident = hostSegments(sy, stripHostLimits, false)
+		hostSegs = len(ident)
 	}
 
 	cpuTemps := sysCPUTemps(sy)
@@ -116,7 +118,24 @@ func (m Model) renderSystem() string {
 	// The identity row counts the temperatures its cap never turned into
 	// segments together with the ones the pack shed, so one "+N more" covers
 	// the whole row.
-	content := padBlock(packSegs(vitals, w, 0), w, 1)
+	// Below minIdentH the identity row yields whole (see stripTwoRows):
+	// the pane affords the strip's height but not a second row. Dropping
+	// it silently reads as a host with no CPU model, no temperatures and
+	// no sensors, which is a different fact from the one true here, so
+	// the hidden rows join the vitals row's overflow count the way the
+	// temperature cap's unseen readings already do: one "+N more" with
+	// the way out covers everything the strip chose not to draw.
+	hiddenIdent := 0
+	if !m.stripTwoRows() {
+		// Every segment the second row would have carried: the host
+		// segments, the temperature segments the cap turned into rows
+		// (shown and unshed alike, since the row itself is gone) and the
+		// temperatures past the cap that never became segments. The
+		// synthetic "no sensors found" line is not a reading and is not
+		// counted: there is nothing more to enclose behind it.
+		hiddenIdent = hostSegs + len(cpuTemps)
+	}
+	content := padBlock(packSegs(vitals, w, hiddenIdent), w, 1)
 	if len(ident) > 0 && m.stripTwoRows() { // must match systemStripRows' budget
 		content += "\n" + padBlock(packSegs(ident, w, len(cpuTemps)-shownTemps), w, 1)
 	}
