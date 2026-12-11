@@ -18,16 +18,6 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 - The site Worker no longer serves its default `*.workers.dev` name
   (`workers_dev` off in `site/wrangler.jsonc`); only the custom domains
   `toktop.ai` and `www.toktop.ai` reach it.
-
-### Changed
-
-- The Python dev toolchain's type check now runs `ty` instead of the
-  previous checker; no CLI surface changed.
-- The repository now ships crisp SVG logos and program icons
-  (`docs/logo-*.svg`, `docs/icon.*`).
-
-### Fixed
-
 - `docs/openapi.yaml` and `docs/openapi-site.yaml` now declare the headers a
   generated client reads on failure answers: `Content-Length` on every
   handler-written ingest failure, and `Cache-Control: no-store`,
@@ -42,6 +32,51 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 - `make test-alloc` now runs on the bare invocation: it refused the global
   `RACE` default of 1, so the documented command failed before testing
   anything. An explicit `RACE=1` is still refused.
+- Crush sessions whose `updated_at` is NULL are now counted on bounded
+  polls, matching the unbounded baseline: the row carries no instant the
+  since bound can order, but dropping it lost that session's growth on
+  every poll for as long as the column stayed NULL. A store declaring the
+  column `NOT NULL` reads exactly as before.
+- `toktop --version` and the other version spellings (`version`
+  subcommand, `update --version` / `update version`) now run the host-key
+  store's startup settle, so the recovery runbook's closing step
+  (`toktop --version    # any run reaches the store's startup pass`)
+  restores a missing store and finishes a manual copy restore instead of
+  printing the version and leaving the marks in place for the next
+  deletion to resurrect a rejected key. `help`, `completion` and `schema`
+  stay store-free, as they promise no config is read.
+- Corrupt vendor readings no longer render unbounded: GPU board power is
+  clamped to a plausible ceiling, a used > total memory reading tops out
+  at 100%, a macOS CPU percentage from `ps` is capped like the Linux
+  tick-delta figure beside it, and Windows uptime ticks saturate instead
+  of wrapping negative. A healthy reading is unchanged.
+- Help in a narrow pane now grades whole-word descriptions longest-first
+  and cuts at a word boundary, so a short description ends on a word the
+  reader can act on instead of half of one; the scroll indicator drops
+  home/end before its count or key, and the throughput title no longer
+  advertises the timescale key when no chart data gives it anything to
+  act on.
+- A store directory left world-readable by an earlier tool, an installer
+  or a restored archive is now tightened to the private mode a first
+  write creates it with, and the `RECOVERY.md` backup verification checks
+  `known_hosts.bak` alongside `known_hosts`, since a damaged store is
+  restored from the copy: an archive whose copy does not parse no longer
+  verifies clean.
+- A process table that keeps failing with ever-changing errors no longer
+  grows the discovery audit latch one entry per distinct error text for
+  the life of the process, and forward-failure latches for ports no
+  longer forwarded are reaped instead of held for the life of the
+  client; an evicted latch reports again on its next failure.
+- `make bench` now refuses a run whose pattern matches no benchmark
+  instead of reporting success over an empty measurement, including the
+  sqlite-tagged half's separate count.
+
+### Changed
+
+- The Python dev toolchain's type check now runs `ty` instead of the
+  previous checker; no CLI surface changed.
+- The repository now ships crisp SVG logos and program icons
+  (`docs/logo-*.svg`, `docs/icon.*`).
 
 ## [0.29.0] - 2026-12-08
 
