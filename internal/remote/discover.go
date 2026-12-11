@@ -296,7 +296,14 @@ func parseProcScan(out string) []procs.Info {
 		// and a half a character is not one: a fold that walks runes
 		// rewrites it to U+FFFD, so the same process is matched under a
 		// different spelling on the far side of a fold than this side.
-		fields := strings.Fields(strings.ToValidUTF8(raw, ""))
+		// The script joins argv with ASCII space (control bytes flattened
+		// to it), so only ASCII space and tab separate fields here.
+		// strings.Fields also splits on every rune Unicode calls a space
+		// (U+00A0, U+3000, ...), and an argument may legally carry one:
+		// the tr flattening leaves its bytes alone, and splitting there
+		// tears one argument in two — the same split the local ps
+		// parsers refuse (see procs' darwin listing).
+		fields := splitASCIIWS(strings.ToValidUTF8(raw, ""))
 		if len(fields) < 2 {
 			continue
 		}
@@ -307,6 +314,31 @@ func parseProcScan(out string) []procs.Info {
 		infos = append(infos, procs.Info{PID: pid, Name: fields[1], Args: procs.ClipArgs(fields[1:])})
 	}
 	return infos
+}
+
+// splitASCIIWS splits s on runs of ASCII space and tab only, dropping the
+// empty words padding produces. See parseProcScan for why Unicode spaces
+// must not separate: the sweep wrote ASCII separators, and the text between
+// them may itself carry a Unicode space it printed verbatim.
+func splitASCIIWS(s string) []string {
+	var out []string
+	start := -1
+	for i := 0; i < len(s); i++ {
+		if s[i] == ' ' || s[i] == '\t' {
+			if start >= 0 {
+				out = append(out, s[start:i])
+				start = -1
+			}
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+	}
+	if start >= 0 {
+		out = append(out, s[start:])
+	}
+	return out
 }
 
 // enginePorts maps engine-matched processes to their listen ports.

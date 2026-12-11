@@ -49,7 +49,15 @@ func parseDarwinProcesses(out string) []raw {
 		if line == "" {
 			continue
 		}
-		fields := strings.Fields(line)
+		// ps joins argv with ASCII space, so only ASCII space and tab
+		// separate fields here. strings.Fields also splits on every rune
+		// Unicode calls a space (U+00A0, U+3000, ...), and an executable
+		// path or argument may legally contain one: "/opt/My\u00a0Agents/ollama"
+		// would be torn at the NBSP, argv[0] would name a fragment no
+		// matcher reads, and the engine would vanish from the sweep —
+		// the same split splitASCIISpace refuses in agentusage's own
+		// darwin ps parser.
+		fields := splitASCIIWS(line)
 		if len(fields) < 4 {
 			continue
 		}
@@ -74,4 +82,29 @@ func parseDarwinProcesses(out string) []raw {
 		list = append(list, r)
 	}
 	return list
+}
+
+// splitASCIIWS splits s on runs of ASCII space and tab only, dropping the
+// empty words padding produces. See parseDarwinProcesses for why Unicode
+// spaces must not separate: ps wrote ASCII separators, and the text between
+// them may itself carry a Unicode space ps printed verbatim.
+func splitASCIIWS(s string) []string {
+	var out []string
+	start := -1
+	for i := 0; i < len(s); i++ {
+		if s[i] == ' ' || s[i] == '\t' {
+			if start >= 0 {
+				out = append(out, s[start:i])
+				start = -1
+			}
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+	}
+	if start >= 0 {
+		out = append(out, s[start:])
+	}
+	return out
 }

@@ -262,3 +262,21 @@ func TestParseProbeOutputBoundsPorts(t *testing.T) {
 		t.Errorf("parseProbeOutput = %v, want %v", got, want)
 	}
 }
+
+// The sweep joins argv with ASCII space, and its tr flattening leaves the
+// bytes of a Unicode space alone, so an argument carrying one is one
+// argument. strings.Fields would tear it at the space and the engine in an
+// NBSP path would read as a fragment on the remote host while the local
+// /proc walk reads it whole.
+func TestParseProcScanKeepsUnicodeSpacesInArgv(t *testing.T) {
+	for _, nbsp := range []string{"\u00a0", "\u3000"} {
+		infos := parseProcScan("42 /opt/My" + nbsp + "Agents/ollama serve --port 11434\n")
+		if len(infos) != 1 {
+			t.Fatalf("parseProcScan = %+v, want one info", infos)
+		}
+		i := infos[0]
+		if want := "/opt/My" + nbsp + "Agents/ollama"; i.Name != want || len(i.Args) == 0 || i.Args[0] != want {
+			t.Errorf("Name/Args = %q/%q, want %q as argv0", i.Name, i.Args, want)
+		}
+	}
+}
