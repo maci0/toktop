@@ -89,10 +89,9 @@ func listWindows() ([]raw, error) {
 	// Deferred beside the group, and for the reason listDarwin gives: CIM is
 	// polled on a dashboard timer (defaultSamplerRefresh), and a helper
 	// PowerShell spawned that outlives it is one more process per sweep for the
-	// life of the process. Both are no-ops on windows today, because core has
-	// no Job Object to address there (see procattr_other.go); they are here so
-	// the two listers cannot drift apart the way this one had, and so adding
-	// the Job Object is one edit in core rather than one per caller.
+	// life of the process. On Windows the group is a Job Object
+	// (procattr_windows.go in core), so the two listers share one shape and
+	// the deferred terminate takes the tree the direct-child kill misses.
 	defer core.KillGroup(cmd)
 	out := core.NewCappedWriter(maxListOutput)
 	cmd.Stdout = out

@@ -70,8 +70,20 @@ var scanClient = &http.Client{Timeout: scanTimeout, Transport: bearer.EngineTran
 // cap a process that answers one of these ports with an endless JSON document
 // grows the decoder until the dashboard is killed, and the ports it can
 // squat are the ones an engine would have used.
+//
+// The decoder's buffered tail is drained with the body, under the same cap
+// getJSON applies, so a successful decode still returns the connection to
+// the idle pool instead of leaving it in TIME_WAIT: discovery runs a dozen
+// requests per candidate port on every sweep, and each undrained body past
+// the JSON value cost a fresh dial plus a socket to the squatted port for
+// as long as that answer stayed unread.
 func decodeScanJSON(resp *http.Response, out any) bool {
-	return json.NewDecoder(io.LimitReader(resp.Body, jsonBodyMax)).Decode(out) == nil
+	dec := json.NewDecoder(io.LimitReader(resp.Body, jsonBodyMax))
+	ok := dec.Decode(out) == nil
+	if ok {
+		_, _ = io.Copy(io.Discard, io.LimitReader(io.MultiReader(dec.Buffered(), resp.Body), bearer.DrainCap))
+	}
+	return ok
 }
 
 func procCandidateURLs() []string {
