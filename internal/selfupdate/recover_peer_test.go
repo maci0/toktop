@@ -7,11 +7,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io/fs"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,25 +35,9 @@ func TestApplyRecoveryWaitsForAPeerHoldingTheInstallLock(t *testing.T) {
 	sum := sha256.Sum256(payload)
 	name := assetName("9.9.9")
 	sums := checksumsArchive(t, hex.EncodeToString(sum[:])+"  "+name+"\n")
-	allowTestAssetURLs(t)
 
 	var assetRequests atomic.Int32
-	mux := http.NewServeMux()
-	mux.HandleFunc("/asset", func(w http.ResponseWriter, r *http.Request) {
-		assetRequests.Add(1)
-		w.Write(payload)
-	})
-	mux.HandleFunc("/checksums", func(w http.ResponseWriter, r *http.Request) { w.Write(sums) })
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-
-	rel := &Release{TagName: "v9.9.9"}
-	body := `{"tag_name":"v9.9.9","assets":[
-		{"name":"` + name + `","browser_download_url":"` + srv.URL + `/asset"},
-		{"name":"` + checksumsName("9.9.9") + `","browser_download_url":"` + srv.URL + `/checksums"}]}`
-	if err := json.Unmarshal([]byte(body), rel); err != nil {
-		t.Fatal(err)
-	}
+	rel := releaseServerCounted(t, payload, sums, func() { assetRequests.Add(1) })
 
 	dir := t.TempDir()
 	self := filepath.Join(dir, "toktop")
@@ -148,21 +129,8 @@ func TestApplyRecoveryRestoresWithoutAPeer(t *testing.T) {
 	sum := sha256.Sum256(payload)
 	name := assetName("9.9.9")
 	sums := checksumsArchive(t, hex.EncodeToString(sum[:])+"  "+name+"\n")
-	allowTestAssetURLs(t)
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/asset", func(w http.ResponseWriter, r *http.Request) { w.Write(payload) })
-	mux.HandleFunc("/checksums", func(w http.ResponseWriter, r *http.Request) { w.Write(sums) })
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-
-	rel := &Release{TagName: "v9.9.9"}
-	body := `{"tag_name":"v9.9.9","assets":[
-		{"name":"` + name + `","browser_download_url":"` + srv.URL + `/asset"},
-		{"name":"` + checksumsName("9.9.9") + `","browser_download_url":"` + srv.URL + `/checksums"}]}`
-	if err := json.Unmarshal([]byte(body), rel); err != nil {
-		t.Fatal(err)
-	}
+	rel := releaseServerRaw(t, payload, sums)
 
 	dir := t.TempDir()
 	self := filepath.Join(dir, "toktop")
@@ -214,21 +182,8 @@ func TestApplyRecoveryAndInstallSerialize(t *testing.T) {
 	sum := sha256.Sum256(payload)
 	name := assetName("9.9.9")
 	sums := checksumsArchive(t, hex.EncodeToString(sum[:])+"  "+name+"\n")
-	allowTestAssetURLs(t)
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/asset", func(w http.ResponseWriter, r *http.Request) { w.Write(payload) })
-	mux.HandleFunc("/checksums", func(w http.ResponseWriter, r *http.Request) { w.Write(sums) })
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-
-	rel := &Release{TagName: "v9.9.9"}
-	body := `{"tag_name":"v9.9.9","assets":[
-		{"name":"` + name + `","browser_download_url":"` + srv.URL + `/asset"},
-		{"name":"` + checksumsName("9.9.9") + `","browser_download_url":"` + srv.URL + `/checksums"}]}`
-	if err := json.Unmarshal([]byte(body), rel); err != nil {
-		t.Fatal(err)
-	}
+	rel := releaseServerRaw(t, payload, sums)
 
 	dir := t.TempDir()
 	self := filepath.Join(dir, "toktop")

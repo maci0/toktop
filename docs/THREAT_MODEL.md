@@ -82,10 +82,10 @@ they live and what already stands in their way.
   IMF-fixdate instant cannot be crossed early by every client together
   (`parseRetryAfter` in internal/probe/probe.go; `2308e1b`; M10); the
   trailing-dot and explicit-default-port fold widens past `foldHost` to
-  every identity key that names an endpoint: `endpointKey` in
-  internal/collector/health.go and its mirror `addKey` in
-  cmd/toktop/endpoints.go (both NFC, ASCII host fold, trailing dot and
-  `:80`/`:443` dropped, path slashes trimmed), `originOf` in
+  every identity key that names an endpoint: `core.EndpointKey`
+  (NFC, ASCII host fold, trailing dot and `:80`/`:443` dropped, path
+  slashes trimmed), reached from internal/collector/health.go's
+  `endpointKey` and cmd/toktop/endpoints.go's `addKey`, `originOf` in
   internal/bearer/bearer.go, `foldHost` in internal/remote/target.go,
   and `githubDownloadHost` in internal/selfupdate/release.go
   (`915e7fb`; M1, M18, M57, M58), so `http://EXAMPLE.com:80/v1`,

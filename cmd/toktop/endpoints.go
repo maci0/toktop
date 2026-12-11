@@ -89,34 +89,10 @@ func parseAdd(v string, target *[]string) error {
 	return nil
 }
 
-// addKey is parseAdd's identity form of an endpoint: the collector's fold
-// (NFC, host ASCII-fold, trailing dot and default port dropped, path
-// slashes trimmed) without importing the collector. A value that does not
-// parse as a URL with a host keys on its composed, slash-trimmed bytes, so
-// a duplicate of an unparsable stored value is still caught.
-func addKey(v string) string {
-	trimmed := strings.TrimRight(strings.TrimSpace(v), "/")
-	u, err := url.Parse(norm.NFC.String(trimmed))
-	if err != nil || u.Host == "" {
-		return norm.NFC.String(trimmed)
-	}
-	host := core.FoldASCII(norm.NFC.String(strings.TrimSuffix(u.Hostname(), ".")))
-	port := u.Port()
-	if port == "" || (u.Scheme == "http" && port == "80") || (u.Scheme == "https" && port == "443") {
-		port = ""
-	}
-	if port != "" {
-		host = net.JoinHostPort(host, port)
-	} else if strings.Contains(host, ":") {
-		host = "[" + host + "]"
-	}
-	u.Scheme = core.FoldASCII(u.Scheme)
-	u.Host = host
-	u.User = nil
-	u.Path = strings.TrimRight(u.Path, "/")
-	u.RawPath = ""
-	return u.String()
-}
+// addKey is parseAdd's identity form of an endpoint: core.EndpointKey, the
+// same fold the collector keys its poll on, so a duplicate named here and
+// the poll keyed there cannot disagree about which spelling refused it.
+func addKey(v string) string { return core.EndpointKey(v) }
 
 // validateAddURL rejects values that cannot be polled as an OpenAI-compatible
 // engine: missing scheme, non-http(s), no host, or credentials anywhere in

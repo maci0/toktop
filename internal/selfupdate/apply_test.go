@@ -58,20 +58,24 @@ func allowTestAssetURLs(t *testing.T) {
 }
 
 // releaseServer serves one asset and the checksums archive, optionally lying
-// about the hash.
+// about the hash. onAsset, when non-nil, runs per asset fetch.
 func releaseServer(t *testing.T, payload []byte, sum string) *Release {
 	t.Helper()
 	name := assetName("9.9.9")
-	return releaseServerRaw(t, payload, checksumsArchive(t, sum+"  "+name+"\n"))
+	return releaseServerCounted(t, payload, checksumsArchive(t, sum+"  "+name+"\n"), nil)
 }
 
-// releaseServerRaw serves one asset and a prepared checksums-archive body.
-func releaseServerRaw(t *testing.T, payload, sums []byte) *Release {
+func releaseServerCounted(t *testing.T, payload, sums []byte, onAsset func()) *Release {
 	t.Helper()
 	allowTestAssetURLs(t)
 	name := assetName("9.9.9")
 	mux := http.NewServeMux()
-	mux.HandleFunc("/asset", func(w http.ResponseWriter, r *http.Request) { w.Write(payload) })
+	mux.HandleFunc("/asset", func(w http.ResponseWriter, r *http.Request) {
+		if onAsset != nil {
+			onAsset()
+		}
+		w.Write(payload)
+	})
 	mux.HandleFunc("/checksums", func(w http.ResponseWriter, r *http.Request) { w.Write(sums) })
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -84,6 +88,12 @@ func releaseServerRaw(t *testing.T, payload, sums []byte) *Release {
 		t.Fatal(err)
 	}
 	return rel
+}
+
+// releaseServerRaw serves one asset and a prepared checksums-archive body.
+func releaseServerRaw(t *testing.T, payload, sums []byte) *Release {
+	t.Helper()
+	return releaseServerCounted(t, payload, sums, nil)
 }
 
 // oldBinaryTarget stages an existing install for applyTo to replace, and
@@ -238,24 +248,8 @@ func TestApplyTwiceLeavesTargetUnchanged(t *testing.T) {
 	sum := sha256.Sum256(payload)
 	name := assetName("9.9.9")
 	sums := checksumsArchive(t, hex.EncodeToString(sum[:])+"  "+name+"\n")
-	allowTestAssetURLs(t)
 	var assets atomic.Int32
-	mux := http.NewServeMux()
-	mux.HandleFunc("/asset", func(w http.ResponseWriter, r *http.Request) {
-		assets.Add(1)
-		w.Write(payload)
-	})
-	mux.HandleFunc("/checksums", func(w http.ResponseWriter, r *http.Request) { w.Write(sums) })
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-
-	rel := &Release{TagName: "v9.9.9"}
-	body := `{"tag_name":"v9.9.9","assets":[
-		{"name":"` + name + `","browser_download_url":"` + srv.URL + `/asset"},
-		{"name":"` + checksumsName("9.9.9") + `","browser_download_url":"` + srv.URL + `/checksums"}]}`
-	if err := json.Unmarshal([]byte(body), rel); err != nil {
-		t.Fatal(err)
-	}
+	rel := releaseServerCounted(t, payload, sums, func() { assets.Add(1) })
 
 	target := oldBinaryTarget(t)
 	if _, err := applyTo(context.Background(), rel, target); err != nil {

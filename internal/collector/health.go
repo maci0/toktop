@@ -4,14 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"log/slog"
-	"net"
-	"net/url"
 	"os"
-	"strings"
 	"sync/atomic"
 	"time"
-
-	"golang.org/x/text/unicode/norm"
 
 	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/logcfg"
@@ -265,36 +260,10 @@ func providerKey(p provider.Provider) string {
 	return core.CanonicalAgent(p.Label)
 }
 
-// endpointKey is providerKey's endpoint half: the composed address with
-// its scheme and host ASCII-folded. A trailing dot on the host, an explicit
-// default port, and a trailing slash on the path name no different engine
-// (attach polls the slash-trimmed form, and DNS treats the dot as the root),
-// so all three fold away here: without them "http://example.com:11434",
-// "http://example.com.:11434/" and "http://EXAMPLE.com:11434" kept separate
-// baselines and histories for one engine and summed its tokens twice.
-func endpointKey(addr string) string {
-	composed := norm.NFC.String(addr)
-	u, err := url.Parse(composed)
-	if err != nil || u.Host == "" {
-		return composed
-	}
-	host := core.FoldASCII(norm.NFC.String(strings.TrimSuffix(u.Hostname(), ".")))
-	port := u.Port()
-	if port == "" || (u.Scheme == "http" && port == "80") || (u.Scheme == "https" && port == "443") {
-		port = ""
-	}
-	if port != "" {
-		host = net.JoinHostPort(host, port)
-	} else if strings.Contains(host, ":") {
-		host = "[" + host + "]"
-	}
-	u.Scheme = core.FoldASCII(u.Scheme)
-	u.Host = host
-	u.User = nil
-	u.Path = strings.TrimRight(u.Path, "/")
-	u.RawPath = ""
-	return u.String()
-}
+// endpointKey is providerKey's endpoint half. The fold lives in core
+// (EndpointKey), shared with cmd/toktop's addKey, so the two spellings of
+// one engine cannot drift apart.
+func endpointKey(addr string) string { return core.EndpointKey(addr) }
 
 // changeKind is which boundary an engine crossed on the last poll. A poll can
 // cross two at once (an engine recovers and comes back slow), so a change

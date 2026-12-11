@@ -33,7 +33,7 @@ const DrainCap = 64 << 10
 // has to finish the transfer here, and so does a status line that read a
 // bounded snippet of a body it then abandoned.
 func DrainAndClose(body io.ReadCloser) {
-	drainUpTo(body, DrainCap)
+	drain(body, DrainCap, nil)
 }
 
 // drainDeadline bounds how long a drain waits for a body whose peer has
@@ -45,15 +45,15 @@ func DrainAndClose(body io.ReadCloser) {
 // which is what a bare Close did.
 const drainDeadline = 1 * time.Second
 
-// drainUpTo copies up to limit bytes out of body and closes it, bounded in
+// drain copies up to limit bytes out of body and closes it, bounded in
 // time as well as bytes: the copy runs in the background and the body is
-// closed when the deadline expires, which unblocks the copy's Read at once;
-// the goroutine then exits on its own. A plain synchronous copy here held
-// every poll/discovery caller on a peer that answered headers then paused
-// mid-body until the client timeout (1.5s poll, up to 5m selfupdate) — or
-// past it when the request ctx outlived the client — so one paused engine
-// pinned its poll goroutine per tick.
-func drainUpTo(body io.ReadCloser, limit int64) {
+// closed when the deadline (or ctx, when non-nil) expires, which unblocks
+// the copy's Read at once; the goroutine then exits on its own. A plain
+// synchronous copy here held every poll/discovery caller on a peer that
+// answered headers then paused mid-body until the client timeout (1.5s
+// poll, up to 5m selfupdate) — or past it when the request ctx outlived
+// the client — so one paused engine pinned its poll goroutine per tick.
+func drain(body io.ReadCloser, limit int64, ctx context.Context) {
 	if limit <= 0 {
 		body.Close()
 		return
@@ -65,35 +65,23 @@ func drainUpTo(body io.ReadCloser, limit int64) {
 	}()
 	timer := time.NewTimer(drainDeadline)
 	defer timer.Stop()
-	select {
-	case <-done:
-	case <-timer.C:
-		body.Close()
-		<-done
-	}
-	body.Close()
-}
-
-func drainCtx(body io.ReadCloser, limit int64, ctx context.Context) {
-	if limit <= 0 {
-		body.Close()
-		return
-	}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		_, _ = io.Copy(io.Discard, io.LimitReader(body, limit))
-	}()
-	timer := time.NewTimer(drainDeadline)
-	defer timer.Stop()
-	select {
-	case <-done:
-	case <-ctx.Done():
-		body.Close()
-		<-done
-	case <-timer.C:
-		body.Close()
-		<-done
+	if ctx == nil {
+		select {
+		case <-done:
+		case <-timer.C:
+			body.Close()
+			<-done
+		}
+	} else {
+		select {
+		case <-done:
+		case <-ctx.Done():
+			body.Close()
+			<-done
+		case <-timer.C:
+			body.Close()
+			<-done
+		}
 	}
 	body.Close()
 }
@@ -103,7 +91,7 @@ func drainCtx(body io.ReadCloser, limit int64, ctx context.Context) {
 // mid-body costs at most drainDeadline (or ctx, whichever ends first)
 // rather than holding the caller on a read that answers nothing.
 func DrainAndCloseCtx(body io.ReadCloser, limit int64, ctx context.Context) {
-	drainCtx(body, limit, ctx)
+	drain(body, limit, ctx)
 }
 
 // StatusError renders the failure a non-200 engine response carries: the

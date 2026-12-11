@@ -65,10 +65,9 @@ func fuzzTokens(sign []byte, mag []byte) int64 {
 	return n
 }
 
-// fuzzText cuts the fuzzed bytes down to the printable-ish prefix a peer
-// could have sent and returns it whole: the point is that the renderer sees
-// the escape sequences, bidi marks and ill-formed UTF-8 a hostile label
-// carries, not that they are pre-cleaned here.
+// fuzzText returns the fuzzed bytes whole, uncleaned: the point is that the
+// renderer sees the escape sequences, bidi marks and ill-formed UTF-8 a
+// hostile label carries, not that they are pre-cleaned here.
 func fuzzText(b []byte) string { return string(b) }
 
 // fuzzSnapshot builds one snapshot whose every free-form field is a slice of

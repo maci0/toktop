@@ -123,8 +123,7 @@ func runCompletion(out io.Writer, args []string) int { return runCompletionMode(
 func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 	rest, mode, dropErr := dropOutputFlagsMode(args)
 	mode = mergeCallerMode(callerMode, mode)
-	if dropErr != nil {
-		msg := "toktop completion: " + dropErr.Error()
+	usageFail := func(msg string) int {
 		if isJSONFormat(mode) {
 			return usageError(mode, msg, "see 'toktop completion --help'")
 		}
@@ -132,15 +131,12 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 		completionUsage(os.Stderr)
 		return exitUsage
 	}
+	if dropErr != nil {
+		return usageFail("toktop completion: " + dropErr.Error())
+	}
 	args, dropErr = dropFalseBoolFlags(rest)
 	if dropErr != nil {
-		msg := "toktop completion: " + dropErr.Error()
-		if isJSONFormat(mode) {
-			return usageError(mode, msg, "see 'toktop completion --help'")
-		}
-		fmt.Fprintln(os.Stderr, msg)
-		completionUsage(os.Stderr)
-		return exitUsage
+		return usageFail("toktop completion: " + dropErr.Error())
 	}
 	switch explicitHelpArg(args, unknownFlagIn(args)) {
 	case "help":
@@ -153,13 +149,7 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 	// `--bogus` back as an unknown shell; the flag package would call it
 	// undefined, and so does this.
 	if ferr := unknownFlagIn(args); ferr != nil {
-		msg := "toktop completion: " + flagParseError(ferr)
-		if isJSONFormat(mode) {
-			return usageError(mode, msg, "see 'toktop completion --help'")
-		}
-		fmt.Fprintln(os.Stderr, msg)
-		completionUsage(os.Stderr)
-		return exitUsage
+		return usageFail("toktop completion: " + flagParseError(ferr))
 	}
 	if len(args) > 0 {
 		if isHelpArg(args[0]) {
@@ -177,13 +167,7 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 		}
 	}
 	if len(args) == 0 {
-		msg := "toktop completion: no shell given (see 'toktop completion --help')"
-		if isJSONFormat(mode) {
-			return usageError(mode, msg, "see 'toktop completion --help'")
-		}
-		fmt.Fprintln(os.Stderr, msg)
-		completionUsage(os.Stderr)
-		return exitUsage
+		return usageFail("toktop completion: no shell given (see 'toktop completion --help')")
 	}
 	shell := args[0]
 	if len(args) > 1 {
@@ -191,13 +175,7 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 	}
 	script, ok := completionScript(shell, topFlags(), topFS)
 	if !ok {
-		msg := fmt.Sprintf("toktop completion: unknown shell %q, want one of %s (see 'toktop completion --help')", shell, strings.Join(completionShells, ", "))
-		if isJSONFormat(mode) {
-			return usageError(mode, msg, "see 'toktop completion --help'")
-		}
-		fmt.Fprintln(os.Stderr, msg)
-		completionUsage(os.Stderr)
-		return exitUsage
+		return usageFail(fmt.Sprintf("toktop completion: unknown shell %q, want one of %s (see 'toktop completion --help')", shell, strings.Join(completionShells, ", ")))
 	}
 	_, err := io.WriteString(out, script)
 	return outputStatus(err)
