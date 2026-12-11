@@ -42,7 +42,7 @@ alongside them would be a layer importing sideways into itself.
   `validate.go`), the startup config record and its two renderings (`config.go`),
   endpoint and target wiring (`attach.go`, `endpoints.go`), the
   subcommands (`help.go`, `update.go`, `version.go`, `completion.go`,
-  `schema.go`), the output-mode selection and error rendering the
+  `schema.go`, `suggest.go`), the output-mode selection and error rendering the
   subcommands share (`output.go`), and `main.go`, whose `runMain` is the
   whole startup sequence in one function.
 - `internal/agentwatch`: the bridge from `agentusage` watchers to the
@@ -120,7 +120,8 @@ alongside them would be a layer importing sideways into itself.
   `target.go` the target spelling,
   `auth.go` the key, agent and password order with the platform half beside it,
   `restore_notwindows.go` and `restore_windows.go` the recovery command an operator
-  runs by hand, and `discover.go` and `stats.go` the two samplers.
+  runs by hand, `storedir_notwindows.go` and `storedir_windows.go` the
+  pin-store directory tightening, and `discover.go` and `stats.go` the two samplers.
 - `internal/selfreload`: watches the running executable for a rebuild and
   signals the process to restart.
 - `internal/selfupdate`: replaces the running binary with a newer release. One
@@ -144,9 +145,11 @@ what every build shares, and a test file with none is a test that runs
 everywhere.
 
 A file built for `!windows` carries `_notwindows.go`, spelling its tag the way
-`_windows.go` spells the other half (`cmd/toktop/pipe_notwindows.go`,
+`_windows.go` spells the other half (`agentusage/datadirenv_notwindows.go`,
+`cmd/toktop/pipe_notwindows.go`,
 `internal/core/fs_syncdir_notwindows.go`, `internal/lockfile/lockfile_notwindows.go`,
 `internal/remote/auth_notwindows.go`, `internal/remote/restore_notwindows.go`,
+`internal/remote/storedir_notwindows.go`,
 `internal/selfreload/exec_notwindows.go`, `internal/selfreload/stat_notwindows.go`;
 `agentusage/userdatadir_notwindows.go` is the `!windows && sqlite` half of
 that spelling, pairing with `userdatadir_windows.go` on `windows && sqlite`).

@@ -626,7 +626,7 @@ when it returns, not one per second.
 | `toktop: engine answering again` | INFO | `engine`, `addr`, `down_reason`, `down_for` |
 | `toktop: engine poll slow` | WARN | `engine`, `addr`, `duration`, `slow_for` |
 | `toktop: engine poll back to normal` | INFO | `engine`, `addr`, `slow_for` |
-| `toktop: engine metrics scrape failing` | WARN | `engine`, `addr`, `reason` |
+| `toktop: engine metrics scrape failing` | WARN | `engine`, `addr`, `reason`, `scrape_failed_for` |
 | `toktop: engine metrics scrape recovered` | INFO | `engine`, `addr`, `down_reason`, `scrape_failed_for` |
 
 The failure is `reason` on the line that reports it and `down_reason` on the
@@ -673,8 +673,9 @@ process command lines.
 1. Running **processes** matching well-known names (`ollama`, `llama-server`,
    `vllm`, `sglang`, `koboldcpp`, `lm studio`, `lemonade-server`, ...) give
    candidate URLs, honouring `--port` flags.
-2. A scan of well-known ports follows (11434, 30000, 8000, 13305, 8080,
-   1234, 5001, 5000, 4000, 1337, 4891, 7860, 20128, ...).
+2. A scan of well-known ports follows (11434, 30000, 8000, 13305, 8001,
+   8080, 8081, 1234, 5001, 5000, 4000, 1337, 4891, 7860, 8790, 20128, 80,
+   3000).
 3. Each candidate is fingerprinted by its HTTP surface; anything unrecognized
    that still speaks OpenAI is shown as such.
 
