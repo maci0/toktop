@@ -7,6 +7,7 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { inflateSync } from "node:zlib";
 
 import worker from "./worker.js";
 
@@ -1182,6 +1183,44 @@ test("no purple or violet in the palette of any of the three files", () => {
     const violets = rel.length === 1 ? servedVioletHexes() : repoHexes(rel).filter(isViolet);
     expect(violets, `${rel.join("/")} has a violet`).toEqual([]);
   }
+  // The shipped marks are the fourth carrier of the palette, and the one a
+  // hex scan cannot see: docs/icon.svg and the logos spell their colors in
+  // the file, but docs/icon.png, icon.ico and icon.icns carry them as
+  // pixels, which is how a violet trace shipped in all three while every
+  // hex test above stayed green. The PNG is the master the other two are
+  // packed from, so its flat colors are the statement: each one is a
+  // palette hex or the tints the trace's translucent fill blends to, and
+  // none of them sits in the violet band.
+  const iconPng = readFileSync(join(import.meta.dir, "..", "docs", "icon.png"));
+  expect([...iconPng.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  // The PNG's own colors, read out of its IDAT rather than trusted from the
+  // SVG beside it: the .ico and .icns are packed from this PNG, so a violet
+  // here is a violet in all three files. The filter walk is the PNG spec's
+  // five cases, written out because a wrong unfilter that still "finds no
+  // violet" would be a worse test than none.
+  expect(pngFlatHexes(iconPng).filter(isViolet), "docs/icon.png has a violet").toEqual([]);
+  for (const rel of [
+    ["docs", "icon.svg"],
+    ["docs", "logo-dark.svg"],
+    ["docs", "logo-light.svg"],
+  ]) {
+    expect(repoHexes(rel).filter(isViolet), `${rel.join("/")} has a violet`).toEqual([]);
+  }
+  // The marks are a picture of the dashboard frame, which has square
+  // corners and no gradient in it: a rounded tile or a gradient trace on
+  // the logo is the web-app softness the page and the TUI both refuse, in
+  // the one asset a reader meets before either. Named here because the
+  // violet check above cannot see a corner, and a second palette drawn in
+  // gradients is still a second palette.
+  for (const rel of [
+    ["docs", "icon.svg"],
+    ["docs", "logo-dark.svg"],
+    ["docs", "logo-light.svg"],
+  ]) {
+    const svg = repoFile(rel);
+    expect(svg, `${rel.join("/")} uses a gradient`).not.toContain("Gradient");
+    expect(svg.match(/\brx=/g) ?? [], `${rel.join("/")} rounds a corner`).toEqual([]);
+  }
 
   function servedVioletHexes() {
     return [...new Set(identityBody.match(/#[0-9a-f]{6}/gi) ?? [])].filter(isViolet);
@@ -1199,6 +1238,71 @@ test("no purple or violet in the palette of any of the three files", () => {
     // band Tailwind's indigo-500 and violet-600 sit in. cBlue sits at 217 and
     // the sand ANSI16[5] the renderer uses at 26, so both stay clean.
     return hue > 230 && hue < 315;
+  }
+
+  // Every flat color in an 8-bit RGBA PNG, as #rrggbb. The icon is packed
+  // at 512px by ffmpeg with filter 0 rows, but the walk handles all five
+  // filter types, so a re-encode with a smarter filter still un-filters to
+  // the same pixels rather than to noise that happens to contain no violet.
+  function pngFlatHexes(png) {
+    const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+    const chunks = [];
+    let width = 0;
+    let height = 0;
+    for (let at = 8; at < png.byteLength; ) {
+      const len = view.getUint32(at);
+      const type = png.toString("latin1", at + 4, at + 8);
+      if (type === "IHDR") {
+        width = view.getUint32(at + 8);
+        height = view.getUint32(at + 12);
+        expect([png[at + 16], png[at + 17]], "icon.png is 8-bit RGBA").toEqual([8, 6]);
+      }
+      if (type === "IDAT") {
+        chunks.push(png.subarray(at + 8, at + 8 + len));
+      }
+      at += 12 + len;
+    }
+    const raw = inflateSync(Buffer.concat(chunks));
+    const bpp = 4;
+    const stride = width * bpp;
+    let prev = new Uint8Array(stride);
+    const colors = new Set();
+    for (let y = 0; y < height; y++) {
+      const row = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+      const line = Uint8Array.from(row);
+      const filter = raw[y * (stride + 1)];
+      for (let i = 0; i < stride; i++) {
+        const left = i >= bpp ? line[i - bpp] : 0;
+        const up = prev[i];
+        const upLeft = i >= bpp ? prev[i - bpp] : 0;
+        let add = 0;
+        if (filter === 1) {
+          add = left;
+        } else if (filter === 2) {
+          add = up;
+        } else if (filter === 3) {
+          // biome-ignore lint/suspicious/noBitwiseOperators: the PNG Average filter is floor((left+up)/2), spelled as the spec spells it.
+          add = (left + up) >> 1;
+        } else if (filter === 4) {
+          const p = left + up - upLeft;
+          const pa = Math.abs(p - left);
+          const pb = Math.abs(p - up);
+          const pc = Math.abs(p - upLeft);
+          add = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+        }
+        // biome-ignore lint/suspicious/noBitwiseOperators: a PNG reconstructor adds modulo 256, which is what the mask spells.
+        line[i] = (line[i] + add) & 0xff;
+      }
+      for (let i = 0; i < stride; i += bpp) {
+        colors.add(
+          `#${[line[i], line[i + 1], line[i + 2]]
+            .map((n) => n.toString(16).padStart(2, "0"))
+            .join("")}`,
+        );
+      }
+      prev = line;
+    }
+    return [...colors];
   }
 });
 
@@ -1754,7 +1858,13 @@ const README_IMAGE = "docs/images/dashboard.avif";
 const README_BUDGET = 60_000;
 test("the README names a capture inside its own byte budget", () => {
   const readme = readFileSync(join(REPO, "README.md"), "utf8");
-  const [tag] = readme.match(/<img\b[^>]*>/g) ?? [];
+  // The logo <img> precedes the capture in the README's front page, so the
+  // capture tag is the one naming README_IMAGE rather than the first <img>
+  // in the file: pinning the first would fail on any logo the front page
+  // gains, and pass a capture that had silently left it.
+  const tag = (readme.match(/<img\b[^>]*>/g) ?? []).find((t) =>
+    t.includes(`src="${README_IMAGE}"`),
+  );
   expect(tag).toBeDefined();
   expect(tag).toContain(`src="${README_IMAGE}"`);
   // The height the box is reserved with, so the README's own render does not

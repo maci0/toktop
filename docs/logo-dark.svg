@@ -1,51 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 112" width="400" height="112" role="img" aria-label="toktop">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 112" width="620" height="112" role="img" aria-label="toktop">
   <title>toktop</title>
-  <g transform="translate(4 4) scale(0.40625)">
-  <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#16232e"/>
-      <stop offset="100%" stop-color="#0b1118"/>
-    </linearGradient>
-    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.24"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0.38"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="45%" r="48%">
-      <stop offset="0%" stop-color="#10b981" stop-opacity="0.24"/>
-      <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect x="14" y="14" width="228" height="228" rx="54" fill="url(#tile)"/>
-  <rect x="14" y="14" width="228" height="228" rx="54" fill="url(#glow)"/>
-  <rect x="15.5" y="15.5" width="225" height="225" rx="52.5" fill="none" stroke="url(#rim)" stroke-width="2.5"/>
-  <defs>
-    <linearGradient id="tkLine" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#10b981"/>
-      <stop offset="55%" stop-color="#06b6d4"/>
-      <stop offset="100%" stop-color="#a855f7"/>
-    </linearGradient>
-    <linearGradient id="tkFill" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.38"/>
-      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.0"/>
-    </linearGradient>
-  </defs>
-  <!-- Instrument frame -->
-  <rect x="44" y="54" width="168" height="148" rx="18" fill="#0d151e" stroke="#334155" stroke-width="3"/>
-  <!-- Subtle gridlines -->
-  <g stroke="#1e293b" stroke-width="2">
-    <line x1="56" y1="92" x2="200" y2="92"/>
-    <line x1="56" y1="128" x2="200" y2="128"/>
-    <line x1="56" y1="164" x2="200" y2="164"/>
+  <!-- Same mark as docs/icon.svg (square tile, flat palette fills, accent
+       stepped trace capped by the cursor block), set beside the wordmark in
+       the site's mono face: fg for "tok", accent for "top", the split the
+       terminal's own title draws. No gradient, glow, or rounded corner:
+       the dashboard frame has none, and neither does this. -->
+  <g transform="translate(0 8) scale(0.375)">
+  <rect x="0" y="0" width="256" height="256" fill="#0d1117"/>
+  <rect x="28" y="28" width="200" height="200" fill="#11161d" stroke="#222b36" stroke-width="2"/>
+  <g stroke="#222b36" stroke-width="2">
+    <line x1="52" y1="92" x2="204" y2="92"/>
+    <line x1="52" y1="124" x2="204" y2="124"/>
+    <line x1="52" y1="156" x2="204" y2="156"/>
   </g>
-  <!-- Sparkline area & glowing trace -->
-  <path d="M56 164 L82 146 L108 152 L134 104 L160 118 L184 74 L200 84 V184 H56 Z" fill="url(#tkFill)"/>
-  <path d="M56 164 L82 146 L108 152 L134 104 L160 118 L184 74 L200 84" fill="none" stroke="url(#tkLine)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="184" cy="74" r="9" fill="#f0abfc"/>
-  <!-- Bottom token throughput mini-bars -->
-  <rect x="60" y="172" width="38" height="12" rx="4" fill="#10b981"/>
-  <rect x="106" y="172" width="48" height="12" rx="4" fill="#06b6d4"/>
-  <rect x="162" y="172" width="34" height="12" rx="4" fill="#a855f7"/>
-
+  <path d="M52 168 H84 V150 H108 V160 H136 V116 H160 V128 H184 V88 H204 V176 H52 Z" fill="#4cc38a" opacity="0.16"/>
+  <path d="M52 168 H84 V150 H108 V160 H136 V116 H160 V128 H184 V88 H204" fill="none" stroke="#4cc38a" stroke-width="9" stroke-linejoin="miter" stroke-linecap="square"/>
+  <rect x="196" y="80" width="16" height="16" fill="#4cc38a"/>
+  <rect x="52" y="196" width="34" height="12" fill="#4cc38a"/>
+  <rect x="94" y="196" width="48" height="12" fill="#e3b341"/>
+  <rect x="150" y="196" width="54" height="12" fill="#7d8895"/>
   </g>
-  <text x="128" y="75" font-family="ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace" font-size="56" font-weight="700" letter-spacing="-1"><tspan fill="#f1f5f9">tok</tspan><tspan fill="#10b981">top</tspan></text>
+  <text x="116" y="76" font-family="ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace" font-size="56" font-weight="700"><tspan fill="#d7dde5">tok</tspan><tspan fill="#4cc38a">top</tspan></text>
 </svg>
