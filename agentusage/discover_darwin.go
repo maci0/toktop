@@ -82,7 +82,8 @@ func psTable() (string, error) {
 	// valid UTF-8 (a Latin-1 path argument). Decoded raw, the ill-formed
 	// bytes would enter the comm/argv the matcher reads, a key no other
 	// reader of the same process produces; the /proc walk drops them at
-	// its boundary (procText), and this sweep owes the same decode. Valid
+	// its boundary (core.DropIllFormedBytes), and this sweep owes the same
+	// decode. Valid
 	// output takes the plain conversion inside DropIllFormedBytes.
 	return core.DropIllFormedBytes(out), nil
 }
@@ -111,7 +112,8 @@ func cwdOf(pid int) string {
 	// arbitrary bytes). Decoded raw, an ill-formed byte would enter Dir —
 	// the identity every watcher keys on — where no other reader of the
 	// same directory produces it; dropping it is the decode the /proc
-	// walk applies to comm and cmdline at its boundary (procText). Valid
+	// walk applies to comm and cmdline at its boundary
+	// (core.DropIllFormedBytes). Valid
 	// output takes the plain conversion inside DropIllFormedBytes.
 	return parseLsofCwd(core.DropIllFormedBytes(out))
 }

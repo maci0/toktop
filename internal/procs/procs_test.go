@@ -831,12 +831,12 @@ func TestProcsProcTextDropsIllFormedBytes(t *testing.T) {
 		{"empty is empty", []byte{}, ""},
 	}
 	for _, c := range cases {
-		got := procText(c.in)
+		got := core.DropIllFormedBytes(c.in)
 		if got != c.want {
-			t.Errorf("%s: procText(%q) = %q, want %q", c.name, c.in, got, c.want)
+			t.Errorf("%s: core.DropIllFormedBytes(%q) = %q, want %q", c.name, c.in, got, c.want)
 		}
 		if !utf8.ValidString(got) {
-			t.Errorf("%s: procText(%q) = %q, which is not valid UTF-8", c.name, c.in, got)
+			t.Errorf("%s: core.DropIllFormedBytes(%q) = %q, which is not valid UTF-8", c.name, c.in, got)
 		}
 	}
 }
@@ -845,7 +845,7 @@ func TestProcsProcTextDropsIllFormedBytes(t *testing.T) {
 // a rendered label, whatever the listing held.
 func TestProcsLinuxCmdlineNameIsValidUTF8(t *testing.T) {
 	line := "llama-server\xC3\x00--port\x0080800\x00"
-	trimmed := strings.TrimRight(procText([]byte(line)), "\x00")
+	trimmed := strings.TrimRight(core.DropIllFormedBytes([]byte(line)), "\x00")
 	if !utf8.ValidString(trimmed) {
 		t.Fatalf("command line kept ill-formed bytes: %q", trimmed)
 	}

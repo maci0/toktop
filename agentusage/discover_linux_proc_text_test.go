@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/maci0/toktop/internal/core"
 )
 
 // The kernel holds comm in TASK_COMM_LEN-1 (15) bytes and writes argv into
@@ -34,17 +36,17 @@ func TestProcTextDropsIllFormedBytes(t *testing.T) {
 		// would lose an agent named for a character the walk can read.
 		{"cafÃ", "cafÃ"},
 	} {
-		got := procText([]byte(tc.in))
+		got := core.DropIllFormedBytes([]byte(tc.in))
 		if !utf8.ValidString(got) {
-			t.Errorf("procText(%q) = %q, ill-formed UTF-8 survived", tc.in, got)
+			t.Errorf("core.DropIllFormedBytes(%q) = %q, ill-formed UTF-8 survived", tc.in, got)
 			continue
 		}
 		if got != tc.want {
-			t.Errorf("procText(%q) = %q, want %q", tc.in, got, tc.want)
+			t.Errorf("core.DropIllFormedBytes(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
-	if got := procText([]byte("claude\x00--dangerously-skip-permissions\x00")); got != "claude\x00--dangerously-skip-permissions\x00" {
-		t.Errorf("procText on valid input = %q, want the input unchanged", got)
+	if got := core.DropIllFormedBytes([]byte("claude\x00--dangerously-skip-permissions\x00")); got != "claude\x00--dangerously-skip-permissions\x00" {
+		t.Errorf("DropIllFormedBytes on valid input = %q, want the input unchanged", got)
 	}
 }
 
@@ -53,7 +55,7 @@ func TestProcTextDropsIllFormedBytes(t *testing.T) {
 // unknown name, and canonicalTool returns it untouched rather than producing a
 // key built on an ill-formed string.
 func TestCanonicalToolOverCutNameIsValid(t *testing.T) {
-	name := canonicalTool(strings.TrimSpace(procText([]byte("clau\xc3"))))
+	name := canonicalTool(strings.TrimSpace(core.DropIllFormedBytes([]byte("clau\xc3"))))
 	if !utf8.ValidString(name) {
 		t.Errorf("canonicalTool = %q, ill-formed UTF-8 reached the agent identity", name)
 	}

@@ -460,6 +460,19 @@ func (w *Watcher) owns(path string) (mine, decided bool) {
 	return false, true
 }
 
+// dirVerdictRetry spaces out re-asking about a cwd whose symlink walk did not
+// resolve. A decided verdict does not age out: the comparison is a fact about
+// two paths, not a reading of a value that changes.
+const dirVerdictRetry = 30 * time.Second
+
+// dirVerdict is one memoized sameDir answer. decided says the comparison ran;
+// a false one that never did is retried rather than trusted.
+type dirVerdict struct {
+	mine    bool
+	decided bool
+	at      time.Time
+}
+
 // dirVerdictMax bounds the sameDir memo. A watcher's own store names a
 // handful of projects; a store spanning hundreds only costs one cleared map.
 const dirVerdictMax = 256
@@ -517,17 +530,4 @@ func (w *Watcher) sameDir(cwd string) bool {
 	}
 	w.dirVerdict[cwd] = dirVerdict{mine: mine, decided: decided, at: now}
 	return mine
-}
-
-// dirVerdictRetry spaces out re-asking about a cwd whose symlink walk did not
-// resolve. A decided verdict does not age out: the comparison is a fact about
-// two paths, not a reading of a value that changes.
-const dirVerdictRetry = 30 * time.Second
-
-// dirVerdict is one memoized sameDir answer. decided says the comparison ran;
-// a false one that never did is retried rather than trusted.
-type dirVerdict struct {
-	mine    bool
-	decided bool
-	at      time.Time
 }

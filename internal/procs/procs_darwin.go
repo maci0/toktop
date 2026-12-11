@@ -39,7 +39,7 @@ func listDarwin() ([]raw, error) {
 	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("ps -axo pid=,%%cpu=,rss=,command=: %w", err)
 	}
-	return parseDarwinProcesses(procText(out.Bytes())), nil
+	return parseDarwinProcesses(core.DropIllFormedBytes(out.Bytes())), nil
 }
 
 func parseDarwinProcesses(out string) []raw {

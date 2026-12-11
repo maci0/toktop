@@ -66,8 +66,9 @@ alongside them would be a layer importing sideways into itself.
   `agents.go` the agent event feed, `probe.go` the probe wave and the
   `ProbeBackendGap` floor the `--probe` ticker runs under.
 - `internal/core`: `Snapshot` and everything in it, plus generic sorted-ring
-  helpers (`AppendSorted`, `AppendRetained`) and the `Tick`
-  cadence every poller uses.
+  helpers (`AppendSorted`, `AppendRetained`), the `Tick`
+  cadence every poller uses, and `procstat_linux.go`, the `/proc/PID/stat`
+  field walker the two procfs readers share.
 - `internal/demo`: a seeded simulated fleet, so `--demo` and the tests have
   something to render.
 - `internal/gpu`: accelerator telemetry across vendors. One concern per file:
@@ -114,7 +115,9 @@ alongside them would be a layer importing sideways into itself.
   connection, with known-hosts checking and a relayed host-stats sampler. One
   concern per file: `client.go` is the connection and its keepalive, `session.go`
   the command sessions, `forward.go` the local listeners piping remote ports,
-  `knownhosts.go` the host-key store, `target.go` the target spelling,
+  `knownhosts.go` the host-key store (with `storedir_notwindows.go` and
+  `storedir_windows.go` the platform half of the store directory's mode),
+  `target.go` the target spelling,
   `auth.go` the key, agent and password order with the platform half beside it,
   `restore_notwindows.go` and `restore_windows.go` the recovery command an operator
   runs by hand, and `discover.go` and `stats.go` the two samplers.
