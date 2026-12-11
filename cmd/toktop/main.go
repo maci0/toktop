@@ -381,7 +381,7 @@ func runMain() int {
 	inForce := false
 	if tok := resolveBearer(f.bearer, explicit["bearer"]); tok != "" {
 		if err := bearer.Set(tok); err != nil {
-			fmt.Fprintf(os.Stderr, "toktop: %v; the engine will be queried unauthenticated\n", err)
+			fmt.Fprintf(os.Stderr, "toktop: %s; the engine will be queried unauthenticated\n", core.SanitizeText(err.Error()))
 		} else {
 			inForce = true
 			// Only when a token is in force: the cleartext warning is about
@@ -458,7 +458,7 @@ func runMain() int {
 			if resolvedFormat(format) == "json" {
 				reportError(format, "failure", core.RedactHome(err.Error()), "")
 			} else {
-				fmt.Fprintln(os.Stderr, "toktop:", err)
+				fmt.Fprintf(os.Stderr, "toktop: %s\n", core.SanitizeText(core.RedactHome(err.Error())))
 			}
 			return exitFailure
 		}
@@ -557,7 +557,7 @@ func runMain() int {
 					// deferred close runs under the alt screen or after
 					// stdout was redirected to a report file, so the audit
 					// log carries the failure at error level beside it.
-					fmt.Fprintf(os.Stderr, "toktop: ingest close: %v\n", cerr)
+					fmt.Fprintf(os.Stderr, "toktop: ingest close: %s\n", core.SanitizeText(cerr.Error()))
 					logcfg.Logger().Error("toktop: ingest close failed",
 						"error", logcfg.Field(logcfg.RedactAddrs(cerr.Error()), logcfg.FieldCap))
 				}
@@ -628,7 +628,7 @@ func startIngestMode(f *cliFlags, ingestSet bool, recorder core.AgentRecorder, d
 	srv, err := ingest.New(f.ingest, recorder)
 	if err != nil {
 		if ingestSet {
-			msg := fmt.Sprintf("--ingest %s unusable: %v", operatorText(f.ingest), err)
+			msg := fmt.Sprintf("--ingest %s unusable: %s", operatorText(f.ingest), core.SanitizeText(err.Error()))
 			if resolvedFormat(mode) == "json" {
 				reportError(mode, "failure", msg, "")
 			} else {
@@ -636,7 +636,7 @@ func startIngestMode(f *cliFlags, ingestSet bool, recorder core.AgentRecorder, d
 			}
 			return nil, "", true
 		}
-		fmt.Fprintf(os.Stderr, "toktop: ingest disabled (%v)\n", err)
+		fmt.Fprintf(os.Stderr, "toktop: ingest disabled (%s)\n", core.SanitizeText(err.Error()))
 		logcfg.Logger().Warn("toktop: ingest disabled",
 			"addr", logcfg.Field(f.ingest, logcfg.FieldCap),
 			"error", logcfg.Field(logcfg.RedactAddrs(err.Error()), logcfg.FieldCap))
@@ -713,7 +713,7 @@ func runTUI(ctx context.Context, cfg ui.Config, ch <-chan core.Snapshot, now fun
 	)
 	if hotReload {
 		if selfErr != nil {
-			fmt.Fprintf(os.Stderr, "toktop: hot reload disabled (%s)\n", core.RedactHome(selfErr.Error()))
+			fmt.Fprintf(os.Stderr, "toktop: hot reload disabled (%s)\n", core.SanitizeText(core.RedactHome(selfErr.Error())))
 			// The alt screen hides that stderr line for the life of the
 			// run, and this is the one reload state with no audit record:
 			// the watcher lines in selfreload cover a binary that stops
@@ -780,7 +780,7 @@ func runTUI(ctx context.Context, cfg ui.Config, ch <-chan core.Snapshot, now fun
 		if jsonOut {
 			reportError("json", "failure", "toktop: dashboard failed to run: "+core.RedactHome(err.Error()), "")
 		} else {
-			fmt.Fprintln(os.Stderr, "toktop:", err)
+			fmt.Fprintf(os.Stderr, "toktop: %s\n", core.SanitizeText(core.RedactHome(err.Error())))
 		}
 		// The dashboard that could not run leaves no audit record of why:
 		// every subsystem's failure before it reached the log, and this
@@ -926,7 +926,7 @@ func runOnce(ctx context.Context, out io.Writer, cfg ui.Config, ch <-chan core.S
 			reportError("json", kind, err.Error(), "")
 			return code
 		}
-		fmt.Fprintf(os.Stderr, "toktop: %v\n", err)
+		fmt.Fprintf(os.Stderr, "toktop: %s\n", core.SanitizeText(err.Error()))
 		if errors.Is(err, errInterrupted) {
 			return 130
 		}
@@ -984,6 +984,6 @@ func outputStatus(err error) int {
 	if err == nil || isBrokenPipe(err) {
 		return 0
 	}
-	fmt.Fprintf(os.Stderr, "toktop: write stdout: %v\n", err)
+	fmt.Fprintf(os.Stderr, "toktop: write stdout: %s\n", core.SanitizeText(err.Error()))
 	return 1
 }

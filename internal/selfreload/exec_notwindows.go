@@ -23,7 +23,7 @@ import (
 // reports a path.
 func Restart(selfPath string, argv, env []string) {
 	if err := syscall.Exec(selfPath, argv, env); err != nil {
-		fmt.Fprintln(os.Stderr, "toktop:", core.RedactHome(err.Error()))
+		fmt.Fprintf(os.Stderr, "toktop: %s\n", core.SanitizeText(core.RedactHome(err.Error())))
 		// The exec failed, so this process is about to exit with the
 		// terminal restored and the audit log as the record that
 		// outlives the frame: without this line the log holds a
