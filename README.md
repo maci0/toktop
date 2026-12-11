@@ -472,7 +472,12 @@ Other statuses: `400` for an empty body (`empty body: expected one JSON
 object or an NDJSON stream`), a body whose root is an array, string, number,
 `true`, `false` or `null` (which names the kind it got), malformed JSON (which
 names the body offset it failed at, or `bad json: truncated` when the body
-ended early), a bad `ts`, a token count outside the
+ended early), one field sent twice in one object under any spelling that
+binds it (`bad json: duplicate field "agent": send each field once`, naming
+the field in its documented spelling and no value, because the later value
+would otherwise replace the earlier one silently and a retry that reorders
+the pair would store a different event under the same `id`; a repeated
+unknown field stays ignored, since nothing reads it), a bad `ts`, a token count outside the
 64-bit range, or an `id` that cannot be stored whole, `408` when a stream
 stalls mid-body (the body names which bound broke: no bytes for a minute, or
 the 10 minute lifetime), `413` past the 1 MiB body cap, and `431` past the

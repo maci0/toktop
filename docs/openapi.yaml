@@ -641,6 +641,7 @@ components:
         - "bad idempotency-key: must be at most 128 characters"
         - "empty body: expected one JSON object or an NDJSON stream"
         - "bad json: expected a JSON object or NDJSON stream, got array"
+        - "bad json: duplicate field \"agent\": send each field once"
         - "bad json: truncated"
         - "not found; endpoints: /v1/events (POST); /healthz (GET, HEAD)"
         - "method not allowed; /v1/events accepts POST, not PUT"
@@ -655,7 +656,12 @@ components:
       type: object
       description: |
         Every field is optional. A field sent as `null` reads as one left out,
-        and unknown fields are ignored.
+        and unknown fields are ignored. One field sent twice in one object --
+        under any spelling that binds it, the documented one included -- is a
+        `400` naming the field in its documented spelling, because the later
+        value would otherwise replace the earlier one silently and a retry
+        that reorders the pair would store a different event under the same
+        `id`; a repeated unknown field stays ignored, since nothing reads it.
 
         Every free-form string field is stored with the home directory folded
         to `~`, `id`, `agent`, `model`, `via_engine` and `note` alike: a sender

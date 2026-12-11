@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -339,6 +340,78 @@ func parseSpanFields(w agentEventWire) (time.Duration, error) {
 // maxSpanMs is core.MaxEventSpan in the unit the wire carries, so the bound is
 // one definition read two ways.
 const maxSpanMs = int64(core.MaxEventSpan / time.Millisecond)
+
+// wireFieldNames is every field name agentEventWire binds, in its documented
+// spelling. It is the set duplicateWireField folds incoming keys against, so
+// a field added to the struct without a name here is unguarded rather than
+// silently folded: duplicate_field_test.go pins the two sides against each other.
+var wireFieldNames = map[string]bool{
+	"ts": true, "id": true, "agent": true, "model": true, "kind": true,
+	"prompt_tokens": true, "output_tokens": true, "thinking_tokens": true,
+	"via_engine": true, "note": true, "span_ms": true,
+}
+
+// foldedWireField names the documented field key folds to under the match
+// encoding/json's struct decoder uses: core.FoldCase, the simple-fold orbit
+// representative strings.EqualFold compares by, which is what that decoder
+// falls back to when no key matches exactly. It returns "" for a key that
+// binds no field: an unknown field the schema says is ignored.
+func foldedWireField(key string) string {
+	folded := core.FoldCase(key)
+	if wireFieldNames[folded] {
+		return folded
+	}
+	return ""
+}
+
+// duplicateWireField reports the first documented field an event object
+// carries more than once, under any spelling that binds it. encoding/json
+// matches struct fields case-insensitively when no exact key matches, so
+// {"AGENT":"x","agent":"z"} binds both to agent and the later value wins
+// silently, and a repeated exact key does the same. A sender cannot tell
+// from the 202 which value was kept, and a retry that reorders the pair
+// stores a different event under the same id: the dedup key survives while
+// its payload changes. The refusal names the field in its documented
+// spelling, the way a bad ts or a bad token count names its field, and it
+// names no value: the object already reached the server, and the answer
+// owes the sender the field it doubled, not its contents echoed back.
+//
+// Unknown fields are not counted: the schema documents them as ignored, so
+// {"extra":1,"extra":2} is the tolerated shape a forward-compatible sender
+// writes, and only a spelling that reaches a documented field can change
+// what is stored. Counting folded spellings, not only exact repeats, is
+// what keeps the check on the values the decoder actually keeps: the
+// Kelvin-sign spelling of kind binds kind in the decoder, so it counts
+// beside kind itself.
+func duplicateWireField(raw []byte) string {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	tok, err := dec.Token()
+	if err != nil {
+		return ""
+	}
+	if delim, ok := tok.(json.Delim); !ok || delim != '{' {
+		return ""
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return ""
+		}
+		key, _ := keyTok.(string)
+		if field := foldedWireField(key); field != "" {
+			if seen[field] {
+				return field
+			}
+			seen[field] = true
+		}
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return ""
+		}
+	}
+	return ""
+}
 
 // parseTokenJSON reads one whole JSON number as an int64. A whole float
 // (100.0, 1e2) counts; a fractional remainder or a non-number is a 400. A

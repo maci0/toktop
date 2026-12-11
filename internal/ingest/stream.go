@@ -67,6 +67,16 @@ func (s *Server) decodeStream(dec *json.Decoder, progress *progressBody, replayK
 			r.msg = "bad json: expected a JSON object or NDJSON stream, got " + kind
 			return r
 		}
+		// A field carried twice binds twice in the struct decoder, which
+		// keeps the later value and drops the earlier without a word: two
+		// spellings of one field in one object are a sender error the 202
+		// cannot report after the fact, so it is refused here, before the
+		// event is recorded, naming the field it doubled.
+		if field := duplicateWireField(raw); field != "" {
+			r.status = http.StatusBadRequest
+			r.msg = fmt.Sprintf("bad json: duplicate field %q: send each field once", field)
+			return r
+		}
 		var wire agentEventWire
 		if err := json.Unmarshal(raw, &wire); err != nil {
 			return r.decodeFailure(err, keyed)
