@@ -1679,6 +1679,11 @@ command -v curl >/dev/null 2>&1 || { \
 	echo "  install it, or the health poll below cannot distinguish a broken deploy from a missing curl" >&2; \
 	exit 1; \
 }; \
+if [ -z "$(INSTALL_WIN)" ] && ! command -v perl >/dev/null 2>&1; then \
+	echo "make: perl is not on PATH; it is what sync_path calls to flush the deploy record before the upload" >&2; \
+	echo "  install it (the perl package on Linux; perl ships on macOS), or the flush below fails as a durability error that names neither the tool nor the fix" >&2; \
+	exit 1; \
+fi; \
 command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || { \
 	echo "make: neither sha256sum nor shasum is on PATH; site-deploy hashes the Worker and its captures into the deploy manifest" >&2; \
 	echo "  install one (coreutils on Linux, perl on macOS), or the manifest write fails after wrangler has uploaded" >&2; \
@@ -2075,6 +2080,12 @@ CI_ENV_REQUIRED := \
 # switches tar, sort, grep and ls to POSIX option parsing.
 CI_ENV_ABSENT := GOROOT GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX POSIXLY_CORRECT
 
+# The required loop proves some env block in each workflow pins each key;
+# the second loop proves every later pin agrees. A step env overrides the
+# workflow pin for that step alone, so a step pinning GOTOOLCHAIN or
+# GOPROXY differently would run its go commands on different inputs while
+# the first match still read clean. CGO_ENABLED is the one key exempt:
+# the race and allocation steps pin it per step on purpose.
 .PHONY: check-ci-env
 check-ci-env: ## fail unless every workflow env block pins the build inputs the Makefile exports
 	@if [ -z "$(WORKFLOWS)" ]; then \
@@ -2107,6 +2118,33 @@ check-ci-env: ## fail unless every workflow env block pins the build inputs the 
 				echo "  add $$key to the workflow env block, or change it in both places at once" >&2; \
 				fail=1; \
 			fi; \
+		done; \
+	done; \
+	for spec in $(CI_ENV_REQUIRED); do \
+		key=$${spec%%=*}; want=$${spec#*=}; \
+		if [ "$$key" = "CGO_ENABLED" ]; then continue; fi; \
+		for wf in $(WORKFLOWS); do \
+			awk -v key="$$key" ' \
+				/^ *env: *$$/ { envind = match($$0, /[^ ]/); inenv = 1; next } \
+				inenv { \
+					if ($$1 ~ /^#/) next; \
+					m = match($$0, /[^ ]/); \
+					if (m > 0) { \
+						if (m <= envind) { inenv = 0; next } \
+						if ($$1 == key ":") { \
+							g = $$0; sub(/^[^:]*:[ ]*/, "", g); \
+							gsub(/"/, "", g); sub(/[ ]+$$/, "", g); \
+							print g; \
+						} \
+					} \
+					next; \
+				}' "$$wf" | while IFS= read -r got; do \
+				if [ "$$got" != "$$want" ]; then \
+					echo "make check-ci-env: $$wf pins $$key='$$got' in a later env block, want '$$want';" >&2; \
+					echo "  a step env overrides the workflow pin for that step alone, so its go commands read a different value than the Makefile exports" >&2; \
+					exit 1; \
+				fi; \
+			done || fail=1; \
 		done; \
 	done; \
 	for key in $(CI_ENV_ABSENT); do \
@@ -2648,11 +2686,14 @@ check-site-rollback-states: ## fail unless site-rollback tells an already-undone
 # can undo. The digest tool is checked the same way for the same reason:
 # SITE_DEPLOYINFO hashes the Worker into the deploy manifest with
 # sha256sum or shasum, and a machine with neither fails that write after
-# wrangler has already uploaded.
+# wrangler has already uploaded. perl is checked the same way: sync_path
+# calls it to flush the deploy record before the upload, and a machine
+# without it meets a durability refusal that names neither tool nor fix.
 .PHONY: check-site-tools
-check-site-tools: ## fail unless the site deploy path names curl and a digest tool before taking the lock
+check-site-tools: ## fail unless the site deploy path names curl, perl and a digest tool before taking the lock
 	@guard=$$(awk '/^define SITE_GUARD/ { inguard = 1 } /^endef/ { inguard = 0 } inguard { print }' $(MAKEFILE_LIST)); \
 	curl_line=$$(printf '%s\n' "$$guard" | grep -F -n 'command -v curl' | head -1 | cut -d: -f1 || true); \
+	perl_line=$$(printf '%s\n' "$$guard" | grep -F -n 'command -v perl' | head -1 | cut -d: -f1 || true); \
 	sha_line=$$(printf '%s\n' "$$guard" | grep -F -n 'command -v sha256sum' | head -1 | cut -d: -f1 || true); \
 	lock_line=$$(printf '%s\n' "$$guard" | grep -F -n 'mkdir $$(SITE_LOCK)' | head -1 | cut -d: -f1 || true); \
 	cred_line=$$(printf '%s\n' "$$guard" | grep -F -n 'CLOUDFLARE_API_TOKEN' | head -1 | cut -d: -f1 || true); \
@@ -2670,6 +2711,17 @@ check-site-tools: ## fail unless the site deploy path names curl and a digest to
 	if [ "$$curl_line" -gt "$$lock_line" ]; then \
 		echo "make check-site-tools: \$$(SITE_GUARD) takes the deploy lock before it checks for curl, so a machine" >&2; \
 		echo "  missing curl holds the lock and a second deploy on the same checkout waits on it" >&2; \
+		exit 1; \
+	fi; \
+	if [ -z "$$perl_line" ]; then \
+		echo "make check-site-tools: the site deploy path does not check for perl" >&2; \
+		echo "  sync_path calls perl to flush the deploy record before the upload, so a machine without it" >&2; \
+		echo "  meets a durability refusal that names neither tool nor fix. Add 'command -v perl' to \$$(SITE_GUARD), before the lock" >&2; \
+		exit 1; \
+	fi; \
+	if [ "$$perl_line" -gt "$$lock_line" ]; then \
+		echo "make check-site-tools: \$$(SITE_GUARD) takes the deploy lock before it checks for perl, so a machine" >&2; \
+		echo "  missing perl holds the lock and a second deploy on the same checkout waits on it" >&2; \
 		exit 1; \
 	fi; \
 	if [ -z "$$sha_line" ]; then \
@@ -3431,7 +3483,12 @@ prefix-probe:
 
 .PHONY: install
 install: build ## install into PREFIX/bin (default ~/.local/bin, or %USERPROFILE%/.local/bin on windows)
-	@if [ -z "$(PREFIX)" ] || [ "$(PREFIX)" = "/" ]; then \
+	@if [ -z "$(INSTALL_WIN)" ] && ! command -v perl >/dev/null 2>&1; then \
+		echo "make install: perl is not on PATH; it is what sync_path calls to flush the staged binary before renaming it in" >&2; \
+		echo "  install it (the perl package on Linux; perl ships on macOS), or the flush below fails as a durability error that names neither the tool nor the fix" >&2; \
+		exit 1; \
+	fi; \
+	if [ -z "$(PREFIX)" ] || [ "$(PREFIX)" = "/" ]; then \
 		echo "make install: PREFIX='$(PREFIX)' is not a directory to install into." >&2; \
 		echo "  no home directory is named (HOME on POSIX, USERPROFILE on windows), so ~/.local" >&2; \
 		echo "  does not resolve to one here; pass PREFIX=<dir>." >&2; \
