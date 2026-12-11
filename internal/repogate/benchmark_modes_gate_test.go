@@ -15,7 +15,9 @@ import (
 // check-benchmark-modes with synthetic workflow lines, the way
 // TestWorkflowGuardsRefuseEmptyWorkflowSet drives it with an empty set.
 // The guard's awk matches go's flag spellings (`-bench Name` and
-// `-bench=Name`, `-race=true`, `-cpuprofile=x`, `-gcflags=all=-N`), and a
+// `-bench=Name`, `-race=true`, `-cpuprofile=x`, `-gcflags=all=-N`,
+// `--bench=.` and `-test.bench=.`, which the go command's flag package
+// and the test binary accept for the same benchmark), and a
 // spelling it stopped matching would take an instrumented figure past it
 // unchecked, the same empty-pass shape the empty-set test refuses. Each
 // line below is a wrong-mode or stray figure line the guard must refuse by
@@ -34,6 +36,11 @@ func TestBenchmarkModesGuardRefusesWrongModeSpellings(t *testing.T) {
 		{"benchmem race", "      run: go test -benchmem -bench=. -race ./...\n", "-benchmem"},
 		{"cpuprofile asan", "      run: go test -cpuprofile=cpu.out -asan ./...\n", "-cpuprofile=cpu.out"},
 		{"bench gcflags", "      run: go test -bench=. -gcflags=all=-N ./...\n", "-gcflags=all=-N"},
+		{"double dash bench race", "      run: go test --bench=. -race=true ./...\n", "--bench=."},
+		{"test dot bench", "      run: go test -test.bench=. -count=1 ./...\n", "-test.bench=."},
+		{"test dot bench race", "      run: go test -test.bench=. --race ./...\n", "-test.bench=."},
+		{"double dash profile asan", "      run: go test --cpuprofile=cpu.out --asan ./...\n", "--cpuprofile=cpu.out"},
+		{"test dot profile", "      run: go test -test.cpuprofile=cpu.out ./...\n", "-test.cpuprofile=cpu.out"},
 		{"stray bench", "      run: go test -bench=. ./...\n", "outside 'make bench'"},
 		{"stray profile", "      run: go test -cpuprofile=cpu.out ./...\n", "outside 'make bench'"},
 		{"plain test passes", "      run: go test -tags timetzdata -race -shuffle=on ./...\n", ""},

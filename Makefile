@@ -1856,7 +1856,12 @@ check-test-flags: ## fail if a Makefile go test line lost the zone tag, glued a 
 # and `-bench=Name` (likewise `-race=true`, `-cpuprofile=x`, `-race_flag`,
 # and a bench line whose first flag is `-benchmem`). Matching only
 # `-bench ` let `-bench=BenchmarkX -race=true` take an instrumented figure
-# past this guard unchecked.
+# past this guard unchecked. The go command's flag package also accepts
+# `--bench` and the test binary's own `-test.bench` (and their
+# `-cpuprofile` kin), which run the same benchmark with the same figure:
+# `--bench=. -race=true` and `-test.bench=. --race` both passed this guard
+# and measured an instrumented loop, so each pattern allows a second dash
+# and the optional `test.` prefix.
 #
 # `-gcflags` with `-N` (disable optimizations) or `-l` (disable inlining)
 # in a bench/profile line is the same wrong-mode figure without any
@@ -1880,14 +1885,14 @@ check-benchmark-modes: ## fail if a benchmark/profile command in the Makefile or
 		echo "make check-benchmark-modes: no workflow files matched .github/workflows/*.yml or *.yaml; the workflow half of this guard would compare nothing and pass, so refuse rather than read it as clean" >&2; \
 		exit 1; \
 	fi
-	@bad=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-blockprofile") || index($$0, "-mutexprofile") || index($$0, "-trace")) && (index($$0, "-race") || index($$0, "-asan") || index($$0, "race_flag") || index($$0, "-gcflags") || $$0 ~ /(^|[[:space:]])-msan([[:space:]=]|$$)/) { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
+	@bad=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)|(^|[[:space:]])--bench([[:space:]=]|$$)|(^|[[:space:]])-test\.bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "--cpuprofile") || index($$0, "-test.cpuprofile") || index($$0, "-memprofile") || index($$0, "--memprofile") || index($$0, "-test.memprofile") || index($$0, "-blockprofile") || index($$0, "--blockprofile") || index($$0, "-test.blockprofile") || index($$0, "-mutexprofile") || index($$0, "--mutexprofile") || index($$0, "-test.mutexprofile") || index($$0, "-trace") || index($$0, "--trace") || index($$0, "-test.trace")) && (index($$0, "-race") || index($$0, "--race") || index($$0, "-asan") || index($$0, "--asan") || index($$0, "race_flag") || index($$0, "-gcflags") || index($$0, "--gcflags") || $$0 ~ /(^|[[:space:]])-msan([[:space:]=]|$$)|(^|[[:space:]])--msan([[:space:]=]|$$)/) { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
 	if [ -n "$$bad" ]; then \
 		echo "make check-benchmark-modes: these commands take a timing or profile figure in an instrumented or unoptimized build (-race/-asan/-msan, or -gcflags disabling optimization/inlining), so the figure reads against optimized runs as if it were the code slowing down:" >&2; \
 		echo "$$bad" >&2; \
 		echo "  take the figure with 'make bench' (optimized, no -race, no -gcflags), which is the only bench line this tree allows" >&2; \
 		exit 1; \
 	fi
-	@stray=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } /^bench:/ { inbench=1; next } inbench && /^[a-zA-Z_][a-zA-Z0-9_.-]*:/ && $$0 !~ /^\t/ { inbench=0 } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-blockprofile") || index($$0, "-mutexprofile") || index($$0, "-trace")) && !inbench { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
+	@stray=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } /^bench:/ { inbench=1; next } inbench && /^[a-zA-Z_][a-zA-Z0-9_.-]*:/ && $$0 !~ /^\t/ { inbench=0 } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)|(^|[[:space:]])--bench([[:space:]=]|$$)|(^|[[:space:]])-test\.bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "--cpuprofile") || index($$0, "-test.cpuprofile") || index($$0, "-memprofile") || index($$0, "--memprofile") || index($$0, "-test.memprofile") || index($$0, "-blockprofile") || index($$0, "--blockprofile") || index($$0, "-test.blockprofile") || index($$0, "-mutexprofile") || index($$0, "--mutexprofile") || index($$0, "-test.mutexprofile") || index($$0, "-trace") || index($$0, "--trace") || index($$0, "-test.trace")) && !inbench { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
 	if [ -n "$$stray" ]; then \
 		echo "make check-benchmark-modes: these -bench/profile lines take figures outside 'make bench', so nothing checks the regexp matched a benchmark before the run measured nothing (or the profile against the shipped build):" >&2; \
 		echo "$$stray" >&2; \
