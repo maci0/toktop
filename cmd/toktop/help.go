@@ -697,7 +697,7 @@ func interpretArgs(args []string) (cmd string, remotes []string, err error) {
 		return "version", nil, nil
 	}
 	for i, arg := range args {
-		if strings.HasPrefix(arg, "ssh://") {
+		if hasURLScheme(arg, "ssh://") {
 			remotes = append(remotes, arg)
 			continue
 		}
@@ -712,6 +712,21 @@ func interpretArgs(args []string) (cmd string, remotes []string, err error) {
 	return "", remotes, nil
 }
 
+// hasURLScheme reports whether arg opens with prefix, a "scheme://" literal
+// compared case-insensitively on ASCII letters only, the way url.Parse
+// lowercases a scheme: the argv routing above and remote.ParseTarget must
+// agree on what a URL argument is, or "SSH://user@box" falls out of the
+// target list as an unexpected argument while the parser would have taken
+// it, and "HTTP://host" misses the --add hint its lowercase twin gets. The
+// fold is core.FoldASCII, never a full case fold: the prefix is pure ASCII,
+// and EqualFold would let U+017F stand for "s" here.
+func hasURLScheme(arg, prefix string) bool {
+	if len(arg) < len(prefix) {
+		return false
+	}
+	return core.FoldASCII(arg[:len(prefix)]) == prefix
+}
+
 // unexpectedArg names the leftover and how to fix it. A subcommand word that
 // did not come first says so and names the command that would work; only
 // http(s) URLs suggest --add; other bare words point at --help.
@@ -721,7 +736,7 @@ func unexpectedArg(arg string) error {
 		return fmt.Errorf("toktop: unexpected argument %q (the update subcommand must be first: toktop update)", arg)
 	case arg == "help" || arg == "version" || arg == "completion" || arg == "schema" || arg == "snapshot" || arg == "dashboard":
 		return fmt.Errorf("toktop: unexpected argument %q (the %s subcommand must be first: toktop %s)", arg, arg, arg)
-	case strings.HasPrefix(arg, "http://") || strings.HasPrefix(arg, "https://"):
+	case hasURLScheme(arg, "http://") || hasURLScheme(arg, "https://"):
 		return fmt.Errorf("toktop: unexpected argument %q (did you mean --add %s?)", arg, arg)
 	default:
 		if want, ok := wordSuggestion(arg, []string{"update", "help", "version", "completion", "schema", "snapshot", "dashboard"}); ok {

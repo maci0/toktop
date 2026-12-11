@@ -190,7 +190,7 @@ type Request struct {
 // Run performs one probe and returns its sample (OK=false with Err set on failure).
 func Run(ctx context.Context, r Request) core.ProbeSample {
 	r.Model = capModel(r.Model)
-	s := core.ProbeSample{At: probeInstant(), Addr: r.Base, Model: r.Model}
+	s := core.ProbeSample{At: probeClock.Now(), Addr: r.Base, Model: r.Model}
 	if r.Model == "" {
 		// An empty id makes some engines load a default model (VRAM and,
 		// on a billed gateway, tokens). Refuse rather than POST.

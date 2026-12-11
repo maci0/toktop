@@ -448,6 +448,15 @@ func TestWarnMisspelledEnv(t *testing.T) {
 			t.Fatalf("warnUnknownEnv() printed %q, want silence", got)
 		}
 	})
+	t.Run("a short multibyte name does not reach the pass on byte length", func(t *testing.T) {
+		// Four runes behind eight bytes: the gate is runes, the unit
+		// editDistance counts in, so a two-byte-letter name of four
+		// characters stays out of an eight-character pass.
+		t.Setenv("\u00e9\u00e9\u00e9\u00e9", "x")
+		if got := captureWarnUnknownEnv(t); got != "" {
+			t.Fatalf("warnUnknownEnv() printed %q for a four-rune name, want silence", got)
+		}
+	})
 	t.Run("a name equally close to two variables is not guessed at", func(t *testing.T) {
 		// ALPHA and ALHPA differ from both names below by one edit, so there
 		// is no single variable the name is a misspelling of.
@@ -2143,6 +2152,8 @@ func TestInterpretArgs(t *testing.T) {
 		{name: "one ssh", args: []string{"ssh://user@box"}, wantN: 1},
 		{name: "two ssh", args: []string{"ssh://a", "ssh://b"}, wantN: 2},
 		{name: "http url hints --add", args: []string{"http://127.0.0.1:8000"}, wantErr: "--add"},
+		{name: "uppercase ssh scheme is a remote", args: []string{"SSH://user@box"}, wantN: 1},
+		{name: "uppercase http url hints --add", args: []string{"HTTP://127.0.0.1:8000"}, wantErr: "--add"},
 		{name: "https url hints --add", args: []string{"https://example:8000"}, wantErr: "--add"},
 		{name: "near-miss word suggests the subcommand", args: []string{"helpme"}, wantErr: "did you mean toktop help?"},
 		{name: "bare word points at --help", args: []string{"zzzqqq"}, wantErr: "toktop --help"},

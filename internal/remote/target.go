@@ -141,7 +141,7 @@ func ParseTargets(raws []string) (targets, duplicates []Target, err error) {
 }
 
 func parseURLTarget(raw string) (Target, error) {
-	if !strings.HasPrefix(raw, "ssh://") {
+	if !hasSchemePrefix(raw, "ssh://") {
 		// The shape is named, not the value: a bare user@host (the form a
 		// ~/.ssh/config Host or a default login suggests) is a person, and
 		// this line is the first thing the run prints.
@@ -207,6 +207,23 @@ func (t Target) UserHost() string {
 		return t.Host
 	}
 	return t.User + "@" + t.Host
+}
+
+// hasSchemePrefix reports whether raw opens with prefix, a "scheme://"
+// literal whose scheme is ASCII by construction, compared case-insensitively
+// on ASCII letters only. url.Parse lowercases the scheme (RFC 3986 schemes
+// are case-insensitive), so "SSH://user@box" and "ssh://user@box" are one
+// target; a byte prefix check turned the first away before the parse ever
+// ran. The fold is core.FoldASCII, never strings.ToLower or EqualFold: the
+// prefix is pure ASCII, and a full fold would let U+212A (KELVIN SIGN) stand
+// for "k" or U+017F (long s) for "s" in a scheme a producer never wrote. The
+// caller slicing at a fixed offset (escapeRawUserinfo) is safe because the
+// fold changes no byte count: an accepted prefix is exactly len(prefix) bytes.
+func hasSchemePrefix(raw, prefix string) bool {
+	if len(raw) < len(prefix) {
+		return false
+	}
+	return core.FoldASCII(raw[:len(prefix)]) == prefix
 }
 
 // escapeRawUserinfo percent-encodes the non-ASCII bytes of raw's userinfo

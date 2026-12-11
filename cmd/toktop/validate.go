@@ -786,7 +786,12 @@ const nearMissMaxDist = 2
 
 // nearMissMinLen keeps short names out. A name of one or two edits from
 // GITHUB_TOKEN at eight characters is already a match, and a name of one edit
-// from a shorter variable belongs to whatever program owns it.
+// from a shorter variable belongs to whatever program owns it. The unit is
+// runes, the unit editDistance counts in: a byte length would let a
+// four-rune name of two-byte letters (or three accented letters over a
+// four-byte emoji) reach a pass sized for eight characters, and a name that
+// is eight runes of multibyte letters would be measured against a budget
+// its byte length never promised.
 const nearMissMinLen = 8
 
 // warnUnknownEnv reports unrecognized TOKTOP_* variables once at startup:
