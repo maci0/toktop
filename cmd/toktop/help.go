@@ -187,7 +187,8 @@ Environment (a flag always wins over the variable it mirrors):
   TOKTOP_SSH_PASSWORD     ssh password for ssh:// targets, for headless runs
 `+frameEnvHelp()+`
   TOKTOP_LOG_LEVEL        audit log floor for every subsystem that writes one
-                          (engine, ssh, ingest): debug, info, warn (or
+                          (ingest, engine collector, host vitals, ssh,
+                          --add attach, agent watch): debug, info, warn (or
                           warning), error; the name is case-insensitive
   GAUNTLET_HOME           directory holding agents.json (--agents), default
                           ~/.gauntlet; a relative value is ignored

@@ -83,6 +83,21 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   `LC_TIME` outranks `LC_ALL` and `LANG` following POSIX category
   precedence; the 24-hour `HH:MM:SS` field order is unchanged. No string
   catalog was added and no other text is translated.
+- Simulated feed stamps in `--once` and plain output now keep the
+  timeline zone they were stamped in, so a `--demo` capture replayed in
+  another zone renders the same bytes the originating run drew.
+- An endpoint or origin spelled with a leading-zero port now names the
+  same endpoint as the plain spelling, so `--add` keys, bearer origin
+  matching and health identity no longer carry the two spellings apart.
+- `toktop update` now reads `GH_TOKEN` as a fallback to `GITHUB_TOKEN`,
+  so an export made for `gh` authenticates GitHub API calls; a blank
+  `GITHUB_TOKEN` covered by `GH_TOKEN` is named as ignored.
+
+### Added
+
+- `--no-color` strips terminal styling for one run, the flag form of
+  `NO_COLOR`; a mistyped flag, subcommand, help topic or shell now gets
+  a did-you-mean hint when one name is uniquely near.
 
 ### Changed
 
