@@ -449,7 +449,13 @@ func (c *Collector) emit(ctx context.Context, out chan<- core.Snapshot) {
 			defer cancel()
 			started := c.instant()
 			m, err := p.Poll(pctx)
-			results[i] = result{m, err, c.instant().Sub(started)}
+			// core.Age, not the raw subtraction: a backward NTP step during
+			// the poll makes took negative (reading as fast, clearing a
+			// slow latch), and a forward step makes an instant poll read
+			// as slow for an hour. Floored at zero, the step reads as no
+			// elapsed time on the timeline rather than a duration the
+			// poll never took.
+			results[i] = result{m, err, core.Age(c.instant(), started)}
 		})
 	}
 	wg.Wait()
@@ -465,7 +471,7 @@ func (c *Collector) emit(ctx context.Context, out chan<- core.Snapshot) {
 	// session that started in the future. fmtDur clamps it for the header, but
 	// --json serializes Uptime.Seconds() straight out, so the negative is
 	// clamped here where the frame is built.
-	snap := core.Snapshot{At: now, Uptime: max(now.Sub(started), 0)}
+	snap := core.Snapshot{At: now, Uptime: core.Age(now, started)}
 	// Vitals and the process table are independent of c.mu. Sampling them
 	// inside the critical section would stall RecordAgent/ProbeAll for the
 	// whole vendor-CLI sweep on a cold cache.
