@@ -2513,8 +2513,8 @@ site-deploy: require-bun site-lint site-check check-wrangler-doc check-deploy-so
 	sync_path $(SITE_DEPLOYED) $(SITE_STATE) || { echo "cannot make $(SITE_DEPLOYED) durable before deploying, so a crash after the upload can lose the only record 'make site-rollback' keys on; remove it by hand (rm -rf $(SITE_DEPLOYED)) and re-run" >&2; exit 1; }; \
 	rm -rf $(SITE_ROLLED_BACK); \
 	sync_path $(SITE_STATE) || { echo "cannot make clearing $(SITE_ROLLED_BACK) durable; a crash can resurrect a rollback already on record beside the new deploy record" >&2; exit 1; }; \
-	$(SITE_DEPLOYINFO) || { rm -rf $(SITE_DEPLOYED) || echo "  and the record at $(SITE_DEPLOYED) could not be removed: remove it by hand (rm -rf $(SITE_DEPLOYED)), or 'make site-rollback' will undo the last deployment that did land" >&2; echo "cannot write the manifest in $(SITE_DEPLOYED); the record was cleared, so a rollback here would need the deployment list, and the audit trail of what is serving is in the Cloudflare deployment log" >&2; exit 1; }; \
-	(cd site && bun run wrangler deploy) || { rm -rf $(SITE_DEPLOYED) || { echo "not deployed, and the deploy record at $(SITE_DEPLOYED) could not be removed: remove it by hand (rm -rf $(SITE_DEPLOYED)), or 'make site-rollback' will undo the last deployment that did land" >&2; exit 1; }; echo "not deployed; the deploy record was removed, so 'make site-rollback' will not undo the last deployment that did land in place of this one. To roll back what is serving, follow the deployment-list steps 'make site-rollback' prints" >&2; exit 1; }; \
+	$(SITE_DEPLOYINFO) || { rm -rf $(SITE_DEPLOYED) && sync_path $(SITE_STATE) || echo "  and the record at $(SITE_DEPLOYED) could not be removed: remove it by hand (rm -rf $(SITE_DEPLOYED)), or 'make site-rollback' will undo the last deployment that did land" >&2; echo "cannot write the manifest in $(SITE_DEPLOYED); the record was cleared, so a rollback here would need the deployment list, and the audit trail of what is serving is in the Cloudflare deployment log" >&2; exit 1; }; \
+	(cd site && bun run wrangler deploy) || { rm -rf $(SITE_DEPLOYED) && sync_path $(SITE_STATE) || { echo "not deployed, and the deploy record at $(SITE_DEPLOYED) could not be removed: remove it by hand (rm -rf $(SITE_DEPLOYED)), or 'make site-rollback' will undo the last deployment that did land" >&2; exit 1; }; echo "not deployed; the deploy record was removed, so 'make site-rollback' will not undo the last deployment that did land in place of this one. To roll back what is serving, follow the deployment-list steps 'make site-rollback' prints" >&2; exit 1; }; \
 	wait_for_site || { echo "deploy finished but the site is not serving; roll back with 'make site-rollback'" >&2; exit 1; }
 
 .PHONY: site-rollback
@@ -2978,6 +2978,8 @@ check-durable-markers: ## fail unless site markers and make install flush their 
 	fail=0; \
 	printf '%s\n' "$$deploy_block" | grep -Fq 'sync_path $$(SITE_DEPLOYED) $$(SITE_STATE)' || { echo "make check-durable-markers: site deploy never flushes its record directory, so a crash can lose it and the next rollback reads the old state" >&2; fail=1; }; \
 	printf '%s\n' "$$deploy_block" | grep -Fq 'sync_path $$(SITE_ROLLED_BACK) $$(SITE_STATE)' || { echo "make check-durable-markers: site rollback never flushes the moved record, so a crash can lose it and the next run can undo the undo" >&2; fail=1; }; \
+	clears=$$(printf '%s\n' "$$deploy_block" | grep -F -c 'rm -rf $$(SITE_DEPLOYED) && sync_path $$(SITE_STATE)'); \
+	if [ "$$clears" != "2" ]; then echo "make check-durable-markers: site-deploy clears its record in $$clears failure arm(s), want 2 flushed with sync_path $$(SITE_STATE); an unflushed clear can resurrect on crash and the next rollback undoes the last deployment that did land" >&2; fail=1; fi; \
 	printf '%s\n' "$$install_block" | grep -Fq 'sync_path "$$$$dest"' || { echo "make check-durable-markers: make install never flushes the installed rename, so a crash can lose a binary install reported as landed" >&2; fail=1; }; \
 	grep -Fq 'define SYNC_PATH_FN' $(MAKEFILE_LIST) || { echo "make check-durable-markers: SYNC_PATH_FN is gone, so sync_path calls name a helper nothing defines" >&2; fail=1; }; \
 	exit $$fail
@@ -3146,6 +3148,34 @@ release: check-changelog check-changelog-covers check-api check-release-source s
 # yesterday's archive into today's checksums.txt, which the tar step is about to
 # overwrite. Only regular files at depth 1 are touched, so the site deploy lock
 # (a directory) and any nested build output are left alone.
+#
+# The pin-store recovery drill as one command (docs/RECOVERY.md, Backing the
+# store up): unpack the newest archive under BACKUP_DIR (or ARCHIVE) into a
+# scratch directory and parse every copy a restore reads. A zero-byte or
+# truncated archive and a .bak that does not parse both fail here, so
+# backup success is not the tar exit code alone. Nothing is restored.
+.PHONY: verify-restore
+verify-restore: ## unpack $ARCHIVE (default: newest toktop-store-*.tgz under $BACKUP_DIR) into a scratch dir and check both pin-store copies parse: [ARCHIVE=path] [BACKUP_DIR=path]
+	@if [ -z "$${ARCHIVE:-}" ]; then \
+		archive=$$(ls -t $${BACKUP_DIR:-$$HOME/backups}/toktop-store-*.tgz 2>/dev/null | head -1); \
+		if [ -z "$$archive" ]; then \
+			echo "make verify-restore: no toktop-store-*.tgz under $${BACKUP_DIR:-$$HOME/backups}; pass ARCHIVE=<path> (see docs/RECOVERY.md, Backing the store up)" >&2; \
+			exit 1; \
+		fi; \
+	else archive=$$ARCHIVE; fi; \
+	if [ ! -s "$$archive" ]; then echo "make verify-restore: no archive at $$archive; take one first (docs/RECOVERY.md: Backing the store up)" >&2; exit 1; fi; \
+	command -v ssh-keygen >/dev/null 2>&1 || { echo "make verify-restore: ssh-keygen is not on PATH; it is what parses the pin-store copies" >&2; exit 1; }; \
+	tmp=$$(mktemp -d) || exit 1; \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	tar -tzf "$$archive" >/dev/null || { echo "make verify-restore: $$archive does not list as a gzip tar; it is truncated or not a toktop-store backup" >&2; exit 1; }; \
+	tar -xzf "$$archive" -C "$$tmp" || { echo "make verify-restore: $$archive failed to unpack" >&2; exit 1; }; \
+	if [ ! -f "$$tmp/toktop/known_hosts" ]; then echo "make verify-restore: $$archive holds no toktop/known_hosts; it is not a store backup" >&2; exit 1; fi; \
+	ssh-keygen -l -f "$$tmp/toktop/known_hosts" >/dev/null || { echo "make verify-restore: known_hosts in $$archive does not parse" >&2; exit 1; }; \
+	if [ ! -f "$$tmp/toktop/known_hosts.bak" ]; then echo "make verify-restore: $$archive holds no toktop/known_hosts.bak; a damaged store could not be restored from it" >&2; exit 1; fi; \
+	ssh-keygen -l -f "$$tmp/toktop/known_hosts.bak" >/dev/null || { echo "make verify-restore: known_hosts.bak in $$archive does not parse" >&2; exit 1; }; \
+	if [ -e "$$tmp/toktop/known_hosts.displaced" ]; then ssh-keygen -l -f "$$tmp/toktop/known_hosts.displaced" >/dev/null || { echo "make verify-restore: known_hosts.displaced in $$archive does not parse" >&2; exit 1; }; fi; \
+	echo "verify-restore: ok: $$archive unpacks and known_hosts, known_hosts.bak$(test -e "$$tmp/toktop/known_hosts.displaced" && echo ' and known_hosts.displaced') parse"
+
 .PHONY: dist-clean
 dist-clean: ## drop files in dist/ that this $(VERSION) does not publish
 	@mkdir -p $(DIST)

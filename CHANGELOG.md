@@ -13,6 +13,21 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
+### Fixed
+
+- `make site-deploy` now flushes the deploy-record clear in both failure
+  arms (`sync_path` on `.toktop-site/`), so a crash cannot resurrect a
+  cleared marker and send the next rollback after the last deployment that
+  did land. `make check-durable-markers` pins both clears.
+
+### Added
+
+- `make verify-restore [ARCHIVE=path] [BACKUP_DIR=path]`: unpacks the newest
+  `toktop-store-*.tgz` (or the named archive) into a scratch directory and
+  parses `known_hosts`, `known_hosts.bak` and, when held,
+  `known_hosts.displaced`, failing on a missing, empty or truncated archive.
+  See `docs/RECOVERY.md`.
+
 ## [0.30.0] - 2026-12-11
 
 ### Breaking

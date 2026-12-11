@@ -25,7 +25,7 @@ somebody else's data.
 | the installed binary | the running executable's own path | `install` |
 | the store a killed write staged, and never renamed | a `.known_hosts-*` file beside the store (`internal/remote/knownhosts.go`, `knownHostsTempPrefix`), removed by the rename, by the failure that reports it, or by the restore that recovered the store it belonged to (`clearInterruptedWrite`) | `atomicWriteFile` |
 | a store staging file older than 24 hours | the same directory, removed by prefix and age on the next store write (`internal/core/fs.go`, `SweepStaleTemps`, `StaleTempAge`); one the sweep cannot remove is warned about beside the store | `writeKnownHosts` |
-| the record that a deploy from this checkout is live | `.toktop-site/site.deployed/` beside the checkout (`Makefile`, `SITE_DEPLOYED`), holding the manifest of what was uploaded; written before the deploy is called so a run killed after the upload still leaves the undo reachable, and cleared when the platform reports the deploy did not land | `make site-deploy` |
+| the record that a deploy from this checkout is live | `.toktop-site/site.deployed/` beside the checkout (`Makefile`, `SITE_DEPLOYED`), holding the manifest of what was uploaded; written before the deploy is called so a run killed after the upload still leaves the undo reachable, and cleared — with the parent flushed (`sync_path $(SITE_STATE)`) so the clear cannot resurrect on crash — when the platform reports the deploy did not land | `make site-deploy` |
 | the record that a rollback from this checkout already ran | `.toktop-site/site.rolled-back/` beside the checkout (`Makefile`, `SITE_ROLLED_BACK`); the deploy record moved aside before `wrangler rollback` is called, so a second rollback finds this instead of undoing the first | `make site-rollback` |
 | the site deploy lock, while a deploy or rollback holds it | `.toktop-site/site.lock/` beside the checkout (`Makefile`, `SITE_STATE`, `SITE_LOCK`), removed on release; `make clean` refuses to run while it is held | `site-deploy`, `site-rollback` (`SITE_GUARD`) |
 
@@ -40,6 +40,13 @@ read-only, and belongs to something else:
   session is that agent's loss, not a toktop recovery. See
   [PRIVACY.md](PRIVACY.md) for the full list.
 - `~/.gauntlet/agents.json`: read to resolve `--agents`, never written.
+- The Cloudflare credential `site-deploy`/`site-rollback` authenticate with
+  (`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`, or a `wrangler login` at
+  `~/.config/.wrangler/config/default.toml`): read by `SITE_GUARD` before
+  the marker is written, never written by toktop. Its loss is priced in
+  [Rolling the site back](#rolling-the-site-back): a machine without it
+  cannot roll back at all until a token is minted under a separate
+  credential.
 - the Cloudflare Worker in `site/`: a stateless worker with static assets
   and no store behind it (`site/wrangler.jsonc`). A bad deploy is undone
   with `make site-rollback`, which needs no data restore, and the details are
@@ -97,6 +104,11 @@ installed binary with it:
 - `<binary>.lock` is removed on release and broken as stale after a minute
   (`lockInstall`). It is the only file beside the binary that toktop creates
   and deletes in one write.
+- `make dist-clean` removes every regular file at depth 1 in `dist/` that
+  this version does not publish (plus `checksums.tar.gz`); a stale
+  `toktop-sbom-*` or an old version's binaries are packaging output, never
+  an install or a site record, and the site markers live outside `dist/`,
+  so the sweep cannot take them.
 
 ## RPO and RTO
 
@@ -109,7 +121,7 @@ installed binary with it:
 | RTO for the pin store | seconds: it is one text file, restored by copying it back. Nothing to replay, reconcile or rebuild. |
 | RTO for a lost install | one download from the release page. There is no install state to recover. |
 | RPO for a bad release | the installed binary, and only the binary: it is the one file an update replaces. The pin store is a file beside it, not a record inside it, so no pin is lost with a bad release. The release page is the other copy, and it is not the only one: the tag rebuilds the same bytes ([Rebuilding a release instead of downloading it](#rebuilding-a-release-instead-of-downloading-it)). |
-| RPO for a bad site deploy | nothing in the Worker: it is stateless, with static assets and no store behind it (`site/wrangler.jsonc`), so a bad deploy loses availability only. What the bad deploy can cost along with it is the only record that this checkout deployed what is serving: `.toktop-site/site.deployed/` is per checkout, gitignored, and not backed up. The Makefile flushes every marker write, clear and rename (`sync_path`, the twin of `core.SyncDir` the Go pin store and self-update install use) before it reports the step done, so what the marker says is what a crash leaves: without the flush a power loss after a successful deploy could take the new entry and leave the previous record, and the next rollback would undo a deployment that did land. The installed binary takes the same flush on `make install`. What the flush cannot cover is the checkout itself: a lost checkout, a deleted `.toktop-site/`, or a `make clean` run against a tree that predates the split loses it with the checkout. `make site-rollback` then refuses with exit 2 and names the deployment list instead of rolling back a version it cannot identify ([Rolling the site back](#rolling-the-site-back)). |
+| RPO for a bad site deploy | nothing in the Worker: it is stateless, with static assets and no store behind it (`site/wrangler.jsonc`), so a bad deploy loses availability only. What the bad deploy can cost along with it is the only record that this checkout deployed what is serving: `.toktop-site/site.deployed/` is per checkout, gitignored, and not backed up. The Makefile flushes every marker write, clear and rename (`sync_path`, the twin of `core.SyncDir` the Go pin store and self-update install use) before it reports the step done, so what the marker says is what a crash leaves: without the flush a power loss after a successful deploy could take the new entry and leave the previous record, and the next rollback would undo a deployment that did land. A failed deploy's clear is flushed the same way (`rm -rf $(SITE_DEPLOYED) && sync_path $(SITE_STATE)` in both failure arms): an unflushed clear can resurrect on crash, and the next rollback would then undo the last deployment that did land in place of the one that never happened. The installed binary takes the same flush on `make install`. What the flush cannot cover is the checkout itself: a lost checkout, a deleted `.toktop-site/`, or a `make clean` run against a tree that predates the split loses it with the checkout. `make site-rollback` then refuses with exit 2 and names the deployment list instead of rolling back a version it cannot identify ([Rolling the site back](#rolling-the-site-back)). |
 | RTO for a bad site deploy | one rollback, once the deployment list is read: `make site-rollback` when the marker survives, or the pinned `wrangler rollback <version-id>` against a version read from `wrangler deployments list` when it does not. A rollback reaches one version back; further is a redeploy of `site/worker.js` and `site/public` at the last good commit, which is in git and needs no restore. |
 | What a lost pin store actually costs | a forced re-trust, not a dashboard outage, and that happens whenever the store is gone, because deleting it is how a host is re-pinned on purpose. The copies beside it are read back only where a write did not finish: a leftover staging file or a displaced copy beside the store is the evidence (`interruptedWrite`), and without one the store is treated as holding no pins, so the next connect accepts whatever key that host presents. Losing the store mid-write therefore costs nothing, while a store removed by hand drops the protection against a key change as well as against a first-contact interception, and that is the price of the re-pin gesture. It is also why the read path treats a store it cannot trust as an error rather than as "nothing pinned". |
 
@@ -213,6 +225,15 @@ The fingerprints it prints are the pins the operator had when the copy was
 taken. Compare them against what each host presents today: a host rebuilt in
 between presents a different one, and that is the host to judge by hand rather
 than to overwrite a pin for.
+
+`make verify-restore` runs the same checks as one command — unpack the
+newest `toktop-store-*.tgz` under `BACKUP_DIR` (default `~/backups`), or the
+`ARCHIVE` named, into a scratch directory and parse `known_hosts`,
+`known_hosts.bak` and (when held) `known_hosts.displaced`. It fails on a
+missing or zero-byte archive, an unlistable tar, a missing `known_hosts` or
+`.bak`, or any copy that does not parse, and restores nothing. Run it after
+every backup: backup success measured by the tar exit code alone leaves a
+truncated archive or a damaged `.bak` reading as a good backup.
 
 To put the directory back after a loss, unpack the archive where the store
 lives and let the next run settle it:
@@ -652,6 +673,17 @@ The frozen-lockfile install comes first: fetching wrangler through
 ignore the integrity hashes `site/bun.lock` records for every transitive
 package, which is the reason the deploy recipes run the local bin instead.
 
+The credential is a prerequisite the disaster can take with it: a
+`wrangler login` on the deploying machine (`~/.config/.wrangler/config/default.toml`
+or `~/.wrangler/config/default.toml`), or `CLOUDFLARE_API_TOKEN` (Workers
+Scripts edit) plus `CLOUDFLARE_ACCOUNT_ID` in the environment (`SITE_GUARD`
+refuses a half-pair before the marker is written). A lost checkout's
+credential lives only on that machine, so the incident-mode path is a
+machine that still holds one — or a token minted in the Cloudflare
+dashboard under a separate credential — before `make site-rollback` can
+reach the platform at all. Minting that token is outside this checkout;
+what is in it is the refusal that names both spellings.
+
 Both markers live under `.toktop-site/`, outside `dist/`: the record of a
 deployment that is live is not build output, so no sweep that empties `dist/`
 may take it, and keeping it outside makes that structural rather than a
@@ -725,7 +757,11 @@ deployment has to be made from a checkout rather than from a note.
   rollback that depends on that list is therefore no more durable than the
   account, which is why `site/worker.js` and `site/public` live in git: the
   checkout is the copy that survives the account, and it is the only one
-  there is.
+  there is. The checkout's own credential (`CLOUDFLARE_API_TOKEN` +
+  `CLOUDFLARE_ACCOUNT_ID`, or the `wrangler login` file) is the other half
+  of that domain: one machine holding it can deploy, roll back and delete,
+  and losing the machine loses the login with the checkout
+  ([Rolling the site back](#rolling-the-site-back)).
 - A published release's only copy is the release page on one repository, and a
   credential holding that repository can delete the assets as well as the tag.
   The bytes do not depend on the page, though: the build is reproducible and

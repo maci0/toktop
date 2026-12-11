@@ -29,6 +29,7 @@ func TestDurableMarkersSyncIsWired(t *testing.T) {
 		"sync_path $(SITE_DEPLOYED) $(SITE_STATE)",
 		"sync_path $(SITE_ROLLED_BACK) $(SITE_STATE)",
 		`sync_path "$$dest"`,
+		"rm -rf $(SITE_DEPLOYED) && sync_path $(SITE_STATE)",
 		".PHONY: check-durable-markers",
 		"check-durable-markers: ##",
 		"@$(MAKE) --no-print-directory check-durable-markers",
