@@ -2229,6 +2229,11 @@ func TestFlagAddRejectsEmpty(t *testing.T) {
 	if err := parseAdd("   ", &adds); err == nil {
 		t.Fatal("whitespace --add must be rejected")
 	}
+	// A Unicode space is not padding: it must refuse, not be forgiven into
+	// a working endpoint the way ASCII padding is trimmed.
+	if err := parseAdd("\u2003http://127.0.0.1:8000", &adds); err == nil {
+		t.Fatal("unicode-padded --add must be rejected")
+	}
 	if err := parseAdd("http://127.0.0.1:8000", &adds); err != nil {
 		t.Fatal(err)
 	}
@@ -2340,6 +2345,10 @@ func TestValidateIngestAddr(t *testing.T) {
 		{addr: "localhost:8420"},
 		{addr: "", wantErr: "not empty"},
 		{addr: "   ", wantErr: "not empty"},
+		// A Unicode space is not padding: it must refuse as host:port, not
+		// be forgiven into an empty address the trim then rejects as such.
+		{addr: "\u2003", wantErr: "host:port"},
+		{addr: "\u2003127.0.0.1:8420", wantErr: "host:port"},
 		{addr: "8420", wantErr: "host:port"},
 		{addr: "0.0.0.0", wantErr: "host:port"},
 		{addr: "127.0.0.1:http", wantErr: "port"},
@@ -2818,6 +2827,9 @@ func TestValidateSSHKeyFlag(t *testing.T) {
 		{name: "a path is fine", set: true, val: "/home/u/.ssh/id_ed25519"},
 		{name: "explicit empty rejected", set: true, val: "", wantErr: "not empty"},
 		{name: "whitespace rejected", set: true, val: "   ", wantErr: "not empty"},
+		// A Unicode space is not padding: it is a path that does not exist,
+		// not an empty value, so it must not read as "not empty" here.
+		{name: "unicode space is not empty", set: true, val: "\u2003"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

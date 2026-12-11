@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/maci0/toktop/agentusage"
@@ -561,9 +562,13 @@ func bareUnixSeconds(s string) (int64, bool) {
 // ~/.ssh/config and authenticate as a key the operator did not choose.
 // resolveBearer already makes an explicit empty --bearer override the
 // environment rather than mean "unset"; this is the same distinction, closed
-// by rejecting the value instead.
+// by rejecting the value instead. The emptiness check trims ASCII only,
+// like every other config reader (core.TrimASCIIWS): a Unicode space is not
+// padding a terminal adds, and forgiving it here would let the value through
+// to ResolveKeyFile, which would stat the padded name and fail with a
+// missing-file error that names nothing wrong.
 func validateSSHKeyFlag(set bool, val string) error {
-	if set && strings.TrimSpace(val) == "" {
+	if set && core.TrimASCIIWS(val) == "" {
 		return errors.New("--ssh-key must be a path, not empty (omit the flag to use ~/.ssh/config)")
 	}
 	return nil
@@ -580,10 +585,18 @@ func validateLogLevelEnv() error {
 // before net.Listen sees them. An empty string is equivalent to ":0" (every
 // interface, ephemeral port), which would silently expose the unauthenticated
 // ingest endpoint; a missing port is a common typo for "use the default".
+// ASCII trim only, like every other config reader (core.TrimASCIIWS): a
+// Unicode space forgiven here would reach SplitHostPort as part of the host,
+// where it parses as a hostname and only fails at Listen's DNS lookup with
+// a message that names neither problem. So whitespace anywhere refuses
+// here, where the message can name it.
 func validateIngestAddr(addr string) error {
-	addr = strings.TrimSpace(addr)
+	addr = core.TrimASCIIWS(addr)
 	if addr == "" {
 		return errors.New("--ingest address must be host:port, not empty")
+	}
+	if strings.ContainsFunc(addr, unicode.IsSpace) {
+		return fmt.Errorf("--ingest address must be host:port, got %q", addr)
 	}
 	_, port, err := net.SplitHostPort(addr)
 	if err != nil {

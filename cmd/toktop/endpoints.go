@@ -63,7 +63,10 @@ func warnInsecureAdd(adds []string) {
 }
 
 func parseAdd(v string, target *[]string) error {
-	v = strings.TrimSpace(v)
+	// ASCII trim only, like every other config reader (core.TrimASCIIWS):
+	// a Unicode space is not padding a terminal adds, and forgiving it here
+	// would silently accept a padded value every other reader refuses.
+	v = core.TrimASCIIWS(v)
 	if v == "" {
 		return errors.New("empty URL")
 	}
