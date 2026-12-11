@@ -886,8 +886,5 @@ const sweepWait = 2 * time.Second
 // Valid input takes the plain conversion, so a sweep over every process on the
 // host pays only for the strings it was already turning into text.
 func procText(b []byte) string {
-	if utf8.Valid(b) {
-		return string(b)
-	}
-	return strings.ToValidUTF8(string(b), "")
+	return core.DropIllFormedBytes(b)
 }

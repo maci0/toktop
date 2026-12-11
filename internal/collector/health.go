@@ -251,7 +251,7 @@ func (c *Collector) providerSnapshot(p provider.Provider, r result, now time.Tim
 // a URL) keys on its composed bytes as before.
 func providerKey(p provider.Provider) string {
 	if addr := p.Addr; addr != "" {
-		return endpointKey(addr)
+		return core.EndpointKey(addr)
 	}
 	// The label fallback composes too: it is the same identity key, and
 	// an NFD label from a macOS terminal beside its NFC twin would keep

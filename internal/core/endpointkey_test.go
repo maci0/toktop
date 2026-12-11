@@ -29,3 +29,30 @@ func TestEndpointKeyFoldsSpellings(t *testing.T) {
 		t.Errorf("EndpointKey(unparsable) = %q, want slash-trimmed composed bytes", got)
 	}
 }
+
+func TestEndpointKey(t *testing.T) {
+	same := [][2]string{
+		{"http://127.0.0.1:11434", "http://127.0.0.1:11434"},
+		{"http://EXAMPLE.com.:11434/", "http://example.com:11434"},
+		{"http://example.com:80/v1/", "http://example.com/v1"},
+		{"https://example.com:443/v1", "https://EXAMPLE.com/v1/"},
+		{"http://caf\u00e9.example:11434", "http://cafe\u0301.example:11434"},
+		{"http://[2001:db8::1]:11434/", "http://[2001:DB8::1]:11434"},
+	}
+	for _, c := range same {
+		if EndpointKey(c[0]) != EndpointKey(c[1]) {
+			t.Errorf("EndpointKey(%q) = %q, EndpointKey(%q) = %q, want one key", c[0], EndpointKey(c[0]), c[1], EndpointKey(c[1]))
+		}
+	}
+	if got, want := EndpointKey("http://127.0.0.1:11434"), "http://127.0.0.1:11434"; got != want {
+		t.Errorf("EndpointKey = %q, want %q", got, want)
+	}
+	// The fold stops at the host: a path is case-sensitive.
+	if EndpointKey("http://localhost:11434/V1") == EndpointKey("http://localhost:11434/v1") {
+		t.Error("EndpointKey folded a case-sensitive path")
+	}
+	// A value that is not a URL with a host keys on its composed bytes.
+	if got, want := EndpointKey("cafe\u0301-mon"), "caf\u00e9-mon"; got != want {
+		t.Errorf("EndpointKey(unparsable) = %q, want composed %q", got, want)
+	}
+}

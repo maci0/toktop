@@ -15,7 +15,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/maci0/toktop/internal/core"
 )
@@ -110,10 +109,7 @@ const (
 // Valid input takes the plain conversion, so a walk over every process on the
 // host pays only for the strings it was already turning into text.
 func procText(b []byte) string {
-	if utf8.Valid(b) {
-		return string(b)
-	}
-	return strings.ToValidUTF8(string(b), "")
+	return core.DropIllFormedBytes(b)
 }
 
 // procReader carries the scratch one /proc walk needs: the path it is opening

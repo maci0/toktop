@@ -15,11 +15,22 @@ import (
 // scheme and host ASCII-folded, trailing dot on the host and explicit
 // default port dropped, trailing slashes on the path trimmed. A trailing
 // dot, an explicit default port, and a trailing slash name no different
-// engine, so without the fold "http://example.com:11434",
+// engine (attach polls the slash-trimmed form, and DNS treats the dot as
+// the root), so without the fold "http://example.com:11434",
 // "http://example.com.:11434/" and "http://EXAMPLE.com:11434" kept separate
-// baselines and histories for one engine. A value that does not parse as a
-// URL with a host keys on its NFC-composed, slash-trimmed bytes, so a
-// duplicate of an unparsable stored value is still caught.
+// baselines and histories for one engine and summed its tokens twice.
+//
+// The fold is shared because two callers must agree on what "the same
+// endpoint" means: the collector keys per-provider state by it, and
+// parseAdd refuses a duplicate --add by it. Two copies of this fold could
+// drift so the collector polled one engine once while parseAdd admitted
+// the second spelling: the stated reason for the fold was exactly that
+// split. One implementation keeps the mirrors from diverging; the fold
+// stops at the host, so a case-sensitive path stays distinct.
+//
+// A value that does not parse as a URL with a host keys on its
+// NFC-composed, slash-trimmed bytes, so a duplicate of an unparsable
+// stored value is still caught.
 func EndpointKey(addr string) string {
 	trimmed := strings.TrimRight(strings.TrimSpace(addr), "/")
 	composed := norm.NFC.String(trimmed)

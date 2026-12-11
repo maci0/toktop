@@ -120,6 +120,23 @@ func dropIllFormed(s string) string {
 	return b.String()
 }
 
+// DropIllFormedBytes decodes b into text with every ill-formed UTF-8 byte
+// removed, the byte-slice form of dropIllFormed above. A boundary that
+// reads kernel or argv bytes (a cut comm, a command line) cannot leave a
+// half rune in place: it would enter an identity key no other reader of
+// the same process can produce, and a name that lost a byte matches no
+// engine, which is the right answer for a process the reader cannot
+// name. Valid input takes the plain conversion, so a sweep over every
+// process on the host pays only for the strings it was already turning
+// into text. One helper because the /proc walks in procs and agentusage
+// each carried this conversion verbatim.
+func DropIllFormedBytes(b []byte) string {
+	if utf8.Valid(b) {
+		return string(b)
+	}
+	return dropIllFormed(string(b))
+}
+
 // SnippetCap bounds how much of an error response body is quoted into
 // failure messages.
 const SnippetCap = 256

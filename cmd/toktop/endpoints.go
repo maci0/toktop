@@ -90,8 +90,11 @@ func parseAdd(v string, target *[]string) error {
 }
 
 // addKey is parseAdd's identity form of an endpoint: core.EndpointKey, the
-// same fold the collector keys its poll on, so a duplicate named here and
-// the poll keyed there cannot disagree about which spelling refused it.
+// one fold the collector keys polls by, so a duplicate named here and the
+// poll keyed there cannot disagree about which spelling refused it, and a
+// duplicate check and the poll key cannot drift apart. EndpointKey trims
+// surrounding space and trailing slashes itself, so an unparsable stored
+// value still keys on its trimmed bytes and a duplicate of it is caught.
 func addKey(v string) string { return core.EndpointKey(v) }
 
 // validateAddURL rejects values that cannot be polled as an OpenAI-compatible

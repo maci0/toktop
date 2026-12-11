@@ -156,7 +156,14 @@ func RedactAnyUserHome(msg string) string {
 		return msg
 	}
 	scan := normalizeSpelling(msg)
-	for {
+	// Every pass that changes scan shrinks it: a fold replaces a prefix and
+	// its account name (at least the prefix plus one name byte) with one
+	// "~", so a changing pass is shorter by at least one byte and passes
+	// cannot exceed len(scan). The bound states that termination argument
+	// in code instead of leaving an open loop to run on untrusted text if
+	// a future fold ever grew the text: past it, whatever prefixes remain
+	// stay unfolded rather than looping forever.
+	for range len(scan) + 1 {
 		pass := scan
 		for _, prefix := range userHomePrefixes {
 			pass = foldAnyHomePrefix(pass, prefix)
@@ -166,6 +173,7 @@ func RedactAnyUserHome(msg string) string {
 		}
 		scan = pass
 	}
+	return scan
 }
 
 // maxAccountNameLen is the longest name read as an account, counted in

@@ -123,11 +123,14 @@ const retryAfterNotFound = retryAfterDefault
 // against this clock, so a replay stepped on a seeded timeline computes
 // the same backoff instead of a wait from whenever the process ran.
 var probeNowMu sync.RWMutex
-var probeNowFn func() time.Time
+var probeNowFn func() time.Time = time.Now
 
 // SetNow overrides the clock the date-form Retry-After is measured
 // against, restoring the wall clock on a nil func. Safe before a wave.
 func SetNow(fn func() time.Time) {
+	if fn == nil {
+		fn = time.Now
+	}
 	probeNowMu.Lock()
 	probeNowFn = fn
 	probeNowMu.Unlock()
@@ -137,9 +140,6 @@ func probeInstant() time.Time {
 	probeNowMu.RLock()
 	fn := probeNowFn
 	probeNowMu.RUnlock()
-	if fn == nil {
-		return time.Now()
-	}
 	return fn()
 }
 
