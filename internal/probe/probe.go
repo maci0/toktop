@@ -179,8 +179,6 @@ var probeClock = core.NewClock()
 // Safe before a wave.
 func SetNow(fn func() time.Time) { probeClock.Set(fn) }
 
-func probeInstant() time.Time { return probeClock.Now() }
-
 // Request is one generation to measure: which engine dialect to speak, where
 // it lives, and the model to ask for. An empty Model is refused by Run.
 type Request struct {
@@ -500,7 +498,7 @@ func parseRetryAfter(resp *http.Response) time.Duration {
 		// delay-seconds form spelling the same intent, never less. A date
 		// with a fraction (the stdlib accepts one) keeps its sub-second
 		// reading, which the rounding leaves a hair long and nothing more.
-		d := t.Sub(probeInstant())
+		d := t.Sub(probeClock.Now())
 		if rem := d % time.Second; rem > 0 {
 			d += time.Second - rem
 		}

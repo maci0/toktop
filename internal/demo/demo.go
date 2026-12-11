@@ -7,6 +7,7 @@ package demo
 import (
 	"context"
 	"errors"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -496,10 +497,6 @@ func (s *Source) genEvent(now time.Time) {
 	if ev.Kind == core.AgentKindNote || ev.Kind == core.AgentKindError {
 		ev.Note = notes[s.rng.IntN(len(notes))]
 	}
-	s.addAgent(ev)
-}
-
-func (s *Source) addAgent(ev core.AgentEvent) {
 	s.agents = core.AppendSorted(s.agents, ev, core.AgentHistoryLen, core.AgentCmp)
 }
 
@@ -670,7 +667,7 @@ func cloneSnapshot(snap core.Snapshot) core.Snapshot {
 		sys := *snap.Sys
 		sys.Temps = slices.Clone(sys.Temps)
 		sys.GPUs = slices.Clone(sys.GPUs)
-		sys.Drivers = cloneDrivers(sys.Drivers)
+		sys.Drivers = maps.Clone(sys.Drivers)
 		sys.NPUs = slices.Clone(sys.NPUs)
 		out.Sys = &sys
 	}
@@ -683,17 +680,6 @@ func cloneSnapshot(snap core.Snapshot) core.Snapshot {
 		out.Providers[i].InHist = slices.Clone(snap.Providers[i].InHist)
 		out.Providers[i].OutStamps = slices.Clone(snap.Providers[i].OutStamps)
 		out.Providers[i].InStamps = slices.Clone(snap.Providers[i].InStamps)
-	}
-	return out
-}
-
-func cloneDrivers(m map[string]string) map[string]string {
-	if m == nil {
-		return nil
-	}
-	out := make(map[string]string, len(m))
-	for k, v := range m {
-		out[k] = v
 	}
 	return out
 }

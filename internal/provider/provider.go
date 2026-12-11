@@ -196,8 +196,6 @@ var versionClock = core.NewClock()
 // deadlines: those are real HTTP timeouts and belong to the wall clock.
 func SetNow(fn func() time.Time) { versionClock.Set(fn) }
 
-func versionInstant() time.Time { return versionClock.Now() }
-
 // versionRetry spaces out probes of an unresolved version. Retrying a miss
 // every poll would add three HTTP round trips to every scrape of engines
 // with no version endpoint.
@@ -231,11 +229,11 @@ func versionWindow(resolved bool) time.Duration {
 // other reader of this cache for the whole chain: a version cache is shared by
 // a provider's poll and by an ad-hoc Identify, and one engine that stalls on
 // /api/version would then block the /version answer behind it as well.
-// versionInstant is called with no lock held for the same reason it is
+// versionClock.Now() is called with no lock held for the same reason it is
 // documented that way: it is caller-supplied, and a simulated clock takes the
 // demo source's own mutex.
 func (c *versionCache) fetch(ctx context.Context, base string) string {
-	now := versionInstant()
+	now := versionClock.Now()
 	if v, fresh := c.fresh(now); fresh {
 		return v
 	}
@@ -524,108 +522,14 @@ func fastFloat(s string) (float64, error) {
 	}
 	v := float64(mant)
 	if p < 0 {
-		v /= pow10(-p)
+		v /= math.Pow10(-p)
 	} else {
-		v *= pow10(p)
+		v *= math.Pow10(p)
 	}
 	if neg {
 		v = -v
 	}
 	return v, nil
-}
-
-func pow10(n int) float64 {
-	switch n {
-	case 1:
-		return 1e1
-	case 2:
-		return 1e2
-	case 3:
-		return 1e3
-	case 4:
-		return 1e4
-	case 5:
-		return 1e5
-	case 6:
-		return 1e6
-	case 7:
-		return 1e7
-	case 8:
-		return 1e8
-	case 9:
-		return 1e9
-	case 10:
-		return 1e10
-	case 11:
-		return 1e11
-	case 12:
-		return 1e12
-	case 13:
-		return 1e13
-	case 14:
-		return 1e14
-	case 15:
-		return 1e15
-	case 16:
-		return 1e16
-	case 17:
-		return 1e17
-	case 18:
-		return 1e18
-	case 19:
-		return 1e19
-	case 20:
-		return 1e20
-	case 21:
-		return 1e21
-	case 22:
-		return 1e22
-	case -1:
-		return 1e-1
-	case -2:
-		return 1e-2
-	case -3:
-		return 1e-3
-	case -4:
-		return 1e-4
-	case -5:
-		return 1e-5
-	case -6:
-		return 1e-6
-	case -7:
-		return 1e-7
-	case -8:
-		return 1e-8
-	case -9:
-		return 1e-9
-	case -10:
-		return 1e-10
-	case -11:
-		return 1e-11
-	case -12:
-		return 1e-12
-	case -13:
-		return 1e-13
-	case -14:
-		return 1e-14
-	case -15:
-		return 1e-15
-	case -16:
-		return 1e-16
-	case -17:
-		return 1e-17
-	case -18:
-		return 1e-18
-	case -19:
-		return 1e-19
-	case -20:
-		return 1e-20
-	case -21:
-		return 1e-21
-	case -22:
-		return 1e-22
-	}
-	return 1
 }
 
 // trimSpaceByte trims the ASCII whitespace a Prometheus exposition carries

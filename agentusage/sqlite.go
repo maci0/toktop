@@ -131,15 +131,6 @@ var openStores = struct {
 	order  []string // the same keys in insertion order, oldest first
 }{byPath: map[string]*storeHandle{}}
 
-// storeKey is the handle table's key for one store path: the directory fold
-// DirKey applies, so the NFC and NFD spellings of one accented store path
-// on macOS (and the case and separator variants on Windows) share one
-// handle instead of two connections to one file evicting each other. On
-// Linux DirKey is the identity, so distinct spellings stay distinct keys.
-// The key is a map key only: the handle keeps the path it was opened on,
-// which the file system resolves to the same file under either spelling.
-func storeKey(path string) string { return DirKey(path) }
-
 // openStore returns a read-only handle on the database at path, reusing the one
 // already open on that exact file. The stat is what decides reuse: a path whose
 // file is no longer the one the handle was opened on (same inode, same device)
@@ -176,7 +167,7 @@ func openStore(path string) (*storeHandle, error) {
 		return h, nil
 	}
 	h := &storeHandle{db: db, path: path, fi: statFile(path), refs: 1}
-	key := storeKey(path)
+	key := DirKey(path)
 	openStores.byPath[key] = h
 	openStores.order = append(openStores.order, key)
 	for len(openStores.order) > maxOpenStores {
@@ -203,7 +194,7 @@ func claimCachedStore(path string) *storeHandle {
 // claimCachedStoreLocked is claimCachedStore with the table's lock already
 // held.
 func claimCachedStoreLocked(path string) *storeHandle {
-	key := storeKey(path)
+	key := DirKey(path)
 	h, ok := openStores.byPath[key]
 	if !ok {
 		return nil
@@ -213,7 +204,7 @@ func claimCachedStoreLocked(path string) *storeHandle {
 		return h
 	}
 	delete(openStores.byPath, key)
-	openStores.order = removeKey(openStores.order, key)
+	openStores.order = slices.DeleteFunc(openStores.order, func(k string) bool { return k == key })
 	dropStoreLocked(h)
 	return nil
 }
@@ -291,19 +282,12 @@ func releaseStore(h *storeHandle) {
 func closeStore(path string) {
 	openStores.Lock()
 	defer openStores.Unlock()
-	key := storeKey(path)
+	key := DirKey(path)
 	if h, ok := openStores.byPath[key]; ok {
 		delete(openStores.byPath, key)
-		openStores.order = removeKey(openStores.order, key)
+		openStores.order = slices.DeleteFunc(openStores.order, func(k string) bool { return k == key })
 		dropStoreLocked(h)
 	}
-}
-
-// removeKey drops key from a FIFO order list. The lists hold at most
-// maxOpenStores entries, so the linear scan costs nothing against the open it
-// saves.
-func removeKey(order []string, key string) []string {
-	return slices.DeleteFunc(order, func(k string) bool { return k == key })
 }
 
 // statFile stats path, reporting a nil FileInfo for a failure. A store that is

@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -200,24 +201,7 @@ func knownNames() map[string]bool {
 // as three words, the first two of which are the only ones agentName reads,
 // so a Unicode space in that path would hide the agent entirely.
 func splitASCIISpace(s string) []string {
-	var out []string
-	start := -1
-	for i := 0; i < len(s); i++ {
-		if s[i] == ' ' {
-			if start >= 0 {
-				out = append(out, s[start:i])
-				start = -1
-			}
-			continue
-		}
-		if start < 0 {
-			start = i
-		}
-	}
-	if start >= 0 {
-		out = append(out, s[start:])
-	}
-	return out
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ' ' })
 }
 
 // agentName names the known agent a process is running, or "" when it is not
