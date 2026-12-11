@@ -550,7 +550,12 @@ func writeAgentsPlain(b *strings.Builder, s core.Snapshot, cfg Config) {
 		b.WriteString(line + "\n")
 		rows++
 	}
-	if rows == 0 {
+	if rows == 0 && len(s.Agents) > 0 {
+		// Same idle state the drawn AGENTS panel names: retained events
+		// aged out of the rate window are in the feed below, so "waiting"
+		// for a first report contradicts the rows that follow it.
+		b.WriteString("agents idle — no report in the rate window; a new turn resumes\n")
+	} else if rows == 0 {
 		b.WriteString("waiting for an agent to report tokens\n")
 	}
 	writeFeedPlain(b, s, cfg, rates)

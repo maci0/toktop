@@ -37,11 +37,18 @@ func (m Model) canTimescale() bool {
 // view, and the key stays live so a focus left on agents can be undone. The
 // text report carries both halves in one linear document, so there is no
 // estate to swap and the key is not advertised there.
+//
+// The press is live whenever engines are on screen, even before any agent
+// lands: it swaps to the (waiting) agents panel, and once there the footer
+// must keep naming the way back. Advertising only once agents exist left
+// that first swap one-way on screen — engines-only, press a, and the footer
+// dropped the key that would undo it, leaving undocumented esc as the only
+// exit.
 func (m Model) canSwapFocus() bool {
 	if m.cfg.Plain {
 		return false
 	}
-	return len(m.snap.Providers) > 0 && (len(m.snap.Agents) > 0 || m.cfg.Agents || m.focusAgents)
+	return len(m.snap.Providers) > 0 || m.focusAgents
 }
 
 // demoTag names the seed a demo frame was drawn from, or nothing on a real

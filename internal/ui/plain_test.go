@@ -479,3 +479,25 @@ func TestLivePlainViewIsTheReportPlusTheKeys(t *testing.T) {
 		t.Errorf("live plain view missing the degraded-feed line %q:\n%s", want, strip(m.View()))
 	}
 }
+
+// Plain agents-only report with only stale events: same contradiction as
+// the drawn panel, same answer. Retained rows in the feed below mean an
+// agent did report; the panel names the idle state instead of waiting.
+func TestPlainAgentsOnlyIdleNotWaiting(t *testing.T) {
+	now := time.Now()
+	stale := core.Snapshot{At: now, Agents: []core.AgentEvent{{At: now.Add(-time.Hour), Agent: "a1", Kind: "turn", PromptTokens: 10, OutputTokens: 5}}}
+	out := PlainTextFrame(Config{Version: "t", Agents: true}, stale)
+	if !strings.Contains(out, "agents idle") || !strings.Contains(out, "new turn resumes") {
+		t.Errorf("plain stale-agents report missing idle guidance:\n%s", out)
+	}
+	if strings.Contains(out, "waiting for an agent to report tokens") {
+		t.Errorf("plain stale-agents report still says waiting:\n%s", out)
+	}
+	// The plain counterpart only draws once an event exists (the drawn
+	// view's waiting line has no plain twin, since the setup card covers
+	// the no-events case), so there is no waiting line to preserve here.
+	empty := PlainTextFrame(Config{Version: "t", Agents: true}, core.Snapshot{At: now})
+	if strings.Contains(empty, "waiting for an agent to report tokens") {
+		t.Errorf("plain no-events report gained a waiting line its branch never drew:\n%s", empty)
+	}
+}

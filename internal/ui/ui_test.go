@@ -2878,7 +2878,10 @@ func TestHelpListsExactlyTheKeysTheFooterAdvertises(t *testing.T) {
 			name: "engines only",
 			cfg:  Config{Version: "t", Prober: func() {}},
 			snap: core.Snapshot{Providers: []core.ProviderSnapshot{{Label: "ollama", OK: true}}},
-			want: "pt",
+			// a is live with engines on screen (it swaps to the waiting
+			// agents panel), so the footer and help name it and its way back
+			// from the first press, not only once an agent has landed.
+			want: "pta",
 		},
 		{
 			name: "engines and agents",
@@ -2899,7 +2902,7 @@ func TestHelpListsExactlyTheKeysTheFooterAdvertises(t *testing.T) {
 			name: "no prober in this run",
 			cfg:  Config{Version: "t"},
 			snap: core.Snapshot{Providers: []core.ProviderSnapshot{{Label: "ollama", OK: true}}},
-			want: "t",
+			want: "ta",
 		},
 	}
 	for _, tc := range cases {
@@ -4236,5 +4239,38 @@ func TestAgentRowKeepsRecencyBesideALongName(t *testing.T) {
 	}
 	if !strings.Contains(rows[0], "live") {
 		t.Errorf("recency cell lost to the name: %q", rows[0])
+	}
+}
+
+// Engines-only, no agents yet: a is live (it swaps to the waiting agents
+// panel), so the footer must name it before the first agent lands and keep
+// naming the way back once there. Hiding it until agents existed made that
+// first swap one-way on screen, with only undocumented esc back out.
+func TestSwapFocusAdvertisedBeforeAgentsLand(t *testing.T) {
+	m := New(Config{Version: "t", Prober: func() {}}, nil)
+	m.w, m.h, m.ready = 110, 36, true
+	m.snap = core.Snapshot{At: time.Now(), Providers: []core.ProviderSnapshot{{Label: "ollama", OK: true}}}
+	if !m.canSwapFocus() {
+		t.Fatal("a hidden with engines on screen and no agents yet")
+	}
+	if foot := strip(m.renderFooter()); !strings.Contains(foot, "a agents") {
+		t.Errorf("engines-only footer does not name a: %q", foot)
+	}
+	nm, _ := m.Update(keyMsg("a"))
+	m = nm.(Model)
+	if !m.focusAgents {
+		t.Fatal("a did not swap to the agents view")
+	}
+	if foot := strip(m.renderFooter()); !strings.Contains(foot, "a engines") {
+		t.Errorf("agents-view footer dropped the way back: %q", foot)
+	}
+	// Past the held-key repeat window: a same-instant second press is the
+	// repeat guard doing its job, not a trapped swap.
+	m.tickAt = m.tickAt.Add(2 * toggleRepeatWindow)
+	m.clock = m.clock.Add(2 * toggleRepeatWindow)
+	nm, _ = m.Update(keyMsg("a"))
+	m = nm.(Model)
+	if m.focusAgents {
+		t.Error("second a did not swap back to engines")
 	}
 }

@@ -212,7 +212,20 @@ func (m Model) renderAgentsOnly() string {
 
 	rows := agentRows(rates, now)
 	if len(rows) == 0 {
-		rows = append(rows, dim("  waiting for an agent to report tokens…"))
+		// "Waiting" is only true when nothing has ever reported. Retained
+		// events that have aged out of the rate window are visible in the
+		// feed below this panel, so the same frame cannot claim to be
+		// waiting for a first report beside rows that already arrived:
+		// name the idle state and the way it resumes.
+		if len(m.snap.Agents) > 0 {
+			line := "  agents idle — no report in the rate window; a new turn resumes"
+			if widthOf(line) > w {
+				line = "  agents idle — a new turn resumes"
+			}
+			rows = append(rows, dim(line))
+		} else {
+			rows = append(rows, dim("  waiting for an agent to report tokens…"))
+		}
 	}
 
 	// Optional parts join only while they fit: an over-wide title stretches

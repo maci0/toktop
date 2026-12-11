@@ -566,3 +566,33 @@ func TestAgentCountLabel(t *testing.T) {
 		}
 	}
 }
+
+// Retained events that aged out of the rate window are still in the feed
+// below the AGENTS panel, so the panel cannot claim to be waiting for a
+// first report beside rows that already arrived. It names the idle state
+// and how it resumes; a run that never saw an event keeps "waiting".
+func TestAgentsOnlyIdleNotWaiting(t *testing.T) {
+	now := time.Now()
+	stale := []core.AgentEvent{{At: now.Add(-time.Hour), Agent: "a1", Kind: "turn", PromptTokens: 10, OutputTokens: 5}}
+	for _, w := range []int{minDashW, 90, 110} {
+		m := New(Config{Version: "t", Agents: true}, nil)
+		m.w, m.h, m.ready = w, 36, true
+		m.snap = core.Snapshot{At: now, Agents: stale}
+		out := strip(m.View())
+		if !strings.Contains(out, "agents idle") || !strings.Contains(out, "turn resumes") {
+			t.Errorf("w=%d stale agents panel missing idle guidance:\n%s", w, out)
+		}
+		if strings.Contains(out, "waiting for an agent to report tokens") {
+			t.Errorf("w=%d stale agents panel still says waiting beside feed rows:\n%s", w, out)
+		}
+		if lipgloss.Width(out) > w {
+			t.Errorf("w=%d frame exceeds pane:\n%s", w, out)
+		}
+	}
+	m := New(Config{Version: "t", Agents: true}, nil)
+	m.w, m.h, m.ready = 90, 36, true
+	m.snap = core.Snapshot{At: now}
+	if out := strip(m.View()); !strings.Contains(out, "waiting for an agent to report tokens") {
+		t.Errorf("no-events agents panel lost its waiting line:\n%s", out)
+	}
+}
