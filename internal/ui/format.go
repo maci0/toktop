@@ -349,7 +349,7 @@ func humanBytes(b uint64) string {
 	if b >= g || float64(b)/(1<<20) >= 1023.5 {
 		return fmtDec(float64(b)/g, 1) + "GiB"
 	}
-	if b >= 1<<20 {
+	if b >= 1<<20 || float64(b)/(1<<10) >= 1023.5 {
 		return fmtDec(float64(b)/(1<<20), 0) + "MiB"
 	}
 	return fmtDec(float64(b)/(1<<10), 0) + "KiB"
@@ -373,7 +373,7 @@ func humanBytesShort(b uint64) string {
 	if b >= 1<<30 || float64(b)/m >= 1023.5 {
 		return fmtDec(float64(b)/(1<<30), 1) + "G"
 	}
-	if b >= m {
+	if b >= m || float64(b)/(1<<10) >= 1023.5 {
 		return fmtDec(float64(b)/m, 0) + "M"
 	}
 	return fmtDec(float64(b)/(1<<10), 0) + "K"

@@ -154,6 +154,11 @@ func TestHumanBytesSubMebiTier(t *testing.T) {
 		// GiB reads 1.0GiB (1023.5MiB rounds to 1024MiB in the MiB tier).
 		{1024<<30 - 1, "1.0TiB"},
 		{1024<<20 - 1, "1.0GiB"},
+		// Same step one tier down: "%.0f" of 1023.5KiB prints 1024KiB
+		// beside 1MiB one byte later, so the KiB tier promotes at the
+		// rounding threshold too.
+		{1<<20 - 1, "1MiB"},
+		{(1023 << 10) + 511, "1023KiB"},
 		{(1023 << 20) + (512 << 10) - 1, "1023MiB"},
 		{1024 << 30, "1.0TiB"},
 		{2 << 40, "2.0TiB"},
@@ -184,6 +189,8 @@ func TestHumanBytesShortTibiTier(t *testing.T) {
 		{12 << 30, "12G"},
 		{1024<<30 - 1, "1.0T"},
 		{1024<<20 - 1, "1.0G"},
+		{1<<20 - 1, "1M"},
+		{(1023 << 10) + 511, "1023K"},
 		{1024 << 30, "1.0T"},
 		{3 << 40, "3.0T"},
 	}
