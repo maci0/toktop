@@ -31,8 +31,8 @@ func TestStatusErrorSpellsTheCorrelationID(t *testing.T) {
 	if want := ": http 503 Service Unavailable (request " + id + "): warming up"; !strings.Contains(got, want) {
 		t.Errorf("StatusError = %q, want it to contain %q", got, want)
 	}
-	if got := correlationID(nil); got != "" {
-		t.Errorf("correlationID(nil) = %q, want empty", got)
+	if got := CorrelationID(nil); got != "" {
+		t.Errorf("CorrelationID(nil) = %q, want empty", got)
 	}
 	bare := &http.Response{Status: "500 Internal Server Error", StatusCode: 500, Body: io.NopCloser(strings.NewReader(""))}
 	if got := StatusError("http://engine:8000/v1/models", bare).Error(); strings.Contains(got, "(request ") {
