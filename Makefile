@@ -195,8 +195,24 @@ export GOTOOLCHAIN := go$(GO_VERSION)
 # the pinned toolchain and the two ways out. Nothing is fetched when the host
 # already runs the pin, so a fully cached checkout pays only the env read.
 GO_HAS_TOOLCHAIN := $(shell $(GO) env GOVERSION 2>/dev/null)
-ifneq ($(GO_HAS_TOOLCHAIN),)
+ifeq ($(GO_HAS_TOOLCHAIN),)
+# An empty GOVERSION here is one of two states: no go on PATH at all, or a go
+# that dies switching to the pin (offline, unwritable module cache, dead
+# GOPROXY) before it can answer. Both print their cause to stderr, which the
+# probe above discards, so tell them apart here and name the pin the fetch
+# died on. The prereqs recipe re-asks; it must not claim "not on PATH" for the
+# second state, which was this probe passing silently and prereqs then blaming
+# a missing binary on a machine that has one.
+GO_HOST_PRESENT := $(shell command -v $(GO) 2>/dev/null)
+GO_FETCH_TOOLCHAIN := $(shell $(GO) version 2>&1 >/dev/null)
+ifneq ($(GO_HOST_PRESENT),)
+ifneq ($(GO_FETCH_TOOLCHAIN),)
+$(error make: go.mod pins $(GOTOOLCHAIN), which GOTOOLCHAIN selects, and the host go on PATH cannot fetch it: $(GO_FETCH_TOOLCHAIN) Install that toolchain, or point GOPROXY at a module proxy this machine can reach)
+endif
+endif
+endif
 ifneq ($(GO_HAS_TOOLCHAIN),$(GOTOOLCHAIN))
+ifneq ($(GO_HAS_TOOLCHAIN),)
 GO_FETCH_TOOLCHAIN := $(shell $(GO) version 2>&1 >/dev/null)
 ifneq ($(GO_FETCH_TOOLCHAIN),)
 $(error make: go.mod pins $(GOTOOLCHAIN), which GOTOOLCHAIN selects, and the host go ($(GO_HAS_TOOLCHAIN)) cannot fetch it: $(GO_FETCH_TOOLCHAIN) Install that toolchain, or point GOPROXY at a module proxy this machine can reach)
@@ -749,15 +765,22 @@ prereqs: ## check every tool the merge gates need, naming all gaps at once
 	else \
 		ok "GNU Make $(MAKE_VERSION) (>= 3.82; .SHELLFLAGS errexit/pipefail applies)"; \
 	fi; \
-	if have=$$($(GO) env GOVERSION 2>/dev/null) && [ -n "$$have" ]; then \
+	go_err=$$(mktemp) || exit 1; \
+	if have=$$($(GO) env GOVERSION 2>"$$go_err") && [ -n "$$have" ]; then \
+		rm -f "$$go_err"; \
 		if [ "$$have" = "$(GOTOOLCHAIN)" ]; then \
 			ok "go $$have (the exact version go.mod pins; every recipe selects it)"; \
 		else \
 			ok "go $$have on PATH, $(GOTOOLCHAIN) selected by GOTOOLCHAIN"; \
 			printf '  note     the first make build downloads that toolchain over the network\n' >&2; \
 		fi; \
+	elif [ ! -x "$$(command -v $(GO) 2>/dev/null)" ]; then \
+		rm -f "$$go_err"; \
+		gap "go is not on PATH; install Go and the version go.mod pins ($(GO_VERSION))"; \
 	else \
-		gap "go is not on PATH, or $(GO) env failed; install Go and the version go.mod pins ($(GO_VERSION))"; \
+		fetch_err=$$(sed -n 's/^go: //p' "$$go_err" | head -1); \
+		rm -f "$$go_err"; \
+		gap "go is on PATH but cannot select the pinned toolchain $(GOTOOLCHAIN): $${fetch_err:-$$( $(GO) env GOVERSION 2>&1 >/dev/null )} install that toolchain, or point GOPROXY at a module proxy this machine can reach"; \
 	fi; \
 	if [ "$(RACE)" = "0" ]; then \
 		ok "C compiler not needed (RACE=0 skips the race detector)"; \
@@ -1036,7 +1059,11 @@ test-alloc: ## run the allocation-budget tests on the shipped (uninstrumented) a
 #
 # RUN_TO_CHECK is RUN/TEST only when it can be checked against the test binary's
 # name list: a pattern with a `/` selects subtests, and -list reports top-level
-# names only. The run gets RUN_PATTERN either way.
+# names only. CHECK_RUN_MATCHES still checks the part before the `/` against
+# that list, so a subtest pattern whose top level matches nothing is refused
+# instead of passing with "[no tests to run]" under ok; only the subtest half
+# goes unchecked, which `go test` already reports. The run gets RUN_PATTERN
+# either way.
 #
 # An allocation-budget test asked for by name under the default -race build
 # skips itself (skipIfInstrumentedAllocBudget in each package's
@@ -1058,7 +1085,7 @@ RUN_PATTERN  := $(or $(RUN),$(TEST))
 # pattern selects. CHECK_RUN_MATCHES' budget refusal keys on this when the
 # full pattern carries a `/` and so cannot be listed by top-level name.
 RUN_TOP      := $(firstword $(subst /, ,$(RUN_PATTERN)))
-RUN_TO_CHECK := $(if $(findstring /,$(RUN_PATTERN)),,$(RUN_PATTERN))
+RUN_TO_CHECK := $(if $(RUN_TOP),$(RUN_TOP),)
 .PHONY: test-pkg
 test-pkg: ## one package/test: PKG=./internal/ui [RUN=TestName] [TESTTAGS=sqlite] [RACE=0]
 	@if [ -n "$(NEEDS_SCRIPTS_ENV)" ]; then $(MAKE) --no-print-directory scripts-env; fi
@@ -1099,9 +1126,10 @@ BOTH_HALVES = $(if $(TESTTAGS),,$(filter \
 # `go test -run` exits 0 and prints "[no tests to run]" when the pattern
 # matches nothing, so a mistyped or renamed RUN reads as a passing run. Ask
 # the test binary for its names first, with the same regexp the run gets, and
-# fail with the near misses. Skipped for a pattern carrying a `/`: that selects
-# subtests, and -list only reports top-level names, so the check would reject a
-# run that does select something.
+# fail with the near misses. A pattern carrying a `/` is checked on the part
+# before it (RUN_TO_CHECK = RUN_TOP): -list reports top-level names only, so
+# listing the full pattern would reject a run that does select a subtest,
+# while listing nothing let a mistyped top level pass as ok over nothing.
 #
 # TEST_HALF is the tags of the half under test, set by the caller; the second
 # line is the sqlite half, which only runs when TESTTAGS is unset.
@@ -1111,7 +1139,7 @@ BOTH_HALVES = $(if $(TESTTAGS),,$(filter \
 # package pattern, the listing failed, and every RUN against a half with
 # more than one tag was refused as matching no test.
 define CHECK_RUN_MATCHES
-matched() { tags="$(ZONE_TAG)"; [ -n "$$1" ] && tags="$$1 $(ZONE_TAG)"; $(GO) test -mod=readonly -tags "$$tags" -list "$(RUN_PATTERN)" "$(PKG)" 2>/dev/null | grep -E '^(Test|Example|Benchmark|Fuzz)' || true; }; \
+matched() { tags="$(ZONE_TAG)"; [ -n "$$1" ] && tags="$$1 $(ZONE_TAG)"; $(GO) test -mod=readonly -tags "$$tags" -list "$(RUN_TO_CHECK)" "$(PKG)" 2>/dev/null | grep -E '^(Test|Example|Benchmark|Fuzz)' || true; }; \
 	names=$$(matched "$(TESTTAGS)"); \
 	if [ -z "$$names" ] && [ -n "$(BOTH_HALVES)" ]; then names=$$(matched sqlite); fi; \
 	if [ -n "$$names" ] && ! printf '%s\n' "$$names" | grep -Eq '^(Test|Example)'; then \
@@ -1130,10 +1158,10 @@ matched() { tags="$(ZONE_TAG)"; [ -n "$$1" ] && tags="$$1 $(ZONE_TAG)"; $(GO) te
 		fi; \
 	fi; \
 	if [ -z "$$names" ]; then \
-		echo "make test-pkg: no test in $(PKG) matches RUN=$(RUN_PATTERN); the run would report success without testing anything" >&2; \
+		echo "make test-pkg: no test in $(PKG) matches RUN=$(RUN_PATTERN) (checked $(RUN_TO_CHECK)); the run would report success without testing anything" >&2; \
 		all=$$($(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -list '.*' "$(PKG)" 2>/dev/null | grep -Eo '^(Test|Example|Benchmark|Fuzz)[A-Za-z0-9_]*' || true); \
 		if [ -n "$(BOTH_HALVES)" ]; then more=$$($(GO) test -mod=readonly $(GOTAGS) -list '.*' "$(PKG)" 2>/dev/null | grep -Eo '^(Test|Example|Benchmark|Fuzz)[A-Za-z0-9_]*' || true); all=$$(printf '%s\n%s' "$$all" "$$more"); fi; \
-		near=$$(printf '%s\n' "$$all" | grep -F "$(RUN_PATTERN)" || true); \
+		near=$$(printf '%s\n' "$$all" | grep -F -e "$(RUN_TO_CHECK)" -e "$(RUN_PATTERN)" || true); \
 		if [ -n "$$near" ]; then echo "  close: $$near" >&2; fi; \
 		echo "  list the names with: $(GO) test -mod=readonly -tags \"$(strip $(TESTTAGS) $(ZONE_TAG))\" -list '.*' $(PKG)" >&2; \
 		if [ -n "$(BOTH_HALVES)" ]; then echo "  (TESTTAGS is unset, so that lists the untagged half; the sqlite half can hold more: $(GO) test -mod=readonly $(GOTAGS) -list '.*' $(PKG))" >&2; fi; \
@@ -2028,7 +2056,8 @@ CI_WORKFLOW := .github/workflows/ci.yml
 INSTALL_DELIVERABLES = $(INSTALL_NAME)
 .PHONY: check-install-set
 check-install-set: ## fail if make install delivers anything but the declared binary into an empty prefix
-	@scratch=$$(mktemp -d dist/.install-set-XXXXXX) || exit 1; \
+	@mkdir -p $(DIST) || exit 1; \
+	scratch=$$(mktemp -d dist/.install-set-XXXXXX) || exit 1; \
 	trap 'rm -rf "$$scratch"' EXIT INT TERM; \
 	$(MAKE) --no-print-directory install PREFIX="$$scratch" >/dev/null || { echo "make check-install-set: install into an empty prefix failed" >&2; exit 1; }; \
 	found=$$(cd "$$scratch" && find . -type f | sort); \

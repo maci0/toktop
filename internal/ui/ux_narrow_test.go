@@ -99,4 +99,3 @@ func TestCompactStripNoticesKeepTheirAction(t *testing.T) {
 		}
 	}
 }
-
