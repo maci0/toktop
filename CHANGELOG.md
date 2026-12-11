@@ -15,6 +15,26 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Fixed
 
+- Since the 0.30.0 section was cut, the configuration readers now trim
+  ASCII whitespace only there too (`core.TrimASCIIWS`), like every other
+  reader: a Unicode space padding `--ingest` or `--add` is
+  refused rather than forgiven, an agent name padded with one no longer
+  aliases the built-in in `agentusage`, and a display-locale variable
+  that is empty after a codeset/modifier suffix or that this parser
+  rejects now falls through to the next variable (`LANG` and friends)
+  instead of pinning the category to the root; `C`/`POSIX` still pin it.
+  ASCII padding is unaffected. The JSON write-failure envelope now
+  reports through the caller's format, so a failed `update --check` or
+  `schema --version` write in JSON mode carries the envelope the mode
+  prescribes instead of prose; `toktop update` also settles the pinned
+  store before checking, so an update is a recovery path for a store it
+  previously left untouched. The site page gained a "Stop blinking"
+  control for the heading cursor (WCAG 2.2.2); the ingest specs now
+  document the bare `200` the Go runtime itself answers to an
+  asterisk-form `OPTIONS *` (no `Allow`, `Cache-Control` or
+  `X-Request-Id`), and the CLI Spec marks the fields a report omits in
+  the same mode nullable instead of spelling them as always present.
+
 - `make site-deploy` now flushes the deploy-record clear in both failure
   arms (`sync_path` on `.toktop-site/`), so a crash cannot resurrect a
   cleared marker and send the next rollback after the last deployment that
