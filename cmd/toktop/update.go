@@ -14,6 +14,7 @@ import (
 
 	"github.com/maci0/toktop/internal/bearer"
 	"github.com/maci0/toktop/internal/core"
+	"github.com/maci0/toktop/internal/remote"
 	"github.com/maci0/toktop/internal/selfupdate"
 )
 
@@ -168,6 +169,15 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 	}
 
 	warnBlankGitHubToken()
+
+	// The store's integrity pass, like the dashboard path's CheckStore and
+	// the version answers' settleStoreOnVersion: an update is the recovery
+	// a bad deploy reaches for, and its Check/Apply path otherwise never
+	// touched the store, so a copy missing, damaged or a write behind
+	// stayed that way through every update until some other run dialled
+	// an ssh host. A healthy store pays one stat per file and writes
+	// nothing; the pass reports itself when it acts.
+	remote.CheckStore()
 
 	rel, err := selfupdate.Check(ctx, opts.repo)
 	if err != nil {

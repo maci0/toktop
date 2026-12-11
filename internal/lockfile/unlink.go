@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/maci0/toktop/internal/core"
 )
 
 // ClaimPrefix names the private staging files claimAside renames a claimed
@@ -69,6 +71,14 @@ func removeIfStillLockedTo(path, expect string) (bool, error) {
 
 // claimAside renames path to a fresh private name beside it and returns
 // that name. A path that vanished before the rename reports ("", nil).
+//
+// The rename is flushed through core.SyncDir before the claim is acted
+// on: unflushed, a crash can resurrect path beside the claim name (the
+// lock back in place and its only other name gone), so the unlink the
+// caller then performs on the claim name reads as a release that never
+// happened and the next caller waits out a lock no holder owns. The
+// flush makes the claim the durable state a crash can leave, which is
+// the state the put-back and the sweep already describe.
 func claimAside(path string) (string, error) {
 	f, err := os.CreateTemp(filepath.Dir(path), ClaimPrefix+"*")
 	if err != nil {
@@ -84,6 +94,9 @@ func claimAside(path string) (string, error) {
 			return "", nil
 		}
 		return "", err
+	}
+	if serr := core.SyncDir(filepath.Dir(path)); serr != nil {
+		return "", fmt.Errorf("claimed %s aside as %s, but the rename is not durable and a crash can resurrect the lock beside its claim: %w", path, aside, serr)
 	}
 	return aside, nil
 }

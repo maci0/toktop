@@ -396,7 +396,9 @@ ssh host: `cmd/toktop` calls `remote.CheckStore` once after the config line
 on the dashboard path, and before the top-level, `version`-word and
 `update` version answers through `versionStatus`/`settleStoreOnVersion`
 (cmd/toktop/main.go; `0bcb94e`, pinned
-by `TestVersionSettlesThePinStore` in cmd/toktop/version_settle_test.go), so
+by `TestVersionSettlesThePinStore` in cmd/toktop/version_settle_test.go),
+and before the `update` check/install path in `runUpdateMode`
+(cmd/toktop/update.go, pinned by `TestUpdateSettlesThePinStore`), so
 the `toktop --version` restore step below settles the store rather than only
 printing the version (`internal/remote/knownhosts.go`), which is `tofu`'s
 own pass factored out into `settleStore`. Help, completion and `schema`

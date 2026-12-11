@@ -126,3 +126,50 @@ func TestVersionSettlesThePinStore(t *testing.T) {
 		}
 	})
 }
+
+// An update (not its --version answer) settles too: it is the recovery a
+// bad deploy reaches for, and its Check/Apply path otherwise never touched
+// the store, leaving a copy that is missing, damaged or a write behind
+// exactly as it found it through every update. Pinned through the
+// canceled-context refusal, which answers before Check and therefore
+// before any network: the settle runs above it.
+func TestUpdateSettlesThePinStore(t *testing.T) {
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := ssh.NewPublicKey(priv.Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := strings.TrimSpace("drill:22 " + string(ssh.MarshalAuthorizedKey(pub)))
+	config := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	dir := filepath.Join(config, "toktop")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	store := filepath.Join(dir, "known_hosts")
+	if err := os.WriteFile(store+".bak", []byte(line+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".known_hosts-dead"), []byte("half a write"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var out bytes.Buffer
+	if code := runUpdate(ctx, &out, nil); code != 130 {
+		t.Fatalf("code=%d, want 130 for the canceled update", code)
+	}
+	b, err := os.ReadFile(store)
+	if err != nil {
+		t.Fatalf("store not settled through update: %v", err)
+	}
+	if !strings.Contains(string(b), "drill:22 ") {
+		t.Errorf("settled store = %q, want the restored pin", b)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".known_hosts-dead")); !os.IsNotExist(err) {
+		t.Errorf("interrupted-write mark survived the update settle (stat err=%v)", err)
+	}
+}
