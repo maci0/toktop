@@ -50,7 +50,18 @@ func TestClosedSnapshotChannelStopsScheduling(t *testing.T) {
 
 // pressKey sends a key to m and stores the model the update returned, so a
 // test can step the model forward and still read the command it scheduled.
+// Each press advances the tick clock past the toggle-repeat window: a real
+// operator's successive presses are separated in time, and back-to-back
+// synthetic presses read as one held key repeating (see toggleRepeat), so
+// the helper models the operator, not the repeat.
 func pressKey(m *Model, s string) tea.Cmd {
+	if m.tickAt.IsZero() {
+		m.tickAt = m.clock
+	}
+	if !m.tickAt.IsZero() {
+		m.tickAt = m.tickAt.Add(toggleRepeatWindow + time.Second)
+		m.clock = m.tickAt
+	}
 	nm, cmd := m.Update(keyMsg(s))
 	*m = nm.(Model)
 	return cmd
@@ -3233,8 +3244,9 @@ func TestNoticeIsDismissedByTheNextKeypress(t *testing.T) {
 
 	// Help is a replacement screen: a notice left on the dashboard would
 	// reappear when the box closes, out of step with what was read.
-	nm, _ = m.Update(keyMsg("?"))
-	m = nm.(Model)
+	// pressKey advances past a prior toggle's repeat window.
+	pressKey(&m, "?")
+	_ = nm
 	if !m.help {
 		t.Fatal("? did not open help")
 	}
@@ -3353,10 +3365,13 @@ func TestInertKeyNoticeSurvivesAPause(t *testing.T) {
 			t.Errorf("paused footer hides the notice:\n%s", strip(m.renderFooter()))
 		}
 
+		// Resuming lets the notice age out on the tick clock again: it is
+		// held only for the pause, not for the run.
+		m.paused = false
 		nm, _ = m.Update(tickMsg(m.tickAt.Add(noticeTTL)))
 		m = nm.(Model)
 		if m.notice != "" {
-			t.Errorf("notice %q outlived %s", m.notice, noticeTTL)
+			t.Errorf("notice %q outlived %s after resume", m.notice, noticeTTL)
 		}
 	})
 }
@@ -3452,16 +3467,14 @@ func TestLiveKeysStillWorkWithoutNotice(t *testing.T) {
 	m := New(Config{Version: "t", Prober: func() {}}, nil)
 	m.snap = core.Snapshot{Providers: []core.ProviderSnapshot{{Label: "ollama", OK: true}}}
 	m.w, m.h, m.ready = 110, 36, true
-	nm, _ := m.Update(keyMsg("t"))
-	m = nm.(Model)
+	pressKey(&m, "t")
 	if m.chartCompressed {
 		t.Error("t did not toggle the timescale with an engine attached")
 	}
 	if m.notice != "" {
 		t.Errorf("t raised a notice with an engine attached: %q", m.notice)
 	}
-	nm, _ = m.Update(keyMsg("a"))
-	m = nm.(Model)
+	pressKey(&m, "a")
 	if !m.focusAgents {
 		t.Error("a did not focus agents with an engine attached")
 	}
@@ -4046,8 +4059,7 @@ func TestWindowTitleFollowsPauseAndFocus(t *testing.T) {
 	}))
 	m = nm.(Model)
 
-	nm, cmd := m.Update(keyMsg(" "))
-	m = nm.(Model)
+	cmd := pressKey(&m, " ")
 	if !m.paused {
 		t.Fatal("space did not pause the frame")
 	}
@@ -4057,14 +4069,12 @@ func TestWindowTitleFollowsPauseAndFocus(t *testing.T) {
 	if got := m.windowTitle(); got != "toktop (paused)" {
 		t.Errorf("paused title = %q, want the paused segment", got)
 	}
-	nm, _ = m.Update(keyMsg(" "))
-	m = nm.(Model)
+	pressKey(&m, " ")
 	if m.paused {
 		t.Fatal("space did not resume the frame")
 	}
 
-	nm, cmd = m.Update(keyMsg("a"))
-	m = nm.(Model)
+	cmd = pressKey(&m, "a")
 	if !m.focusAgents {
 		t.Fatal("a did not move the focus to the agents dashboard")
 	}

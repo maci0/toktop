@@ -394,8 +394,7 @@ func TestAgentsFocusToggleSwapsEstate(t *testing.T) {
 		}
 	}
 
-	nm, _ := m.Update(keyMsg("a"))
-	m = nm.(Model)
+	pressKey(&m, "a")
 	agents := strip(m.View())
 	for _, want := range []string{"AGENTS", "THROUGHPUT", "SYS", "claude", "a engines"} {
 		if !strings.Contains(agents, want) {
@@ -408,8 +407,7 @@ func TestAgentsFocusToggleSwapsEstate(t *testing.T) {
 		}
 	}
 
-	nm, _ = m.Update(keyMsg("a"))
-	m = nm.(Model)
+	pressKey(&m, "a")
 	if back := strip(m.View()); !strings.Contains(back, "ENGINE STATE") {
 		t.Errorf("second press did not restore the engines panels:\n%s", back)
 	}

@@ -102,6 +102,13 @@ type Model struct {
 	snapClosed bool
 	notice     string // one-shot explanation of a key that changed nothing
 	noticeAt   time.Time
+	// lastToggleAt stamps the last accepted toggle press (space, t, a,
+	// ?/h close) on the tick clock; a repeat landing inside the window is
+	// terminal auto-repeat of a held key, not a second intention, and
+	// toggling twice read as the key doing nothing (WCAG 2.1.1). One stamp
+	// for all toggles: a held key repeats its own spelling, so the next
+	// press inside the window is that repeat.
+	lastToggleAt time.Time
 	// sum is the agent feed accounted once for the frame being drawn. The
 	// header, charts, feed, footer and agents view each need a different
 	// slice of it, and the feed holds up to AgentHistoryLen events, so
@@ -218,6 +225,36 @@ const noticeTTL = 6 * time.Second
 // marker until it is resumed. Generous enough to cover a slow first token on a
 // cold model.
 const probeTimeout = 15 * time.Second
+
+// toggleRepeatWindow is how soon after an accepted toggle a second press
+// still counts as the terminal repeating a held key. Terminals start
+// repeating after ~250-500ms and then every ~30-100ms; a deliberate
+// double-tap to flip back is slower than the first repeat, so 400ms
+// separates them. Classic-mode bubbletea reports no release event, so
+// this stamp is the only repeat signal there is.
+const toggleRepeatWindow = 400 * time.Millisecond
+
+// toggleStamp records an accepted toggle on the tick clock (the display
+// clock freezes while paused, and space is the toggle pause itself flips).
+func (m *Model) toggleStamp() {
+	m.lastToggleAt = m.tickAt
+	if m.lastToggleAt.IsZero() {
+		m.lastToggleAt = m.clock
+	}
+}
+
+// toggleRepeat reports whether the press at hand repeats the toggle just
+// accepted.
+func (m Model) toggleRepeat() bool {
+	if m.lastToggleAt.IsZero() {
+		return false
+	}
+	at := m.tickAt
+	if at.IsZero() {
+		at = m.clock
+	}
+	return core.Age(at, m.lastToggleAt) < toggleRepeatWindow
+}
 
 // setNotice sets the transient footer explanation for a key press that had no
 // effect. The footer hides keys with nothing to act on, but a user who
@@ -411,7 +448,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.probeReq = time.Time{}
 			probeExpired = true
 		}
-		if !m.noticeAt.IsZero() && core.Age(at, m.noticeAt) >= noticeTTL {
+		// A notice is read, not watched: while paused the frame is frozen
+		// on purpose, so the reader may still be reading a notice raised
+		// just before the pause (WCAG 2.2.1 Timing Adjustable). Expiring
+		// it on tickAt dropped it exactly when it could not be re-read.
+		if !m.paused && !m.noticeAt.IsZero() && core.Age(at, m.noticeAt) >= noticeTTL {
 			m.notice, m.noticeAt = "", time.Time{}
 		}
 		// The plain title carries the pending probe (see windowTitle), so
@@ -496,6 +537,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyMsg:
 		key := msg.String()
+		// An Alt-modified press names a different action than its plain
+		// spelling ("alt+q" is not "q"): dispatching it as q would quit
+		// mid-word for a user whose input method or switch device sends
+		// Alt chords, and toggle repeats would flip state the press never
+		// asked for (WCAG 2.1.1). Ctrl bindings below keep their spellings
+		// ("ctrl+c"); every other chord falls to the unbound notice.
+		if msg.Alt {
+			if m.help {
+				// The help box has no footer notice slot; its mute line
+				// is where an unbound chord answers, or it reads as a
+				// dropped keystroke inside the reference.
+				m.helpNote = "muted here; " + helpKeyName(key) + " acts on the dashboard"
+				return m, nil
+			}
+			m.setNotice(key + ": not bound here; press ? for keys")
+			return m, nil
+		}
 		if m.help {
 			// Opening help replaces the frame the notice was drawn on, so the
 			// explanation would outlive its own screen and reappear on the
@@ -520,6 +578,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, tea.Quit
 		case " ", "space":
+			if m.toggleRepeat() {
+				return m, nil
+			}
+			m.toggleStamp()
 			m.paused = !m.paused
 			return m, m.titleCmd()
 		case "p", "P":
@@ -578,6 +640,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.setNotice("t: enlarge window, the timescale has no chart here")
 				return m, nil
 			}
+			if m.toggleRepeat() {
+				return m, nil
+			}
+			m.toggleStamp()
 			m.chartCompressed = !m.chartCompressed
 			return m, nil
 		case "a", "A":
@@ -614,9 +680,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.setNotice("a: enlarge window, there are no panels to swap here")
 				return m, nil
 			}
+			if m.toggleRepeat() {
+				return m, nil
+			}
+			m.toggleStamp()
 			m.focusAgents = !m.focusAgents
 			return m, m.titleCmd()
 		case "?", "h", "H":
+			if m.toggleRepeat() {
+				return m, nil
+			}
+			m.toggleStamp()
 			m.help = !m.help
 			// Reopening starts at the top: a reader who scrolled to the flags
 			// and came back wants the list from its first row.
