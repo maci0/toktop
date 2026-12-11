@@ -633,11 +633,11 @@ toktop ssh://you@box      <span class="dim"># watch another host over ssh</span>
 // here is built from. One hash for every constant in this file, so a second
 // validator cannot be a second implementation of it.
 function fnv1a(source) {
-  let hash = 0x811c9dc5;
+  let hash = 0x81_1c_9d_c5;
   for (let i = 0; i < source.length; i++) {
     // biome-ignore lint/suspicious/noBitwiseOperators: FNV-1a is defined by xor, not arithmetic.
     hash ^= source.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
+    hash = Math.imul(hash, 0x01_00_01_93);
   }
   // biome-ignore lint/suspicious/noBitwiseOperators: the unsigned shift is how FNV-1a normalizes to 32 bits.
   return (hash >>> 0).toString(16);
@@ -665,11 +665,17 @@ const ICON_ETAG = `"${ICON_ETAG_HASH}"`;
 // own: a client holding one must not be told the other is fresh.
 function ifNoneMatchMatches(headerValue, expectedHash) {
   const value = headerValue?.trim();
-  if (!value) return false;
-  if (value === "*") return true;
+  if (!value) {
+    return false;
+  }
+  if (value === "*") {
+    return true;
+  }
   return value.split(",").some((raw) => {
     let candidate = raw.trim();
-    if (candidate.startsWith("W/")) candidate = candidate.slice(2);
+    if (candidate.startsWith("W/")) {
+      candidate = candidate.slice(2);
+    }
     return candidate === `"${expectedHash}"`;
   });
 }
@@ -679,17 +685,25 @@ function ifNoneMatchMatches(headerValue, expectedHash) {
 // client that never advertised it is how old HTTP/1.0 agents used to break.
 function parseAcceptEncoding(headerValue) {
   const qByCoding = new Map();
-  if (headerValue === null || !headerValue.trim()) return qByCoding;
+  if (headerValue === null || !headerValue.trim()) {
+    return qByCoding;
+  }
   for (const part of headerValue.split(",")) {
     const [rawToken, ...params] = part.trim().toLowerCase().split(";");
     const token = rawToken.trim();
-    if (!token) continue;
+    if (!token) {
+      continue;
+    }
     let q = 1;
     for (const param of params) {
       const trimmed = param.trim();
-      if (!trimmed.startsWith("q=")) continue;
+      if (!trimmed.startsWith("q=")) {
+        continue;
+      }
       const parsed = Number.parseFloat(trimmed.slice(2));
-      if (Number.isFinite(parsed)) q = parsed;
+      if (Number.isFinite(parsed)) {
+        q = parsed;
+      }
     }
     qByCoding.set(token, q);
   }
@@ -698,11 +712,17 @@ function parseAcceptEncoding(headerValue) {
 
 function quality(qByCoding, coding) {
   if (coding === "identity") {
-    if (qByCoding.has("identity")) return qByCoding.get("identity");
+    if (qByCoding.has("identity")) {
+      return qByCoding.get("identity");
+    }
     return qByCoding.get("*") === 0 ? 0 : Number.EPSILON;
   }
-  if (qByCoding.has(coding)) return qByCoding.get(coding);
-  if (qByCoding.has("*")) return qByCoding.get("*");
+  if (qByCoding.has(coding)) {
+    return qByCoding.get(coding);
+  }
+  if (qByCoding.has("*")) {
+    return qByCoding.get("*");
+  }
   return 0;
 }
 
@@ -803,13 +823,17 @@ function acceptableCodings(qByCoding) {
 async function representationFor(acceptEncoding, request, started) {
   const qByCoding = parseAcceptEncoding(acceptEncoding);
   for (const coding of acceptableCodings(qByCoding)) {
-    if (coding === null) return { coding, bytes: IDENTITY };
+    if (coding === null) {
+      return { coding, bytes: IDENTITY };
+    }
     // Sequential on purpose: the next coding is the fallback for one that
     // cannot be built, so building them together would spend the bytes of a
     // body this request would then throw away.
     // biome-ignore lint/performance/noAwaitInLoops: a fallback chain, not a fan-out.
     const bytes = await pageBody(coding, request, started);
-    if (bytes !== null) return { coding, bytes };
+    if (bytes !== null) {
+      return { coding, bytes };
+    }
   }
   return null;
 }
@@ -1011,7 +1035,9 @@ function writeLine(line) {
 // The reason line for a failure the asset store reported. The store's own
 // body is not repeated: it is an HTML page that names no image path.
 function assetErrorBody(status) {
-  if (status === 404 || status === 410) return "not found\n";
+  if (status === 404 || status === 410) {
+    return "not found\n";
+  }
   return "asset store error\n";
 }
 
@@ -1069,11 +1095,20 @@ const graphemeSegmenter =
   typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
     ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
     : null;
+// The no-segmenter fallback's point classes, hoisted for the same reason as
+// the segmenter: a literal inside capCodePoints is recompiled on every call,
+// and this runs on probe text in the health path.
+const COMBINING_MARK_RE = /^\p{M}$/u;
+const REGIONAL_INDICATOR_RE = /^[\u{1F1E6}-\u{1F1FF}]$/u;
 
 function capCodePoints(text, max) {
-  if (text.length <= max) return text;
+  if (text.length <= max) {
+    return text;
+  }
   const points = Array.from(text);
-  if (points.length <= max) return text;
+  if (points.length <= max) {
+    return text;
+  }
   const keptPoints = points.slice(0, max);
   if (graphemeSegmenter === null) {
     // No segmenter: drop points a cut can strand without one (a
@@ -1081,12 +1116,24 @@ function capCodePoints(text, max) {
     // whose combining mark was dropped). A longer cluster can still
     // split; the halves that print as mojibake cannot survive this.
     const next = points[max];
-    if (/^\p{M}$/u.test(next) || next === "\u200D") keptPoints.pop();
-    if (keptPoints.at(-1) === "\u200D") keptPoints.pop();
-    if (/^[\u{1F1E6}-\u{1F1FF}]$/u.test(keptPoints.at(-1) ?? "")) {
+    if (COMBINING_MARK_RE.test(next) || next === "\u200D") {
+      keptPoints.pop();
+    }
+    if (keptPoints.at(-1) === "\u200D") {
+      keptPoints.pop();
+    }
+    if (REGIONAL_INDICATOR_RE.test(keptPoints.at(-1) ?? "")) {
       let ris = 0;
-      for (let i = keptPoints.length - 1; i >= 0 && /^[\u{1F1E6}-\u{1F1FF}]$/u.test(keptPoints[i]); i--) ris++;
-      if (ris % 2 === 1) keptPoints.pop();
+      for (
+        let i = keptPoints.length - 1;
+        i >= 0 && REGIONAL_INDICATOR_RE.test(keptPoints[i]);
+        i--
+      ) {
+        ris++;
+      }
+      if (ris % 2 === 1) {
+        keptPoints.pop();
+      }
     }
     return keptPoints.join("");
   }
@@ -1097,7 +1144,9 @@ function capCodePoints(text, max) {
   let out = "";
   for (const { segment } of graphemeSegmenter.segment(text)) {
     const n = [...segment].length;
-    if (used + n > max) break;
+    if (used + n > max) {
+      break;
+    }
     used += n;
     out += segment;
   }
@@ -1121,7 +1170,9 @@ const maxStackLength = 2048;
 // nor the deploy it came from. Folded to one line because the log format is one
 // JSON object per line, which a raw multi-line stack would split.
 function stackLine(err) {
-  if (typeof err?.stack !== "string") return "";
+  if (typeof err?.stack !== "string") {
+    return "";
+  }
   return capCodePoints(err.stack.replace(CONTROL_CHARS_RE, " ").trim(), maxStackLength);
 }
 
@@ -1137,7 +1188,9 @@ function stackLine(err) {
 // the Worker is broken and the answer it needs to give is that the site is
 // degraded while the page still serves.
 async function captureUnavailable(request, env) {
-  if (!env?.ASSETS) return "no asset binding";
+  if (!env?.ASSETS) {
+    return "no asset binding";
+  }
   try {
     const res = await env.ASSETS.fetch(
       new Request(new URL(captureProbePath, request.url).toString(), { method: "HEAD" }),
@@ -1146,7 +1199,9 @@ async function captureUnavailable(request, env) {
     // route below), so the probe accepts those and nothing else: a store
     // answering another 2xx or a 3xx serves no capture, and a probe that
     // still said ok would describe a site whose every image is a 502.
-    if (res.status === 200 || res.status === 304) return null;
+    if (res.status === 200 || res.status === 304) {
+      return null;
+    }
     return reasonLine(`the share card answered ${res.status} from the asset store`);
   } catch (err) {
     // The reason does not carry the exception's own text. It is returned to
@@ -1244,9 +1299,13 @@ async function handle(request, env, started) {
     // that only forwards revalidation fields.
     const assetHeaders = new Headers();
     const noneMatch = request.headers.get("if-none-match");
-    if (noneMatch) assetHeaders.set("if-none-match", noneMatch);
+    if (noneMatch) {
+      assetHeaders.set("if-none-match", noneMatch);
+    }
     const modifiedSince = request.headers.get("if-modified-since");
-    if (modifiedSince) assetHeaders.set("if-modified-since", modifiedSince);
+    if (modifiedSince) {
+      assetHeaders.set("if-modified-since", modifiedSince);
+    }
     const asset = await env.ASSETS.fetch(
       new Request(request.url, {
         method: request.method,
@@ -1437,7 +1496,9 @@ async function handle(request, env, started) {
     "content-length": String(chosen.bytes.byteLength),
     "server-timing": serverTiming(started),
   };
-  if (chosen.coding) headers["content-encoding"] = chosen.coding;
+  if (chosen.coding) {
+    headers["content-encoding"] = chosen.coding;
+  }
   if (request.method === "HEAD") {
     return new Response(null, { headers, encodeBody: "manual" });
   }

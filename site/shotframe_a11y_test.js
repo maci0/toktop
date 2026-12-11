@@ -12,9 +12,9 @@ const src = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
 const rel = (hex) => {
   const lin = (c) => {
     const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    return s <= 0.039_28 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   };
-  const rgb = [0, 2, 4].map((i) => lin(parseInt(hex.slice(1 + i, 3 + i), 16)));
+  const rgb = [0, 2, 4].map((i) => lin(Number.parseInt(hex.slice(1 + i, 3 + i), 16)));
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
 };
 const ratio = (a, b) => {

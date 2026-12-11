@@ -330,12 +330,17 @@ SHELLCHECK     := shellcheck
 # check-extra-masked-returns, check-set-e-suppressed,
 # check-unassigned-uppercase, deprecate-which, quote-safe-variables and
 # useless-use-of-cat pass on the generated bash completion and on every
-# workflow run block. The three left off are style rewrites the tree does
-# not pass (require-double-brackets, require-variable-braces) and
-# add-default-case, which the completion's case statements would need a
-# default clause for. One string so check-shell and check-workflow-shell
-# cannot drift onto different rule sets.
-SHELLCHECK_ENABLE := avoid-negated-conditions,avoid-nullary-conditions,check-extra-masked-returns,check-set-e-suppressed,check-unassigned-uppercase,deprecate-which,quote-safe-variables,useless-use-of-cat
+# workflow run block. The two left off are style rewrites the tree does
+# not pass (require-double-brackets, require-variable-braces, measured
+# at four and forty findings respectively): a single-bracket test and
+# an unbraced $var are not defects, and rewriting every workflow block
+# to satisfy them is churn for no finding. add-default-case joined the
+# set the same way the others did: it flagged the two case statements
+# in the generated bash completion, whose word-dispatch case now
+# spells its empty default, and every workflow run block passes it
+# with no case at all to flag. One string so check-shell and
+# check-workflow-shell cannot drift onto different rule sets.
+SHELLCHECK_ENABLE := add-default-case,avoid-negated-conditions,avoid-nullary-conditions,check-extra-masked-returns,check-set-e-suppressed,check-unassigned-uppercase,deprecate-which,quote-safe-variables,useless-use-of-cat
 ZSH_MIN        := 5.0.0
 ZSH            := zsh
 FISH_MIN       := 3.0.0

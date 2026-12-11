@@ -150,7 +150,9 @@ function corpus(budget) {
   const seen = new Set();
   const mutated = [];
   const addMutation = (s) => {
-    if (s.length > maxHeaderLen || seen.has(s)) return;
+    if (s.length > maxHeaderLen || seen.has(s)) {
+      return;
+    }
     seen.add(s);
     mutated.push(s);
   };
@@ -162,9 +164,13 @@ function corpus(budget) {
   const large = [];
   for (const filler of [", ", ",gzip;q=0, ", "*;q=0, ", "gzip;q=1,", "identity;q=0,"]) {
     large.push(filler.repeat(maxHeaderLen / filler.length));
-    for (const seed of SEEDS.slice(0, 6)) large.push(filler.repeat(64) + seed);
+    for (const seed of SEEDS.slice(0, 6)) {
+      large.push(filler.repeat(64) + seed);
+    }
   }
-  for (const s of large) seen.add(s);
+  for (const s of large) {
+    seen.add(s);
+  }
 
   // The seeds come next and are never trimmed: a mutation of a seed is an
   // extra shape, but the seed is the case the mutation was derived from, and
@@ -178,7 +184,9 @@ function corpus(budget) {
     }
   }
   for (const seed of SEEDS) {
-    for (const s of mutationsOf(seed)) addMutation(s);
+    for (const s of mutationsOf(seed)) {
+      addMutation(s);
+    }
   }
   return [...out, ...mutated].slice(0, budget);
 }
@@ -192,11 +200,17 @@ function* mutationsOf(seed) {
   // One position per distinct byte, so the whole header is walked without a
   // mutation per character of a seed that repeats itself.
   const at = new Set();
-  for (let i = 0; i < seed.length; i++) at.add(i % Math.max(1, Math.ceil(seed.length / 8)));
-  for (const i of [...at].sort((a, b) => a - b)) {
-    for (const mutate of mutators.slice(0, 6)) yield mutate(seed, i);
+  for (let i = 0; i < seed.length; i++) {
+    at.add(i % Math.max(1, Math.ceil(seed.length / 8)));
   }
-  for (const mutate of mutators.slice(6)) yield mutate(seed, 0);
+  for (const i of [...at].sort((a, b) => a - b)) {
+    for (const mutate of mutators.slice(0, 6)) {
+      yield mutate(seed, i);
+    }
+  }
+  for (const mutate of mutators.slice(6)) {
+    yield mutate(seed, 0);
+  }
 }
 
 test("mutated accept-encoding headers negotiate determinately", async () => {
@@ -298,13 +312,19 @@ test("a coding named anywhere in the header is never served to a client that ref
     for (const part of ae.split(",")) {
       const [rawToken, ...params] = part.trim().toLowerCase().split(";");
       const token = rawToken.trim();
-      if (!token) continue;
+      if (!token) {
+        continue;
+      }
       let q = 1;
       for (const param of params) {
         const trimmed = param.trim();
-        if (!trimmed.startsWith("q=")) continue;
+        if (!trimmed.startsWith("q=")) {
+          continue;
+        }
         const parsed = Number.parseFloat(trimmed.slice(2));
-        if (Number.isFinite(parsed)) q = parsed;
+        if (Number.isFinite(parsed)) {
+          q = parsed;
+        }
       }
       members.set(token, q);
     }
@@ -313,7 +333,9 @@ test("a coding named anywhere in the header is never served to a client that ref
     // biome-ignore lint/performance/noAwaitInLoops: one case at a time, not a fan-out.
     const res = await call({ "accept-encoding": ae });
     const coding = res.headers.get("content-encoding");
-    if (coding === null || res.status === 406) continue;
+    if (coding === null || res.status === 406) {
+      continue;
+    }
     // A member after the coding in the header overrides it, so only the
     // last mention of the served coding decides whether it was refused.
     if ((members.get(coding) ?? 1) === 0) {
@@ -338,7 +360,9 @@ test("a header that names nothing this Worker offers falls back to identity", as
       .filter(Boolean);
     // biome-ignore lint/performance/noAwaitInLoops: one case at a time, not a fan-out.
     const res = await call({ "accept-encoding": ae });
-    if (res.status !== 200) continue;
+    if (res.status !== 200) {
+      continue;
+    }
     const coding = res.headers.get("content-encoding");
     // A served coding is always one the header named, or one the wildcard
     // covers. Serving a coding the client never asked for is how an HTTP/1.0

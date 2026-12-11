@@ -302,6 +302,7 @@ _toktop() {
                 schema) subflags="--help --json --output --version" ;;
                 snapshot|dashboard) subflags="$topflags" ;;
                 update) subflags="$upflags" ;;
+                *) ;;
             esac
             if [ -n "$subflags" ]; then
                 # The word right after the subcommand is the positional, so

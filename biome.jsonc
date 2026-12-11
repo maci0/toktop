@@ -69,11 +69,23 @@
       // useExponentiationOperator joined them the same way: measured with
       // it forced on, the tree passed with no change needed beyond the
       // `**` spelling it requires in the one place it applied.
+      // useNumericSeparators, useNumberNamespace and useBlockStatements
+      // joined them the same way: measured with the group forced on,
+      // noExcessiveLinesPerFile (the point of this Worker is one file),
+      // noMagicNumbers (the FNV-1a constants and palette math, which a
+      // named constant cannot say more clearly) and noTernary (one in the
+      // shotframe contrast helper) are the whole of what remains. The
+      // three now on needed only the separator grouping in the FNV-1a
+      // constants, the Number.parseInt spelling in the tests, and braces
+      // on the one-line guards in worker.js and worker.fuzz.test.js.
       "style": {
         "noUnusedTemplateLiteral": "error",
         "noNegationElse": "error",
         "useDestructuring": "error",
-        "useExponentiationOperator": "error"
+        "useExponentiationOperator": "error",
+        "useNumericSeparators": "error",
+        "useNumberNamespace": "error",
+        "useBlockStatements": "error"
       }
     }
   },

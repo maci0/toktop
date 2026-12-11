@@ -81,7 +81,7 @@ const paletteVarRE = (name) => new RegExp(`--dark-${name}: (#[0-9a-f]{6});`, "i"
 const relLuminance = (hex) => {
   const ch = [0, 2, 4].map((i) => Number.parseInt(hex.slice(1 + i, 3 + i), 16) / 255);
   return ch
-    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    .map((c) => (c <= 0.039_28 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
     .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
 };
 const relContrast = (a, b) => {
@@ -174,7 +174,9 @@ test("compression starts in a request and only completed bytes are reused", asyn
   globalThis.CompressionStream = new Proxy(NativeCompressionStream, {
     construct(target, args) {
       constructions++;
-      if (!inRequest) throw new Error("compression outside a request");
+      if (!inRequest) {
+        throw new Error("compression outside a request");
+      }
       return Reflect.construct(target, args);
     },
   });
@@ -356,7 +358,9 @@ test("accept-encoding variants negotiate correctly", async () => {
   ]) {
     const res = await call({ "accept-encoding": ae });
     expect(res.headers.get("content-encoding")).toBe(want);
-    if (want === null) expect(await res.text()).toBe(identityBody);
+    if (want === null) {
+      expect(await res.text()).toBe(identityBody);
+    }
   }
 });
 
@@ -409,7 +413,9 @@ test("unacceptable encodings return an uncacheable 406, including conditional re
           for (const name of SECURITY_HEADER_NAMES) {
             expect(res.headers.get(name)).not.toBeNull();
           }
-          if (method === "HEAD") expect(await res.text()).toBe("");
+          if (method === "HEAD") {
+            expect(await res.text()).toBe("");
+          }
           refused++;
         }
       }
@@ -764,7 +770,9 @@ test("a coding the runtime cannot build is logged with the request behind it", a
   globalThis.CompressionStream = class extends NativeCompressionStream {
     constructor(format) {
       super(format);
-      if (format === "gzip") throw new Error("gzip unavailable");
+      if (format === "gzip") {
+        throw new Error("gzip unavailable");
+      }
     }
   };
   const { default: freshWorker } = await import("./worker.js?coding-dropped");
@@ -971,7 +979,9 @@ test("the type scale is named, ordered, and the one place a size is written", ()
   expect(steps.get("small")).toBeGreaterThan(steps.get("micro"));
   for (const [, value] of identityBody.matchAll(FONT_SIZE_RE)) {
     const token = FONT_STEP_RE.exec(value.trim());
-    if (token) expect(steps.has(token[1]), `${token[1]} is not a step on the scale`).toBe(true);
+    if (token) {
+      expect(steps.has(token[1]), `${token[1]} is not a step on the scale`).toBe(true);
+    }
   }
   // Every font-size in the page is one of the steps above, with exactly one
   // named exception: the h1 at a bare 2rem inside the max-width: 640px query,
@@ -1158,11 +1168,15 @@ const shotPalette = () => {
       .join("")}`;
   const named = (name) => {
     const m = src.match(new RegExp(`^${name}: RGB = (\\(\\d+, \\d+, \\d+\\))`, "m"));
-    if (m === null) throw new Error(`${name} not found in scripts/screenshot.py`);
+    if (m === null) {
+      throw new Error(`${name} not found in scripts/screenshot.py`);
+    }
     return toHex(m[1]);
   };
   const block = src.match(ANSI16_BLOCK_RE);
-  if (block === null) throw new Error("ANSI16 not found in scripts/screenshot.py");
+  if (block === null) {
+    throw new Error("ANSI16 not found in scripts/screenshot.py");
+  }
   const ansi = {};
   for (const [, index, tuple] of block[1].matchAll(ANSI16_ENTRY_RE)) {
     ansi[index] = toHex(tuple);
@@ -1281,10 +1295,12 @@ test("no purple or violet in the palette of any of the three files", () => {
   }
 
   function isViolet(hex) {
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
     const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)];
     const delta = max - min;
-    if (delta / max < 0.25) return false; // a neutral or a near-neutral has no hue to get wrong
+    if (delta / max < 0.25) {
+      return false; // a neutral or a near-neutral has no hue to get wrong
+    }
     const hue =
       60 *
       (max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4);
@@ -1416,22 +1432,28 @@ test("the two schemes are chosen apart: cool glass, warm paper, cool ink", () =>
     for (const [, token, hex] of identityBody.matchAll(re)) {
       // The dark names are declared under :root too, so a light read has to
       // skip them or every token resolves to the dark value.
-      if (which === "light" && token.startsWith("dark-")) continue;
-      if (token in out) continue;
+      if (which === "light" && token.startsWith("dark-")) {
+        continue;
+      }
+      if (token in out) {
+        continue;
+      }
       out[token] = hex;
     }
     return out;
   }
   // Red minus blue across 0-255: negative is cool, positive is warm, zero ties.
   function channels(hex) {
-    return parseInt(hex.slice(1, 3), 16) - parseInt(hex.slice(5, 7), 16);
+    return Number.parseInt(hex.slice(1, 3), 16) - Number.parseInt(hex.slice(5, 7), 16);
   }
   function hue(hex) {
-    const ch = [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16) / 255);
+    const ch = [0, 2, 4].map((i) => Number.parseInt(hex.slice(1 + i, 3 + i), 16) / 255);
     const [r, g, b] = ch;
     const max = Math.max(r, g, b);
     const delta = max - Math.min(r, g, b);
-    if (delta === 0) return 0;
+    if (delta === 0) {
+      return 0;
+    }
     const h =
       max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
     return (((h * 60) % 360) + 360) % 360;
