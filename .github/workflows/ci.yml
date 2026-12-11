@@ -113,7 +113,7 @@ jobs:
         run: |
           echo "ci.yml test job: every linux-only step is skipped on this $RUNNER_OS leg and runs on the ubuntu-24.04 leg over the same bytes:"
           echo "  gofmt -s, go mod tidy -diff, check-ci-tags, check-test-flags, check-benchmark-modes, check-ci-env, check-ci-platforms,"
-          echo "  check-install-prefix, check-help-docs, check-site-records, check-site-rollback-states, check-site-tools,"
+          echo "  check-install-prefix, check-install-set, check-orphan-tags, check-help-docs, check-site-records, check-site-rollback-states, check-site-tools,"
           echo "  check-changelog-structure, check-changelog-covers, check-shell, check-workflow-shell, govulncheck,"
           echo "  the screenshot gate (uv pins, scripts-env, TestScreenshot) and test-asan"
           echo "  this leg's pass does not include them; it still runs staticcheck, vet and both race test halves for its own platform"
@@ -178,6 +178,16 @@ jobs:
       - name: make install resolves a prefix on every platform PLATFORMS names (linux only)
         if: runner.os == 'Linux'
         run: make check-install-prefix
+      # `make check` runs both guards below, so CI has to run them too: without
+      # a step here they ran only on a contributor's machine, and a second
+      # installed file or an orphan-tagged file merged green and failed after
+      # push. Linux only, like the prefix guard beside them.
+      - name: make install delivers only the declared binary (linux only)
+        if: runner.os == 'Linux'
+        run: make check-install-set
+      - name: no Go file is constrained only by a tag no gate sets (linux only)
+        if: runner.os == 'Linux'
+        run: make check-orphan-tags
       # The fourth doc guard: a target added to CONTRIBUTING.md's table
       # without the '## ' comment is missing from `make help`, so the run that
       # is supposed to find it is the one that never learns the name.
