@@ -156,14 +156,14 @@ func paintBackdrop(s string, w int) string {
 	return out.String()
 }
 
-// panel wraps content in a titled rounded box. Content is padded/cut to
+// panel wraps content in a titled square-cornered box. Content is padded/cut to
 // innerW x innerH with plain spaces; the padding is ours rather than
 // lipgloss's, whose wrapping mishandles densely styled chart cells.
 func panel(title, content string, innerW, innerH int) string {
 	return wrap(valueFgRun(cText), title) + "\n" + frame(padBlock(content, innerW, innerH), innerW)
 }
 
-// frame draws the rounded border around a block padBlock has already cut to
+// frame draws the square-cornered border around a block padBlock has already cut to
 // exactly innerW columns and innerH rows.
 //
 // The border is composed rather than handed to panelStyle.Render, which spent

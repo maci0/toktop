@@ -8,9 +8,7 @@
 `btop` for AI: a terminal dashboard for LLM inference engines and the agents
 hammering them.
 
-<p align="center">
-  <img src="docs/images/dashboard.avif" alt="toktop dashboard" width="900" height="528">
-</p>
+<img src="docs/images/dashboard.avif" alt="toktop dashboard" width="900" height="528">
 
 ```
 toktop --demo            # simulated fleet, zero setup
