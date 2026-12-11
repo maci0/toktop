@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/maci0/toktop/internal/core"
 )
 
 // FuzzFrameEnv drives frameEnv with arbitrary TOKTOP_COLUMNS / TOKTOP_LINES
@@ -71,7 +73,7 @@ func FuzzFrameEnv(f *testing.F) {
 
 		n, set, err := frameEnv(name, least, most)
 
-		trimmed := strings.TrimSpace(raw)
+		trimmed := core.TrimASCIIWS(raw)
 		wantN, wantErr := strconv.Atoi(trimmed)
 		wantSet := trimmed != "" && wantErr == nil && least <= wantN && wantN <= most
 

@@ -682,7 +682,7 @@ func cloneSnapshot(snap core.Snapshot) core.Snapshot {
 		sys := *snap.Sys
 		sys.Temps = slices.Clone(sys.Temps)
 		sys.GPUs = slices.Clone(sys.GPUs)
-		sys.Drivers = cloneDrivers(sys.Drivers)
+		sys.Drivers = maps.Clone(sys.Drivers)
 		sys.NPUs = slices.Clone(sys.NPUs)
 		out.Sys = &sys
 	}
