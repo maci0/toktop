@@ -534,7 +534,7 @@ toktop ssh://you@box      <span class="dim"># watch another host over ssh</span>
     <li><b>Engines</b><p>Found by port and process, fingerprinted by HTTP.</p><code>Ollama · vLLM · llama.cpp · SGLang · LM Studio · MLX · +9</code></li>
     <li><b>Agents</b><p>Read from their own session logs. No cooperation needed.</p><code>claude · codex · qwen · copilot · dsh · +2 stores</code></li>
     <li><b>Probes</b><p>Real generations measuring TTFT and decode speed.</p><code>press p · or --probe N to auto-probe</code></li>
-    <li><b>System</b><p>GPU/NPU, VRAM, temps, power beside the throughput.</p><code>nv0 82° 69% · vram 57G/80G · 397W</code></li>
+    <li><b>System</b><p>GPU/NPU, VRAM, temps, power beside the throughput.</p><code>nv0 82° 69% · vram 57G/80G · 397W (demo)</code></li>
   </ul>
   <p class="dim">Transcripts: claude, codex, qwen, copilot, kimi, gemini, grok,
   agy, cursor-agent, pi, prime-agent, feynman, omp, clanker, microagent, and dsh

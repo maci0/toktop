@@ -783,10 +783,12 @@ technology:
   giving up the running dashboard; with `--once` it prints that report once
   and exits. Under `TERM=dumb` — the terminal that cannot paint the drawn
   frame — a text run takes the linear report on its own; `--plain=false`
-  opts back out, and JSON still replaces the report.
+  opts back out, and JSON still replaces the report. The frame below is
+  the simulated fleet (`--demo --once --plain`), shown as output, not as
+  a measured host:
 
   ```
-  $ toktop --once --plain
+  $ toktop --demo --once --plain
   toktop v0.29.0
 
   5/5 engines up · out 1.5k tok/s · in 10k tok/s · 2 agents · session 24s

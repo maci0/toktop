@@ -1452,17 +1452,24 @@ test("the keycap holds the page's only radius", () => {
   expect(identityBody.match(RADIUS_TOKEN_RE)?.[1], "--radius-key is declared").toBeDefined();
 });
 
-// The wordmark is one accent word with its cursor underscore on the page,
-// in the terminal title, and in the shipped logos. A split-color wordmark
-// beside the tile is a second brand drawn in the first one's colors, and
-// nothing else in this suite can see it: the palette checks pass either way.
-test("the logo wordmark is one accent word with its cursor, like the page", () => {
+// The wordmark is foreground ink with an accent cursor alone on the page
+// (.brand, .brand .cursor) and in the shipped logos. The logos once set the
+// whole word in the accent, which read as a second brand beside the tile
+// and passed every palette check either way: nothing else in this suite
+// can see the split, so the split itself is pinned here.
+test("the logo wordmark is ink with an accent cursor, like the page brand", () => {
   const spans = (rel) =>
     [...repoFile(rel).matchAll(/<tspan fill="(#[0-9a-f]{6})">([^<]+)<\/tspan>/gi)].map(
       ([, c, t]) => [c.toLowerCase(), t],
     );
-  expect(spans(["docs", "logo-dark.svg"])).toEqual([["#4cc38a", "toktop_"]]);
-  expect(spans(["docs", "logo-light.svg"])).toEqual([["#1a7f4b", "toktop_"]]);
+  expect(spans(["docs", "logo-dark.svg"])).toEqual([
+    ["#d7dde5", "toktop"],
+    ["#4cc38a", "_"],
+  ]);
+  expect(spans(["docs", "logo-light.svg"])).toEqual([
+    ["#1b1f24", "toktop"],
+    ["#1a7f4b", "_"],
+  ]);
   expect(identityBody).toContain('>toktop<span class="cursor"');
 });
 
@@ -1750,7 +1757,7 @@ test("recorded transfer sizes stay inside the initial congestion window", async 
     .byteLength;
   const brotli = new Uint8Array(await (await call({ "accept-encoding": "br" })).arrayBuffer())
     .byteLength;
-  // Recorded sizes: identity 14588, gzip 5289, br 4497 bytes.
+  // Recorded sizes: identity 14595, gzip 5294, br 4492 bytes.
   expect(identity).toBeLessThan(budget);
   expect(gzipped).toBeLessThan(budget);
   expect(brotli).toBeLessThan(budget);
@@ -1786,7 +1793,7 @@ test("the READMEs record the transfer sizes the page actually ships", async () =
   }
   // The same pair the phone test bounds above, stated as the whole visit.
   expect(visit).toEqual([[stated[2], stated[2] + assetBytes("dashboard-768.avif")]]);
-  // Recorded phone-visit total: 15_097 bytes.
+  // Recorded phone-visit total: 15_092 bytes.
   for (const name of ["CONTRIBUTING.md", "Makefile"]) {
     const quoted = readFileSync(join(import.meta.dir, "..", name), "utf8").match(VISIT_TOTAL_RE);
     expect(`${name} quotes ${quoted?.[1]}`).toBe(
@@ -1848,7 +1855,7 @@ test("a phone's visit is the document and the 768w capture, and fits in 25 KB", 
   const brotli = new Uint8Array(await (await call({ "accept-encoding": "br" })).arrayBuffer())
     .byteLength;
   const visit = brotli + assetBytes("dashboard-768.avif");
-  // Recorded phone-visit total: 15_097 bytes.
+  // Recorded phone-visit total: 15_092 bytes.
   expect(visit).toBeLessThan(25_000);
 });
 

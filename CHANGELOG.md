@@ -56,6 +56,12 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Changed
 
+- The shipped logo wordmarks (`docs/logo-dark.svg`, `docs/logo-light.svg`) are
+  now drawn like the site brand: the word in the scheme foreground and only
+  the cursor underscore in the accent, instead of the whole word in the
+  accent. The System specimen on toktop.ai and the `--plain` frame in the
+  README are now labelled as the `--demo` capture they are (the site specimen
+  gains a `(demo)` suffix), so neither reads as a measured host.
 - `warn` and `error` audit records now always pass `TOKTOP_LOG_LEVEL`, so a
   host-key store backup that could not be written is reported at an `error`
   floor instead of vanishing silently; `info` and below still follow the
