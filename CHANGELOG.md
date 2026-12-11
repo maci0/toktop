@@ -70,6 +70,19 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 - `make bench` now refuses a run whose pattern matches no benchmark
   instead of reporting success over an empty measurement, including the
   sqlite-tagged half's separate count.
+- Bounded agent-store reads no longer drop crush sessions whose
+  `updated_at` is NULL where the store permits NULL, a target host spelled
+  with a Unicode space is refused instead of dialing defaults, and absurd
+  vendor readings (GPU power past 100 kW, a `ps` CPU average of 1e300, a
+  Windows uptime past ~292 years) saturate at their ceilings instead of
+  rendering verbatim.
+- Clock stamps and integer counts now follow the display locale: the
+  `LC_TIME` category (also `LC_ALL`/`LANG`) selects the clock digits and
+  `LC_NUMERIC` the count digits, so an Arabic-Indic locale no longer shows
+  Latin counts and a Latin clock beside Arabic-digit rates and decimals.
+  `LC_TIME` outranks `LC_ALL` and `LANG` following POSIX category
+  precedence; the 24-hour `HH:MM:SS` field order is unchanged. No string
+  catalog was added and no other text is translated.
 
 ### Changed
 
@@ -77,19 +90,6 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   previous checker; no CLI surface changed.
 - The repository now ships crisp SVG logos and program icons
   (`docs/logo-*.svg`, `docs/icon.*`).
-
-### Fixed
-
-- Every spelling of `toktop --version` now runs the host-key pin store's
-  startup integrity pass, so a store an interrupted write left missing is
-  restored and an operator's own copy is settled, as the recovery runbook
-  describes; help, completion and schema still read no config.
-- Bounded agent-store reads no longer drop crush sessions whose
-  `updated_at` is NULL where the store permits NULL, a target host spelled
-  with a Unicode space is refused instead of dialing defaults, and absurd
-  vendor readings (GPU power past 100 kW, a `ps` CPU average of 1e300, a
-  Windows uptime past ~292 years) saturate at their ceilings instead of
-  rendering verbatim.
 
 ## [0.29.0] - 2026-12-08
 

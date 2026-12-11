@@ -13,7 +13,7 @@ import (
 // slice, so a caller mutating its result cannot reorder the precedence the
 // package parses with.
 func TestLocaleEnvVarsAreThePOSIXPrecedenceList(t *testing.T) {
-	want := []string{"LC_NUMERIC", "LC_COLLATE", "LC_ALL", "LANG"}
+	want := []string{"LC_NUMERIC", "LC_COLLATE", "LC_TIME", "LC_ALL", "LANG"}
 	got := LocaleEnvVars()
 	if !slices.Equal(got, want) {
 		t.Fatalf("LocaleEnvVars() = %q, want %q", got, want)

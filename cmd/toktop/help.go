@@ -209,10 +209,11 @@ Environment (a flag always wins over the variable it mirrors):
   SSH_AUTH_SOCK           ssh-agent socket for ssh:// targets
   NO_COLOR                recognized by the terminal renderer, as usual;
                           --no-color is its flag form for one run
-  LC_ALL / LANG /         display locale for number formatting and agent-name
-  LC_NUMERIC / LC_COLLATE ordering; LC_NUMERIC wins for numbers and
-                          LC_COLLATE for ordering, then LC_ALL, then LANG;
-                          an unparsable value falls back to the root locale
+  LC_ALL / LANG /         display locale for number formatting, agent-name
+  LC_NUMERIC / LC_COLLATE ordering and clock stamps; LC_NUMERIC wins for
+  / LC_TIME               numbers, LC_COLLATE for ordering and LC_TIME for
+                          clock digits, then LC_ALL, then LANG; an
+                          unparsable value falls back to the root locale
   TOKTOP_SCREENSHOT_FONT  read by scripts/screenshot.py, not by this binary;
                           recognized here so an export of it is not reported
                           as a typo

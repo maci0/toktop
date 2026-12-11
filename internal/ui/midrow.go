@@ -2,8 +2,6 @@ package ui
 
 // The mid row: the engines, engine state and probes panels side by side.
 
-import "fmt"
-
 func (m Model) renderMidRow() string {
 	pw := m.w * 38 / 100
 	gw := m.w * 31 / 100
@@ -149,7 +147,7 @@ func fitMore(hidden, titleWidth, w int) (form string, gap int, ok bool) {
 // of moreForms: a row that can shed a reading to keep the sentence naming the
 // way out must go on doing that, and the bare number is the last resort of a
 // column that has nothing left to shed.
-func bareMoreForm(hidden int) string { return fmt.Sprintf("+%d", hidden) }
+func bareMoreForm(hidden int) string { return "+" + fmtInt(int64(hidden)) }
 
 // moreForms is the overflow marker's spellings, longest first: the count with
 // the way out, then the count alone. Every row that drops readings takes the
@@ -157,7 +155,7 @@ func bareMoreForm(hidden int) string { return fmt.Sprintf("+%d", hidden) }
 // it sits in a panel title or in the host strip.
 func moreForms(hidden int) []string {
 	return []string{
-		fmt.Sprintf("+%d more (enlarge window)", hidden),
-		fmt.Sprintf("+%d more", hidden),
+		"+" + fmtInt(int64(hidden)) + " more (enlarge window)",
+		"+" + fmtInt(int64(hidden)) + " more",
 	}
 }

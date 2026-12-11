@@ -3,7 +3,6 @@ package ui
 // Footer, empty state, help overlay and the compact (sub-minDashW) view.
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -54,7 +53,7 @@ func (m Model) demoTag() string {
 	if !m.cfg.Demo {
 		return ""
 	}
-	return m.footNotice(fmt.Sprintf(" DEMO seed %d ", m.cfg.DemoSeed)) + " "
+	return m.footNotice(" DEMO seed "+fmtInt(m.cfg.DemoSeed)+" ") + " "
 }
 
 func (m Model) renderFooter() string {
@@ -348,11 +347,14 @@ func helpScrollLabelW(above, below, w int) string {
 	var forms []string
 	switch {
 	case above > 0 && below > 0:
-		forms = []string{fmt.Sprintf("↑ %d above · ↓ %d more · ↑↓←→ · home/end", above, below), fmt.Sprintf("↑ %d · ↓ %d more", above, below), "↑↓ scroll"}
+		a, b := fmtInt(int64(above)), fmtInt(int64(below))
+		forms = []string{"↑ " + a + " above · ↓ " + b + " more · ↑↓←→ · home/end", "↑ " + a + " · ↓ " + b + " more", "↑↓ scroll"}
 	case above > 0:
-		forms = []string{fmt.Sprintf("↑ %d above · ↑↓←→ · home/end", above), fmt.Sprintf("↑ %d above", above), "↑ scroll"}
+		a := fmtInt(int64(above))
+		forms = []string{"↑ " + a + " above · ↑↓←→ · home/end", "↑ " + a + " above", "↑ scroll"}
 	case below > 0:
-		forms = []string{fmt.Sprintf("↓ %d more · ↑↓←→ · home/end", below), fmt.Sprintf("↓ %d more", below), "↓ scroll"}
+		b := fmtInt(int64(below))
+		forms = []string{"↓ " + b + " more · ↑↓←→ · home/end", "↓ " + b + " more", "↓ scroll"}
 	default:
 		return ""
 	}
@@ -479,11 +481,11 @@ const keySep = " · "
 // to name ("min 62×" with the number gone read as a size nobody has).
 func (m Model) minimalHint() string {
 	forms := []string{
-		fmt.Sprintf("enlarge window (min %d×%d, current %d×%d) for full dashboard", minDashW, minDashH, m.w, m.h),
-		fmt.Sprintf("enlarge window (min %d×%d) for full dashboard", minDashW, minDashH),
-		fmt.Sprintf("enlarge window to %d×%d (now %d×%d)", minDashW, minDashH, m.w, m.h),
-		fmt.Sprintf("enlarge window: %d×%d", minDashW, minDashH),
-		fmt.Sprintf("min %d×%d", minDashW, minDashH),
+		"enlarge window (min " + fmtInt(int64(minDashW)) + "×" + fmtInt(int64(minDashH)) + ", current " + fmtInt(int64(m.w)) + "×" + fmtInt(int64(m.h)) + ") for full dashboard",
+		"enlarge window (min " + fmtInt(int64(minDashW)) + "×" + fmtInt(int64(minDashH)) + ") for full dashboard",
+		"enlarge window to " + fmtInt(int64(minDashW)) + "×" + fmtInt(int64(minDashH)) + " (now " + fmtInt(int64(m.w)) + "×" + fmtInt(int64(m.h)) + ")",
+		"enlarge window: " + fmtInt(int64(minDashW)) + "×" + fmtInt(int64(minDashH)),
+		"min " + fmtInt(int64(minDashW)) + "×" + fmtInt(int64(minDashH)),
 	}
 	for _, f := range forms {
 		if widthOf(f) <= m.w {

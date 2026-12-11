@@ -3,7 +3,6 @@ package ui
 // Panel bodies: engine gauges and lines, and the probe results table.
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/maci0/toktop/internal/core"
@@ -172,13 +171,13 @@ func engineStats(p core.ProviderSnapshot, w int) string {
 	// slice of candidates was fully formatted per engine per frame, two
 	// Sprintf strings thrown away on every row the widest form fits (the
 	// common case at dashboard widths).
-	if row := out + " ▼" + fmtRate(p.InTokPS) + fmt.Sprintf(" run %d wait %d", p.Running, p.Waiting); widthOf(row) <= w {
+	if row := out + " ▼" + fmtRate(p.InTokPS) + " run " + fmtInt(int64(p.Running)) + " wait " + fmtInt(int64(p.Waiting)); widthOf(row) <= w {
 		return row
 	}
-	if row := out + fmt.Sprintf(" run %d wait %d", p.Running, p.Waiting); widthOf(row) <= w {
+	if row := out + " run " + fmtInt(int64(p.Running)) + " wait " + fmtInt(int64(p.Waiting)); widthOf(row) <= w {
 		return row
 	}
-	if row := out + fmt.Sprintf(" wait %d", p.Waiting); widthOf(row) <= w {
+	if row := out + " wait " + fmtInt(int64(p.Waiting)); widthOf(row) <= w {
 		return row
 	}
 	return out

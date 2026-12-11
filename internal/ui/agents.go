@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -66,11 +65,13 @@ const (
 
 // agentCountLabel spells an agent count, so the header, the compact strip and
 // the linear report cannot disagree about "1 agent" against "1 agents".
+// The count itself goes through fmtInt: under an Arabic-Indic numeric
+// locale "2 agents" beside Arabic-digit rates would mix scripts in one row.
 func agentCountLabel(n int) string {
 	if n == 1 {
 		return "1 agent"
 	}
-	return fmt.Sprintf("%d agents", n)
+	return fmtInt(int64(n)) + " agents"
 }
 
 // agentSummary renders the rates as one line, for a panel title.
@@ -81,7 +82,7 @@ func agentSummary(rates []core.AgentRate) string {
 	parts := make([]string, 0, len(rates))
 	for i, r := range rates {
 		if i == maxSummaryAgents {
-			parts = append(parts, dim(fmt.Sprintf("+%d more", len(rates)-maxSummaryAgents)))
+			parts = append(parts, dim("+"+fmtInt(int64(len(rates)-maxSummaryAgents))+" more"))
 			break
 		}
 		// Agent names arrive from the ingest endpoint and agent definitions

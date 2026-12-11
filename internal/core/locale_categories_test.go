@@ -18,6 +18,8 @@ func TestDisplayTagCategories(t *testing.T) {
 	}{
 		{"numeric wins over LANG", map[string]string{"LC_NUMERIC": "de_DE.UTF-8", "LANG": "en_US.UTF-8"}, "LC_NUMERIC", "de-DE"},
 		{"collate wins over LANG", map[string]string{"LC_COLLATE": "tr_TR.UTF-8", "LANG": "en_US.UTF-8"}, "LC_COLLATE", "tr-TR"},
+		{"time wins over LANG", map[string]string{"LC_TIME": "ar_EG.UTF-8", "LANG": "en_US.UTF-8"}, "LC_TIME", "ar-EG"},
+		{"time wins over LC_ALL", map[string]string{"LC_TIME": "de_DE.UTF-8", "LC_ALL": "en_US.UTF-8"}, "LC_TIME", "de-DE"},
 		{"LC_ALL wins over LANG", map[string]string{"LC_ALL": "de_DE.UTF-8", "LANG": "en_US.UTF-8"}, "LC_NUMERIC", "de-DE"},
 		{"category wins over LC_ALL", map[string]string{"LC_ALL": "en_US.UTF-8", "LC_NUMERIC": "de_DE.UTF-8"}, "LC_NUMERIC", "de-DE"},
 		{"LC_ALL=C pins unset category", map[string]string{"LC_ALL": "C", "LANG": "de_DE.UTF-8"}, "LC_NUMERIC", "und"},

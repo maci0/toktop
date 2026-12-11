@@ -90,6 +90,57 @@ func fmtPct(v float64) string {
 		number.MinFractionDigits(0), number.MaxFractionDigits(0)))
 }
 
+// timePrinter renders clock stamps in the LC_TIME locale (core.TimeTag):
+// its numbering system decides the digits (ar renders ١٣:٠٥:٠٧), while the
+// 24-hour HH:MM:SS field order and colon stay, matching the fixed-width
+// column every stamp shares.
+var timePrinter = message.NewPrinter(core.TimeTag())
+
+// timeInvFast reports whether the time locale's digits are the invariant
+// Latin ones: the root tag and English keep the time.Time.Format fast path
+// below (and every pinned test expectation), any other locale renders its
+// digits through the printer. Arabic-Indic digits are two bytes each, so
+// a stamp in that locale is wider than eight cells; callers measure the
+// rendered string with widthOf rather than assuming a length.
+var timeInvFast = func() bool {
+	tag := core.TimeTag()
+	if tag.IsRoot() {
+		return true
+	}
+	base, conf := tag.Base()
+	return conf == language.Exact && base.String() == "en"
+}()
+
+// fmtClock renders t as HH:MM:SS in the time locale.
+func fmtClock(t time.Time) string {
+	if timeInvFast {
+		return t.Format("15:04:05")
+	}
+	h, m, s := t.Clock()
+	return timePrinter.Sprintf("%02d:%02d:%02d", h, m, s)
+}
+
+// fmtInt renders an integer count in the numeric locale without grouping
+// (the compact suffixes are the grouping, as fmtDec's comment): digit
+// script follows the locale, so ar counts read ٢/٣ beside ١٫٥ decimals
+// while de/en keep Latin digits. Callers format counts that sit beside
+// fmtDec/fmtPct output; routing them through fmt here made ar show
+// Latin counts next to Arabic decimals.
+func fmtInt(v int64) string {
+	if numInvFast {
+		return strconv.FormatInt(v, 10)
+	}
+	return numPrinter.Sprintf("%v", number.Decimal(v, number.NoSeparator(), number.MinFractionDigits(0), number.MaxFractionDigits(0)))
+}
+
+// fmtUint is fmtInt for the unsigned counts (running/waiting, GPU index).
+func fmtUint(v uint64) string {
+	if numInvFast {
+		return strconv.FormatUint(v, 10)
+	}
+	return numPrinter.Sprintf("%v", number.Decimal(v, number.NoSeparator(), number.MinFractionDigits(0), number.MaxFractionDigits(0)))
+}
+
 func primaryModel(p core.ProviderSnapshot) string {
 	if len(p.Models) > 0 {
 		return p.Models[0].Name

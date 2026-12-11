@@ -3,6 +3,9 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"golang.org/x/text/number"
 )
 
 // The helpers are locale-relative: under a decimal-comma locale they render
@@ -50,5 +53,28 @@ func TestFmtHelpersLocaleRelative(t *testing.T) {
 	}
 	if got := fmtTempC(65500); !strings.HasSuffix(got, "°") || !strings.Contains(got, "66") {
 		t.Errorf("fmtTempC = %q, want a 66° reading", got)
+	}
+	// fmtInt/fmtUint follow the numeric locale's digits without grouping:
+	// Latin under de/en, Arabic-Indic under ar. Equality with the printer
+	// pins both the digit script and NoSeparator (a grouped rendering of
+	// 1234 would carry the locale's group separator).
+	if got := fmtInt(0); got != numPrinter.Sprintf("%v", number.Decimal(0, number.NoSeparator(), number.MinFractionDigits(0), number.MaxFractionDigits(0))) {
+		t.Errorf("fmtInt(0) = %q, want the numeric locale's zero", got)
+	}
+	if got, want := fmtInt(1234), numPrinter.Sprintf("%v", number.Decimal(1234, number.NoSeparator(), number.MinFractionDigits(0), number.MaxFractionDigits(0))); got != want {
+		t.Errorf("fmtInt(1234) = %q, want ungrouped %q", got, want)
+	}
+	if got := fmtUint(2); got != numPrinter.Sprintf("%v", number.Decimal(uint64(2), number.NoSeparator(), number.MinFractionDigits(0), number.MaxFractionDigits(0))) {
+		t.Errorf("fmtUint(2) = %q, want the numeric locale's two", got)
+	}
+	fixed := time.Date(2026, 1, 2, 13, 5, 7, 0, time.UTC)
+	rendered := fmtClock(fixed)
+	h, m, s := fixed.Clock()
+	wantClock := timePrinter.Sprintf("%02d:%02d:%02d", h, m, s)
+	if rendered != wantClock {
+		t.Errorf("fmtClock = %q, want the time locale's %q", rendered, wantClock)
+	}
+	if timeInvFast && rendered != fixed.Format("15:04:05") {
+		t.Errorf("fmtClock invariant path = %q, want %q", rendered, fixed.Format("15:04:05"))
 	}
 }

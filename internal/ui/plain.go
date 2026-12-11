@@ -29,7 +29,7 @@ const maxProbeRows = 2
 func PlainTextFrame(cfg Config, s core.Snapshot) string {
 	var b strings.Builder
 	if cfg.Demo {
-		fmt.Fprintf(&b, "[demo seed %d] ", cfg.DemoSeed)
+		b.WriteString("[demo seed " + fmtInt(cfg.DemoSeed) + "] ")
 	}
 	b.WriteString("toktop v" + cfg.Version)
 	if s.Sys != nil {
@@ -69,7 +69,7 @@ func PlainTextFrame(cfg Config, s core.Snapshot) string {
 	}
 
 	up, tot := upCount(s.Providers)
-	state := fmt.Sprintf("%d/%d engines up", up, tot)
+	state := fmtInt(int64(up)) + "/" + fmtInt(int64(tot)) + " engines up"
 	switch {
 	case up == 0:
 		state += " (all down)"
@@ -271,8 +271,8 @@ func writeEnginesPlain(b *strings.Builder, s core.Snapshot) {
 			stats = append(stats, "kv cache "+fmtPct(core.Clamp01(p.KVPct/100)*100)+severityWord(kvBand(p.KVPct)))
 		}
 		stats = append(stats,
-			fmt.Sprintf("running %d", p.Running),
-			fmt.Sprintf("waiting %d", p.Waiting))
+			"running "+fmtInt(int64(p.Running)),
+			"waiting "+fmtInt(int64(p.Waiting)))
 		if p.TTFTms > 0 {
 			stats = append(stats, "ttft "+fmtMs(p.TTFTms))
 		}
@@ -310,7 +310,7 @@ func writeSystemPlain(b *strings.Builder, sy *core.SysSample) {
 		b.WriteString(line + "\n")
 	}
 	for _, g := range sy.GPUs {
-		line := fmt.Sprintf("gpu %s%d", shortVendor(g.Vendor), g.Index)
+		line := "gpu " + shortVendor(g.Vendor) + fmtInt(int64(g.Index))
 		if g.Name != "" {
 			line += " " + shorten(core.SanitizeText(g.Name), 30)
 		}
@@ -418,7 +418,7 @@ func writeFeedPlain(b *strings.Builder, s core.Snapshot, cfg Config, rates []cor
 		var parts []string
 		for i, r := range rates {
 			if i == maxSummaryAgents {
-				parts = append(parts, fmt.Sprintf("+%d more", len(rates)-maxSummaryAgents))
+				parts = append(parts, "+"+fmtInt(int64(len(rates)-maxSummaryAgents))+" more")
 				break
 			}
 			name := core.SingleLine(r.Agent)
@@ -456,7 +456,7 @@ func writeFeedPlain(b *strings.Builder, s core.Snapshot, cfg Config, rates []cor
 			kind = "event"
 		}
 		fmt.Fprintf(b, "%s %s %s model %s prompt %s output %s",
-			displayTime(ev.At, cfg.Demo || cfg.Simulated || cfg.Now != nil).Format("15:04:05"), kind,
+			fmtClock(displayTime(ev.At, cfg.Demo || cfg.Simulated || cfg.Now != nil)), kind,
 			core.SingleLine(ev.Agent),
 			model,
 			fmtCount(ev.PromptTokens), fmtCount(ev.OutputTokens))

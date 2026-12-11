@@ -260,7 +260,7 @@ func feedLine(ev core.AgentEvent, sim bool) string {
 		// zone (or none, which decodes as UTC); render the viewer's clock
 		// on a live run, and the timeline's own zone on a simulated one,
 		// so a replayed feed reads the same bytes in every zone.
-		styleDim.Render(displayTime(ev.At, sim).Format("15:04:05")),
+		styleDim.Render(fmtClock(displayTime(ev.At, sim))),
 		st.Render(icon + " " + name),
 		styleDim.Render(shorten(core.SingleLine(ev.Model), 20)),
 		tok,

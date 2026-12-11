@@ -3,7 +3,6 @@ package ui
 // Header and the height budget the whole frame is laid out against.
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -37,7 +36,10 @@ func (m Model) renderHeader() string {
 		case up < tot:
 			dot, st = dotWarn, styleWarn
 		}
-		segs = append(segs, headerSeg{text: st.Render(fmt.Sprintf("%s %d/%d engines", strip(dot), up, tot))})
+		// The counts go through fmtInt, not %d: under an Arabic-Indic
+		// numeric locale the rates beside this segment render Arabic
+		// digits, and Latin counts in the same row would mix scripts.
+		segs = append(segs, headerSeg{text: st.Render(strip(dot) + " " + fmtInt(int64(up)) + "/" + fmtInt(int64(tot)) + " engines")})
 		if n := len(rates); n > 0 {
 			segs = append(segs, headerSeg{text: dim(agentCountLabel(n)), shed: 45})
 		}
@@ -78,7 +80,7 @@ func (m Model) renderHeader() string {
 	}
 	// Ticks and snapshot stamps may carry UTC or a sender offset; show the
 	// viewer's clock, matching feedLine.
-	right += styleDim.Render(displayTime(m.clock, m.simClock()).Format("15:04:05"))
+	right += styleDim.Render(fmtClock(displayTime(m.clock, m.simClock())))
 	left := fitSegments(segs, m.w-widthOf(right)-1)
 	return joinSpread(left, right, m.w)
 }

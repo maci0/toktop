@@ -23,14 +23,15 @@ import (
 )
 
 // LocaleEnvVars returns every environment variable the display locale
-// is read from, in precedence order: LC_NUMERIC and LC_COLLATE each win
-// for their own category, then LC_ALL wins over LANG, as POSIX requires.
+// is read from, in precedence order: LC_NUMERIC, LC_COLLATE and LC_TIME
+// each win for their own category, then LC_ALL wins over LANG, as POSIX
+// requires.
 // Named here beside the reader, so --help, the README table and the
 // near-miss check cannot drift from the names this code actually reads.
 // A func, not a var: a mutable exported slice let any caller reorder or
 // append to the precedence this package parses with.
 func LocaleEnvVars() []string {
-	return []string{"LC_NUMERIC", "LC_COLLATE", "LC_ALL", "LANG"}
+	return []string{"LC_NUMERIC", "LC_COLLATE", "LC_TIME", "LC_ALL", "LANG"}
 }
 
 // localeFallbackEnvVars is the chain every category falls through:
@@ -61,12 +62,21 @@ var numericTagOnce = sync.OnceValue(func() language.Tag {
 var collateTagOnce = sync.OnceValue(func() language.Tag {
 	return displayTagFromEnvCategory("LC_COLLATE")
 })
+var timeTagOnce = sync.OnceValue(func() language.Tag {
+	return displayTagFromEnvCategory("LC_TIME")
+})
 
 // NumericTag is the locale the dashboard renders numbers in. POSIX gives
 // LC_NUMERIC precedence over LC_ALL over LANG for this category alone, so
 // LC_NUMERIC=de_DE with LANG=en_US renders decimals with a comma while
 // names still collate as English.
 func NumericTag() language.Tag { return numericTagOnce() }
+
+// TimeTag is the locale the dashboard renders clock stamps in. POSIX gives
+// LC_TIME precedence over LC_ALL over LANG for this category alone, so
+// LC_TIME=ar_EG with LANG=en_US renders the header digits in Arabic-Indic
+// forms while decimals stay Latin.
+func TimeTag() language.Tag { return timeTagOnce() }
 
 func displayTag() language.Tag { return collateTagOnce() }
 
