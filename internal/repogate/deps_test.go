@@ -1094,6 +1094,7 @@ var internalOnlyExports = map[string]string{
 	"internal/core.FoldCase":        "used by agentusage (published) path folds; counted here because agentusage files do not earn internal exports",
 	"internal/core.LocaleEnvVars":   "read by cmd's env-name test beside the names this package parses",
 	"internal/core.MaxEventTokens":  "used by agentusage samples; counted here because agentusage files do not earn internal exports",
+	"internal/core.MaxSanePowerW":   "read by gpu saturation test; production clamps on SatPower inside core",
 	"internal/core.ModelNameMax":    "read by provider and remote tests; production clamps on the unexported spelling inside core",
 	"internal/core.NewVirtualPacer": "wrapped by agentusage.NewVirtualPacer for the published surface",
 	"internal/core.ReplaceFold":     "used by agentusage redact; counted here because agentusage files do not earn internal exports",
