@@ -81,6 +81,13 @@ func findAmdCards(drmRoot string) []amdCard {
 	}
 	out := make([]amdCard, 0, len(cards))
 	for _, card := range cards {
+		// card[0-9]* also matches connector entries such as
+		// card2-DP-1, whose device link resolves to the same card and
+		// carries the same mem_info files. Only an exact cardN
+		// basename is a card; an alias would report that GPU twice.
+		if _, ok := amdCardIndex(filepath.Base(card)); !ok {
+			continue
+		}
 		dev := filepath.Join(card, "device")
 		if _, err := os.Stat(filepath.Join(dev, "mem_info_vram_used")); err != nil {
 			continue // not an amdgpu-bound card
@@ -101,6 +108,26 @@ func findAmdCards(drmRoot string) []amdCard {
 	return out
 }
 
+// amdCardIndex reads the N of an exact "cardN" basename. Connector
+// aliases (card2-DP-1) and any other card-prefixed name refuse, so no
+// caller defaults a non-card to index 0 beside a real card0.
+func amdCardIndex(base string) (int, bool) {
+	rest, ok := strings.CutPrefix(base, "card")
+	if !ok || rest == "" {
+		return 0, false
+	}
+	for i := 0; i < len(rest); i++ {
+		if rest[i] < '0' || rest[i] > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.Atoi(rest)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
 func scanAmdSysfs(drmRoot string) []core.GPUDevice {
 	if drmRoot == defaultDrmRoot {
 		return readAmdCards(amdCardDirs())
@@ -114,9 +141,10 @@ func readAmdCards(cards []amdCard) []core.GPUDevice {
 	for _, card := range cards {
 		dev := filepath.Join(card.dir, "device")
 		d := core.GPUDevice{Vendor: core.VendorAMD, Name: card.name}
-		if _, rest, ok := strings.Cut(filepath.Base(card.dir), "card"); ok {
-			d.Index, _ = strconv.Atoi(rest)
-		}
+		// findAmdCards admits only exact cardN basenames, so the index
+		// always parses here; a failed parse leaves 0 rather than
+		// inventing one from a suffix Atoi cannot read.
+		d.Index, _ = amdCardIndex(filepath.Base(card.dir))
 		if u, err := readU64Buf(buf, dev, "mem_info_vram_used"); err == nil {
 			d.MemUsed = u
 		}

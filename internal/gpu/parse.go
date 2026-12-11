@@ -120,16 +120,28 @@ func ParseRocmSMI(b []byte) []core.GPUDevice {
 	// polls on identical input.
 	var devs []core.GPUDevice
 	for _, card := range slices.Sorted(maps.Keys(raw)) {
-		index := 0
-		if _, rest, ok := strings.Cut(card, "card"); ok {
-			if fields := strings.Fields(rest); len(fields) > 0 {
-				if n, err := strconv.Atoi(fields[0]); err == nil && n >= 0 {
-					index = n
-				}
+		// Only "card<digits>" names a device, the shape rocm-smi keys its
+		// output by and the sysfs walk's card[0-9]* construction matches.
+		// Anything else — "subcard1", "cardboard", "card1x", "card-1" —
+		// names no device: defaulting its index to 0 invented a card0
+		// beside the real one.
+		rest, ok := strings.CutPrefix(card, "card")
+		if !ok || rest == "" {
+			continue
+		}
+		digits := true
+		for i := 0; i < len(rest); i++ {
+			if rest[i] < '0' || rest[i] > '9' {
+				digits = false
+				break
 			}
 		}
-		if strings.HasPrefix(card, "card-") {
-			continue // a negative index names no device; see ParseNvidiaSMI
+		if !digits {
+			continue
+		}
+		index, err := strconv.Atoi(rest)
+		if err != nil {
+			continue
 		}
 		d := core.GPUDevice{Vendor: core.VendorAMD, Index: index}
 		fields := raw[card]
