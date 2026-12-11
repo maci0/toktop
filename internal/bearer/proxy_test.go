@@ -26,6 +26,12 @@ func TestEngineTransportProxiesOnlySelfupdateHosts(t *testing.T) {
 		"https://api.github.com/repos/o/r/releases/latest",
 		"https://github.com/o/r/releases/download/v1/x",
 		"https://objects.githubusercontent.com/x",
+		// The trailing-root-dot and case spellings fold to the same
+		// trust decision as the bare host, as every other gate in the
+		// tree folds them.
+		"https://github.com./o/r/releases/download/v1/x",
+		"https://API.GITHUB.COM./repos/o/r/releases/latest",
+		"https://objects.githubusercontent.com./x",
 	}
 	direct := []string{
 		"http://192.168.1.5:11434/api",
