@@ -1206,6 +1206,44 @@ func TestRunOpenAINotFoundBacksOff(t *testing.T) {
 	}
 }
 
+// A 401 or 403 from the generation endpoint means the credential did not
+// pass (missing, wrong, or revoked). The token is set once at startup, so
+// nothing inside the run heals it, and without a backoff the --probe
+// cadence re-POSTs the same refused generation every ProbeBackendGap for
+// the life of the run -- each one a request a gateway counts whether or
+// not it generates. Same rule as the 404 above, on both dialects.
+func TestRunAuthRefusalBacksOff(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		code int
+	}{
+		{name: "unauthorized", code: http.StatusUnauthorized},
+		{name: "forbidden", code: http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, kind := range []string{core.KindVLLM, core.KindOllama} {
+				var n int
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					n++
+					w.WriteHeader(tc.code)
+					fmt.Fprint(w, `{"error":"unauthorized"}`)
+				}))
+				s := Run(context.Background(), Request{Kind: kind, Base: srv.URL, Model: "m"})
+				srv.Close()
+				if n != 1 {
+					t.Fatalf("%s POSTs = %d, want 1 (no shape walk on %d)", kind, n, tc.code)
+				}
+				if s.OK || s.RetryAfter != retryAfterAuth {
+					t.Fatalf("%s %d sample = %+v, want RetryAfter %s", kind, tc.code, s, retryAfterAuth)
+				}
+				if want := fmt.Sprint(tc.code); !strings.Contains(s.Err, want) {
+					t.Errorf("%s err missing %s: %q", kind, want, s.Err)
+				}
+			}
+		})
+	}
+}
+
 // Engines that ignore stream:true return a JSON object with HTTP 200.
 // That used to scan as an empty SSE stream and hide the engine error.
 func TestRunOpenAIJSONErrorBody(t *testing.T) {

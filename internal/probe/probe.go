@@ -119,6 +119,16 @@ const retryAfterMax = 5 * time.Minute
 // still names why probes stopped.
 const retryAfterNotFound = retryAfterDefault
 
+// retryAfterAuth is the backoff on a 401 or 403 from the generation endpoint.
+// A missing or revoked credential is no more a seconds-long state than a dead
+// model id, and the bearer token is process-wide and set once at startup, so
+// no retry inside this run can heal it: without the backoff the 10s
+// auto-probe tick re-POSTs the same refused generation for the life of the
+// run, each one a request a gateway counts whether or not it generates. The
+// status stays exposed via Err, so a wrong key still names why probes
+// stopped, and the manual 'p' wave is not gated by it.
+const retryAfterAuth = retryAfterDefault
+
 // probeNowMu guards probeNowFn. The generation's own elapsed time stays on
 // the wall clock (real I/O); only the Retry-After date form is measured
 // against this clock, so a replay stepped on a seeded timeline computes
@@ -409,6 +419,9 @@ func postJSONKeyed(ctx context.Context, url string, body []byte, idemKey string)
 		}
 		if resp.StatusCode == http.StatusNotFound {
 			se.after = retryAfterNotFound
+		}
+		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+			se.after = retryAfterAuth
 		}
 		return nil, se
 	}

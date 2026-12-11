@@ -15,6 +15,13 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Fixed
 
+- An automatic (`--probe`) wave whose generation a gateway refuses with
+  401 or 403 now backs off for 15s instead of re-POSTing the refused
+  generation every 10s tick for the life of the run, matching the backoff
+  a 404 (dead model id) already carried. The bearer token is set once at
+  startup, so a missing, wrong, or revoked credential cannot heal inside
+  the run; the status stays in the probe error text, and a manual `p`
+  wave is not gated by the backoff.
 - The site Worker no longer serves its default `*.workers.dev` name
   (`workers_dev` off in `site/wrangler.jsonc`); only the custom domains
   `toktop.ai` and `www.toktop.ai` reach it.
