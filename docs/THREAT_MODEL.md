@@ -994,8 +994,9 @@ Every externally reachable input, with its code location:
     reads `cwd` and, for same-engine attribution, `/proc/<pid>/fd`.
 12. **Public site Worker** (internet-facing, always on once deployed): the
     exported `fetch` handler is `handle` (site/worker.js), reached over
-    `toktop.ai`, `www.toktop.ai` and the `workers.dev` subdomain
-    (site/wrangler.jsonc, `routes` and `workers_dev`). GET/HEAD only, and the
+    `toktop.ai` and `www.toktop.ai`
+    (site/wrangler.jsonc, `routes`; `workers_dev` is off, so the default
+    `*.workers.dev` name does not serve it). GET/HEAD only, and the
     caller controls the request line, the headers and the `Accept-Encoding`
     negotiation, never the page bytes: the page is a compile-time string, the
     favicon is embedded, and the image paths come from the asset store. It is
@@ -1148,8 +1149,9 @@ Deployment surface:
   origin (`serverTiming`). wrangler.jsonc sets
   `assets.run_worker_first` with `html_handling: none` and
   `not_found_handling: none`, so /dashboard.png and related images hit that
-  Worker path instead of the asset pipeline; it also publishes the worker on
-  workers.dev and binds toktop.ai / www.toktop.ai. `env.ASSETS` is its only
+  Worker path instead of the asset pipeline; it binds toktop.ai /
+  www.toktop.ai only (`workers_dev` off, so no `*.workers.dev` name serves
+  it). `env.ASSETS` is its only
   binding (the `assets` block in site/wrangler.jsonc), so the Worker holds no secret;
   `observability.enabled` is true (the `observability` block in wrangler.jsonc) and Workers Logs are
   therefore the one place request data is persisted.
@@ -1399,8 +1401,8 @@ Deployment surface:
   without holding anything, so it is a boundary of its own rather than a
   paragraph inside the
   deployment-surface list. Crossing in: any HTTP client reaches `handle`
-  (site/worker.js) over the public names `toktop.ai`, `www.toktop.ai` and the
-  `workers.dev` subdomain (site/wrangler.jsonc, `routes` and `workers_dev`).
+  (site/worker.js) over the public names `toktop.ai` and `www.toktop.ai`
+  (site/wrangler.jsonc, `routes`; `workers_dev` off).
   The caller controls the request line, the headers and the `Accept-Encoding`
   negotiation; the response body is a compile-time string for the page, embedded
   bytes for the favicon, and the asset store's own bytes for the image paths, so

@@ -375,5 +375,7 @@ is the Makefile's `BIOME`, which CI reads). The bun version is pinned in
 `.bun-version`; CI reads the same file.
 
 Routing is by custom domain (`toktop.ai`, `www.toktop.ai`) rather than a
-route pattern, so Cloudflare manages the DNS record for both names. The zone's
+route pattern, so Cloudflare manages the DNS record for both names, and
+`workers_dev` is off (`site/wrangler.jsonc`), so the default
+`*.workers.dev` name does not serve the same Worker. The zone's
 MX and SPF records are Namecheap's email forwarding and are left alone.

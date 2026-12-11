@@ -231,7 +231,9 @@ jobs:
       # The archive hands back whatever the image's snapshot last resolved, so
       # the installed versions are printed and check-shell's floors are the
       # verdict: an image whose archive predates -n/--no-execute would
-      # otherwise report a pass from a parser that never ran the flag.
+      # otherwise report a pass from a parser that never ran the flag. The
+      # exact apt versions are printed too, so an archive roll that swaps
+      # the parser is visible in the log instead of passing at the floor.
       # Linux only: the scripts are the same bytes from the same source on every
       # runner.
       - name: analyze the completion scripts (linux only)
@@ -241,6 +243,7 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends zsh fish
           zsh --version
           fish --version
+          dpkg-query -W -f='${binary:Package} ${Version}\n' zsh fish
           make check-shell
       # The other shell in the tree: the bash this file's own run: blocks are
       # written in. yamllint parses the document and no other analyzer reads
@@ -291,6 +294,10 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951   # v10.4.2
         with:
           version-file: ".tool-versions"
+          enable-cache: true
+          cache-dependency-glob: |
+            scripts/requirements.txt
+            scripts/requirements-dev.txt
       - name: build the scripts env for the screenshot gate (linux only)
         if: runner.os == 'Linux'
         run: |

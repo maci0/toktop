@@ -1862,11 +1862,9 @@ test("the README names a capture inside its own byte budget", () => {
   // the dashboard capture is the tag naming README_IMAGE, not the first tag:
   // pinning the first would fail on any logo the front page gains, and pass
   // a capture that had silently left it.
-  const tag = (readme.match(/<img\b[^>]*>/g) ?? []).find((t) =>
-    t.includes(`src="${README_IMAGE}"`),
-  );
+  const tags = readme.match(/<img\b[^>]*>/g) ?? [];
+  const tag = tags.find((t) => t.includes(`src="${README_IMAGE}"`));
   expect(tag).toBeDefined();
-  expect(tag).toContain(`src="${README_IMAGE}"`);
   // The height the box is reserved with, so the README's own render does not
   // shift the image down the page after it paints.
   expect(tag).toMatch(IMG_SIZE_RE);

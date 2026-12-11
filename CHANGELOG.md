@@ -13,6 +13,12 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
+### Fixed
+
+- The site Worker no longer serves its default `*.workers.dev` name
+  (`workers_dev` off in `site/wrangler.jsonc`); only the custom domains
+  `toktop.ai` and `www.toktop.ai` reach it.
+
 ### Changed
 
 - The Python dev toolchain's type check now runs `ty` instead of the
