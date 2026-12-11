@@ -615,6 +615,16 @@ make test-dist VERSION=<version>
 install -m 0755 "dist/toktop_<version>_<goos>_<goarch>" "$(command -v toktop)"
 ```
 
+On Windows the build itself needs Git Bash or WSL (see CONTRIBUTING.md), and
+the install half is PowerShell, because `install` there would write over a
+running `.exe` and the loader refuses it — stop toktop first, then the same
+copy the download install above uses:
+
+```powershell
+Copy-Item "dist\toktop_<version>_windows_<goarch>.exe" (Get-Command toktop).Source -Force
+toktop --version
+```
+
 `make test-dist` builds the six release platforms with the release flags and
 nothing else, so it needs no token, no `gh` and no network beyond the Go
 toolchain and module cache `go.mod` names. The binary it writes is the

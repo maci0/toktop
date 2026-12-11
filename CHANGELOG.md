@@ -19,6 +19,13 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   arms (`sync_path` on `.toktop-site/`), so a crash cannot resurrect a
   cleared marker and send the next rollback after the last deployment that
   did land. `make check-durable-markers` pins both clears.
+- The shell scripts `toktop` sends to a remote host over ssh (the vitals
+  poll, the process sweep and the TCP-table dump) are now checked by
+  `shellcheck -s sh` and `sh -n` in the test suite, so a bashism fails a
+  build here instead of failing only on a peer whose login shell refuses
+  it. The Windows rebuild-and-reinstall steps in `docs/RECOVERY.md` now
+  spell the PowerShell copy the download install uses, where the POSIX
+  `install` line cannot replace a running `.exe`.
 
 ### Added
 
