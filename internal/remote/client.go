@@ -65,9 +65,12 @@ type Client struct {
 
 	conn    *ssh.Client
 	closed  chan struct{}
-	closeMu sync.Mutex // guards the close-once below
-	errMu   sync.Mutex
-	err     error
+	closeMu sync.Mutex // guards the close-once below and watchClose's loss mark
+	// teardown runs Close's body once; concurrent Closes block until it
+	// finishes, so a duplicate Close cannot observe a half-torn client.
+	teardown sync.Once
+	errMu    sync.Mutex
+	err      error
 
 	mu        sync.Mutex
 	listeners []net.Listener
@@ -412,11 +415,14 @@ func (c *Client) probe(wait time.Duration) bool {
 	}
 }
 
-// Close tears down relays and the connection. Safe more than once, and
-// complete even after the connection died on its own: listeners are reclaimed
-// either way, here or by watchClose. It waits for the keepalive goroutine so
-// no client goroutine outlives the call (and none can observe pacing changes
-// made after teardown).
+// Close tears down relays and the connection. Idempotent under concurrent
+// calls: one caller runs the teardown, the rest wait for it to finish, so a
+// second Close never returns while listeners are still being reclaimed or
+// the keepalive goroutine is still exiting. Complete even after the
+// connection died on its own: listeners are reclaimed either way, here or by
+// watchClose. It waits for the keepalive goroutine so no client goroutine
+// outlives the call (and none can observe pacing changes made after
+// teardown).
 //
 // The connection goes down before the relays are joined, not after. A relay
 // parked in a dial through the ssh transport holds its slot until that dial
@@ -424,20 +430,22 @@ func (c *Client) probe(wait time.Duration) bool {
 // sequenced the other way, Close waits out forwardDialTimeout on a client it
 // is holding the one release for.
 func (c *Client) Close() {
-	c.closeMu.Lock()
-	select {
-	case <-c.closed:
-	default:
-		c.setErr(nil)
-		close(c.closed)
-	}
-	c.closeMu.Unlock()
+	c.teardown.Do(func() {
+		c.closeMu.Lock()
+		select {
+		case <-c.closed:
+		default:
+			c.setErr(nil)
+			close(c.closed)
+		}
+		c.closeMu.Unlock()
 
-	c.conn.Close()
+		c.conn.Close()
 
-	c.closeListeners()
+		c.closeListeners()
 
-	<-c.keepaliveDone
+		<-c.keepaliveDone
+	})
 }
 
 // watchClose marks abnormal termination when the underlying connection dies

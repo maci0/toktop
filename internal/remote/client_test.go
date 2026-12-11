@@ -428,6 +428,61 @@ func TestKeepaliveStopsOnClose(t *testing.T) {
 	}
 }
 
+// Concurrent Closes run the teardown once, and every caller waits for that
+// one teardown to finish: a duplicate Close must not return while listeners
+// are still being reclaimed or the keepalive is still exiting, and must not
+// record a loss for a close the operator asked for.
+func TestConcurrentCloseRunsOnce(t *testing.T) {
+	withKnownHosts(t)
+	srv := newTestSSHServer(t, "", 0)
+	defer srv.Close()
+
+	cli, err := Connect(t.Context(), testTarget(t, srv.Port()))
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	up, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer up.Close()
+	rport := up.Addr().(*net.TCPAddr).Port
+	if _, err := cli.Forward([]int{rport}); err != nil {
+		t.Fatalf("forward: %v", err)
+	}
+
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			cli.Close()
+			// True for every caller, not just the one that ran the
+			// teardown: Close returns only once nothing is left running.
+			select {
+			case <-cli.keepaliveDone:
+			default:
+				t.Error("Close returned before keepalive goroutine exited")
+			}
+			cli.mu.Lock()
+			left := len(cli.listeners)
+			cli.mu.Unlock()
+			if left != 0 {
+				t.Errorf("Close returned with %d forward listener(s) still tracked", left)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := cli.Err(); got != nil {
+		t.Errorf("concurrent deliberate Close recorded a loss: %v", got)
+	}
+	// Re-running Close after the fact is still a no-op, not a second teardown.
+	cli.Close()
+	if got := cli.Err(); got != nil {
+		t.Errorf("Close after concurrent Close recorded a loss: %v", got)
+	}
+}
+
 // newSilentSSHServer completes handshakes and then goes dark: channels and
 // global requests are drained but never serviced, TCP stays open. It models
 // a blackholed route or a hung remote sshd, the failure mode keepalive must
