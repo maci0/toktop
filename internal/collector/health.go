@@ -106,9 +106,9 @@ func (c *Collector) providerSnapshot(p provider.Provider, r result, now time.Tim
 	// provider has one, the label otherwise, so labels repeat across
 	// instances of the same engine kind without sharing baselines.
 	key := providerKey(p)
-	// ring() (not a bare map index): a provider whose first poll failed
+	// ringFor (not a bare map index): a provider whose first poll failed
 	// has no history yet, and indexing the map there would deref nil.
-	outR, inR := c.ring(c.histOut, key), c.ring(c.histIn, key)
+	outR, inR := ringFor(c.histOut, key), ringFor(c.histIn, key)
 	switch {
 	case r.err != nil:
 		// Folded for the same reason the audit log folds it: an engine error

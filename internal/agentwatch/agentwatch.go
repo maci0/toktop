@@ -350,7 +350,7 @@ func (w *Watcher) stopOne(t *tracked) {
 	select {
 	case <-t.done:
 	case <-timer.C:
-		w.auditStopTimedOut(t)
+		auditStopTimedOut(t)
 		return
 	}
 	if t.watch != nil {
@@ -367,7 +367,7 @@ func (w *Watcher) stopOne(t *tracked) {
 // operator checks first and the pid alone does not lead there. The wait rides
 // along so a log read knows this is the stop path's ceiling rather than an
 // open-ended hang.
-func (w *Watcher) auditStopTimedOut(t *tracked) {
+func auditStopTimedOut(t *tracked) {
 	audit().Warn("toktop: agent tracker did not stop in time; its last usage reading is dropped",
 		"agent", logcfg.Field(t.proc.Tool, core.AgentNameMax),
 		"pid", t.proc.PID,

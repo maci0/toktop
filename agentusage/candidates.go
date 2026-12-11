@@ -199,34 +199,15 @@ var walkFailureSeq atomic.Uint64
 // maxWalkFailures. It runs after a fresh insertion only: a repeat failure
 // adds no entry, so it must not sweep the latch it just touched.
 func boundWalkFailures(keep string) {
-	type entry struct {
-		key string
-		seq uint64
-	}
-	var entries []entry
-	walkFailures.Range(func(k, v any) bool {
-		key, ok := k.(string)
+	boundSeqLatches(&walkFailures, maxWalkFailures, keep, func(v any) (uint64, bool) {
+		f, ok := v.(*walkFailure)
 		if !ok {
-			return true
+			return 0, false
 		}
-		if f, ok := v.(*walkFailure); ok {
-			f.mu.Lock()
-			seq := f.seq
-			f.mu.Unlock()
-			entries = append(entries, entry{key: key, seq: seq})
-		}
-		return true
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return f.seq, true
 	})
-	if len(entries) <= maxWalkFailures {
-		return
-	}
-	slices.SortFunc(entries, func(a, b entry) int { return cmp.Compare(a.seq, b.seq) })
-	for _, e := range entries[:len(entries)-maxWalkFailures] {
-		if e.key == keep {
-			continue
-		}
-		walkFailures.Delete(e.key)
-	}
 }
 
 // auditWalkFailure writes the one line a transcript walk that could not

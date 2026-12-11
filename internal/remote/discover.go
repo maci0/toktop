@@ -390,7 +390,7 @@ func parseProcScan(out string) []procs.Info {
 		// the tr flattening leaves its bytes alone, and splitting there
 		// tears one argument in two — the same split the local ps
 		// parsers refuse (see procs' darwin listing).
-		fields := splitASCIIWS(strings.ToValidUTF8(raw, ""))
+		fields := core.SplitASCIIWS(strings.ToValidUTF8(raw, ""))
 		if len(fields) < 2 {
 			continue
 		}
@@ -401,14 +401,6 @@ func parseProcScan(out string) []procs.Info {
 		infos = append(infos, procs.Info{PID: pid, Name: fields[1], Args: procs.ClipArgs(fields[1:])})
 	}
 	return infos
-}
-
-// splitASCIIWS splits s on runs of ASCII space and tab only, dropping the
-// empty words padding produces. See parseProcScan for why Unicode spaces
-// must not separate: the sweep wrote ASCII separators, and the text between
-// them may itself carry a Unicode space it printed verbatim.
-func splitASCIIWS(s string) []string {
-	return strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == '\t' })
 }
 
 // enginePorts maps engine-matched processes to their listen ports.

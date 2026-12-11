@@ -111,53 +111,69 @@ func (s outputSpec) modeName() string {
 	return s.mode
 }
 
+// foldOutputToken folds one output flag at args[i] into s, returning the
+// index past it. folded is false when args[i] is not an output flag ("--"
+// included): the caller decides whether that stops its walk (peelLeadingOutput)
+// or is collected and skipped past (scanOutputFlags). On error s keeps
+// whatever the failed fold recorded, which absorbOutput needs to report the
+// failure in the chosen format.
+func foldOutputToken(s *outputSpec, args []string, i int) (next int, folded bool, err error) {
+	a := args[i]
+	if b, isJSON, jerr := parseJSONBool(a); isJSON {
+		if jerr != nil {
+			return i, true, jerr
+		}
+		if err := s.setJSON(b); err != nil {
+			return i, true, err
+		}
+		return i + 1, true, nil
+	}
+	switch {
+	case a == "--json" || a == "-json":
+		if err := s.setJSON(true); err != nil {
+			return i, true, err
+		}
+		return i + 1, true, nil
+	case a == "--output" || a == "-o" || a == "-output":
+		if i+1 >= len(args) || outputValueMissing(args[i+1]) {
+			return i, true, fmt.Errorf("%s needs a value (auto, text, or json)", longOutput(a))
+		}
+		if err := s.apply(args[i+1]); err != nil {
+			return i, true, err
+		}
+		return i + 2, true, nil
+	case strings.HasPrefix(a, "--output=") || strings.HasPrefix(a, "-output="):
+		v := a[strings.Index(a, "=")+1:]
+		if err := s.apply(v); err != nil {
+			return i, true, err
+		}
+		return i + 1, true, nil
+	case strings.HasPrefix(a, "-o="):
+		if err := s.apply(strings.TrimPrefix(a, "-o=")); err != nil {
+			return i, true, err
+		}
+		return i + 1, true, nil
+	default:
+		return i, false, nil
+	}
+}
+
 // peelLeadingOutput takes -o, --output, and --json off the front of args.
 // Global flags are accepted before the command word. Flags after that stay
 // for the command's own parser, which drops the same spellings.
 func peelLeadingOutput(args []string) ([]string, outputSpec, error) {
 	spec := outputSpec{mode: "auto"}
-	for len(args) > 0 {
-		a := args[0]
-		if b, isJSON, err := parseJSONBool(a); isJSON {
-			if err != nil {
-				return nil, spec, err
-			}
-			if err := spec.setJSON(b); err != nil {
-				return nil, spec, err
-			}
-			args = args[1:]
-			continue
+	for i := 0; i < len(args); {
+		next, folded, err := foldOutputToken(&spec, args, i)
+		if err != nil {
+			return nil, spec, err
 		}
-		switch {
-		case a == "--json" || a == "-json":
-			if err := spec.setJSON(true); err != nil {
-				return nil, spec, err
-			}
-			args = args[1:]
-		case a == "--output" || a == "-o" || a == "-output":
-			if len(args) < 2 || outputValueMissing(args[1]) {
-				return nil, spec, fmt.Errorf("%s needs a value (auto, text, or json)", longOutput(a))
-			}
-			if err := spec.apply(args[1]); err != nil {
-				return nil, spec, err
-			}
-			args = args[2:]
-		case strings.HasPrefix(a, "--output=") || strings.HasPrefix(a, "-output="):
-			v := a[strings.Index(a, "=")+1:]
-			if err := spec.apply(v); err != nil {
-				return nil, spec, err
-			}
-			args = args[1:]
-		case strings.HasPrefix(a, "-o="):
-			if err := spec.apply(strings.TrimPrefix(a, "-o=")); err != nil {
-				return nil, spec, err
-			}
-			args = args[1:]
-		default:
-			return args, spec, nil
+		if !folded {
+			return args[i:], spec, nil
 		}
+		i = next
 	}
-	return args, spec, nil
+	return args[len(args):], spec, nil
 }
 
 func outputValueMissing(v string) bool {
@@ -193,59 +209,38 @@ func absorbOutput(spec outputSpec, args []string) (outputSpec, error) {
 // scanOutputFlags is the one anywhere-in-args output-flag scan both
 // dropOutputFlagsMode and absorbOutput ran as separate copies: a spelling
 // added to one (or a missing-value guard dropped from one) left the two
-// disagreeing about what a caller wrote. keep, when non-nil, collects the
-// arguments that are not output flags, which is dropOutputFlagsMode's rest;
-// absorbOutput passes nil because it only folds the flags into spec. The
-// scan stops at "--": everything past it is positional for every caller.
-// On error the spec as folded so far comes back with it, which absorbOutput
-// needs to report the failure in the chosen format; dropOutputFlagsMode
-// discards it and answers "auto".
+// disagreeing about what a caller wrote. peelLeadingOutput folds through
+// the same foldOutputToken step, stopping at the first token it does not
+// fold. keep, when non-nil, collects the arguments that are not output
+// flags, which is dropOutputFlagsMode's rest; absorbOutput passes nil
+// because it only folds the flags into spec. The scan stops at "--":
+// everything past it is positional for every caller. On error the spec as
+// folded so far comes back with it, which absorbOutput needs to report
+// the failure in the chosen format; dropOutputFlagsMode discards it and
+// answers "auto".
 func scanOutputFlags(args []string, spec outputSpec, keep func(string)) (outputSpec, error) {
-	for i := 0; i < len(args); i++ {
+	for i := 0; i < len(args); {
 		a := args[i]
-		if b, isJSON, jerr := parseJSONBool(a); isJSON {
-			if jerr != nil {
-				return spec, jerr
-			}
-			if err := spec.setJSON(b); err != nil {
-				return spec, err
-			}
-			continue
+		next, folded, err := foldOutputToken(&spec, args, i)
+		if err != nil {
+			return spec, err
 		}
-		switch {
-		case a == "--":
-			if keep != nil {
-				for _, rest := range args[i:] {
-					keep(rest)
+		if !folded {
+			if a == "--" {
+				if keep != nil {
+					for _, rest := range args[i:] {
+						keep(rest)
+					}
 				}
+				return spec, nil
 			}
-			return spec, nil
-		case a == "--json" || a == "-json":
-			if err := spec.setJSON(true); err != nil {
-				return spec, err
-			}
-		case a == "--output" || a == "-o" || a == "-output":
-			if i+1 >= len(args) || outputValueMissing(args[i+1]) {
-				return spec, fmt.Errorf("%s needs a value (auto, text, or json)", longOutput(a))
-			}
-			if err := spec.apply(args[i+1]); err != nil {
-				return spec, err
-			}
-			i++
-		case strings.HasPrefix(a, "--output=") || strings.HasPrefix(a, "-output="):
-			v := a[strings.Index(a, "=")+1:]
-			if err := spec.apply(v); err != nil {
-				return spec, err
-			}
-		case strings.HasPrefix(a, "-o="):
-			if err := spec.apply(strings.TrimPrefix(a, "-o=")); err != nil {
-				return spec, err
-			}
-		default:
 			if keep != nil {
 				keep(a)
 			}
+			i++
+			continue
 		}
+		i = next
 	}
 	return spec, nil
 }

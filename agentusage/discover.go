@@ -119,30 +119,44 @@ func auditDiscoverFailure(err error) {
 // reported now. It runs on a fresh latch only: a repeat failure adds no
 // entry, so it must not sweep the latch it just touched.
 func boundDiscoverFailures(keep string) {
+	boundSeqLatches(&discoverFailures, maxDiscoverFailures, keep, func(v any) (uint64, bool) {
+		f, ok := v.(*discoverFailure)
+		if !ok {
+			return 0, false
+		}
+		return f.seq, true
+	})
+}
+
+// boundSeqLatches drops the oldest entries in table until it holds at most
+// max entries, never keep. seqOf reports an entry value's latch sequence and
+// whether the value is of the table's latch type; each caller reads its own
+// type's seq the way its latch does (boundWalkFailures under the latch mutex).
+func boundSeqLatches(table *sync.Map, max int, keep string, seqOf func(v any) (uint64, bool)) {
 	type entry struct {
 		key string
 		seq uint64
 	}
 	var entries []entry
-	discoverFailures.Range(func(k, v any) bool {
+	table.Range(func(k, v any) bool {
 		key, ok := k.(string)
 		if !ok {
 			return true
 		}
-		if f, ok := v.(*discoverFailure); ok {
-			entries = append(entries, entry{key: key, seq: f.seq})
+		if seq, ok := seqOf(v); ok {
+			entries = append(entries, entry{key: key, seq: seq})
 		}
 		return true
 	})
-	if len(entries) <= maxDiscoverFailures {
+	if len(entries) <= max {
 		return
 	}
 	slices.SortFunc(entries, func(a, b entry) int { return cmp.Compare(a.seq, b.seq) })
-	for _, e := range entries[:len(entries)-maxDiscoverFailures] {
+	for _, e := range entries[:len(entries)-max] {
 		if e.key == keep {
 			continue
 		}
-		discoverFailures.Delete(e.key)
+		table.Delete(e.key)
 	}
 }
 

@@ -551,7 +551,7 @@ func (m Model) compactEmptyHint() string {
 // Graded the way minimalHint on this same strip is, for the same reason: a
 // short pane has to end on the reading, not on half of it. The last form is
 // the shortest whole statement of the condition.
-func (m Model) compactEmptyHeadline(w int) string {
+func compactEmptyHeadline(w int) string {
 	forms := []string{
 		"no inference engines detected",
 		"no engines found",
@@ -654,7 +654,7 @@ func (m Model) renderMinimal() string {
 				// told not to need reads as a failure instead of a wait.
 				lines = append(lines, dim(clip("watching local agents…", m.w)))
 			} else {
-				lines = append(lines, clip(styleWarn.Render(m.compactEmptyHeadline(m.w)), m.w))
+				lines = append(lines, clip(styleWarn.Render(compactEmptyHeadline(m.w)), m.w))
 				lines = append(lines, dim(clip(m.compactEmptyHint(), m.w)))
 			}
 		}

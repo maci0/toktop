@@ -57,7 +57,7 @@ func parseDarwinProcesses(out string) []raw {
 		// matcher reads, and the engine would vanish from the sweep —
 		// the same split splitASCIISpace refuses in agentusage's own
 		// darwin ps parser.
-		fields := splitASCIIWS(line)
+		fields := core.SplitASCIIWS(line)
 		if len(fields) < 4 {
 			continue
 		}
@@ -82,12 +82,4 @@ func parseDarwinProcesses(out string) []raw {
 		list = append(list, r)
 	}
 	return list
-}
-
-// splitASCIIWS splits s on runs of ASCII space and tab only, dropping the
-// empty words padding produces. See parseDarwinProcesses for why Unicode
-// spaces must not separate: ps wrote ASCII separators, and the text between
-// them may itself carry a Unicode space ps printed verbatim.
-func splitASCIIWS(s string) []string {
-	return strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == '\t' })
 }

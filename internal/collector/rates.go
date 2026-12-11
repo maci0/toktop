@@ -173,7 +173,7 @@ func (r *timedRing) times() []time.Time {
 	return out
 }
 
-func (c *Collector) ring(m map[string]*timedRing, key string) *timedRing {
+func ringFor(m map[string]*timedRing, key string) *timedRing {
 	r, ok := m[key]
 	if !ok {
 		r = &timedRing{}

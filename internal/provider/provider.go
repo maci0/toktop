@@ -237,7 +237,7 @@ func (c *versionCache) fetch(ctx context.Context, base string) string {
 	if v, fresh := c.fresh(now); fresh {
 		return v
 	}
-	val, resolved := c.probe(ctx, base)
+	val, resolved := probeVersion(ctx, base)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// A probe that finished behind a newer one stores nothing: the later
@@ -289,10 +289,10 @@ func (c *versionCache) fresh(now time.Time) (string, bool) {
 // 4 KiB even counting escaped \uXXXX spellings of every grapheme.
 const versionBodyMax = 4 << 10
 
-// probe asks the engine's known version endpoints in turn and reports the
+// probeVersion asks the engine's known version endpoints in turn and reports the
 // first usable answer. Every request is bounded by ctx, so a chain against a
 // wedged engine costs the caller's budget and not more.
-func (c *versionCache) probe(ctx context.Context, base string) (string, bool) {
+func probeVersion(ctx context.Context, base string) (string, bool) {
 	for _, path := range []string{"/api/version", "/version", "/get_server_info"} {
 		resp, err := get(ctx, httpClient, base+path)
 		if err != nil {

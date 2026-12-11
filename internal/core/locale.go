@@ -34,10 +34,6 @@ func LocaleEnvVars() []string {
 	return []string{"LC_NUMERIC", "LC_COLLATE", "LC_TIME", "LC_ALL", "LANG"}
 }
 
-// localeFallbackEnvVars is the chain every category falls through:
-// LC_ALL, then LANG, as POSIX requires.
-func localeFallbackEnvVars() []string { return []string{"LC_ALL", "LANG"} }
-
 // agentCollatorPool hands out collators built once per pool slot from the
 // process locale. Collation is per comparison dear, so the locale is
 // resolved once and shared.
@@ -53,7 +49,7 @@ func localeFallbackEnvVars() []string { return []string{"LC_ALL", "LANG"} }
 // table lookup in New amortized across comparisons while giving every
 // goroutine its own scratch iterators.
 var agentCollatorPool = sync.Pool{
-	New: func() any { return collate.New(displayTag()) },
+	New: func() any { return collate.New(collateTagOnce()) },
 }
 
 var numericTagOnce = sync.OnceValue(func() language.Tag {
@@ -78,10 +74,9 @@ func NumericTag() language.Tag { return numericTagOnce() }
 // forms while decimals stay Latin.
 func TimeTag() language.Tag { return timeTagOnce() }
 
-func displayTag() language.Tag { return collateTagOnce() }
-
 func displayTagFromEnvLookup(category string, getenv func(string) string) language.Tag {
-	envs := append([]string(nil), localeFallbackEnvVars()...)
+	// Every category falls through LC_ALL, then LANG, as POSIX requires.
+	envs := []string{"LC_ALL", "LANG"}
 	if category != "" {
 		envs = append([]string{category}, envs...)
 	}

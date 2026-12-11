@@ -598,14 +598,14 @@ func (s *Source) ProbeAll() {
 // s.mu.
 func (s *Source) probeAllLocked(at time.Time) {
 	for i := range s.backends {
-		s.addProbe(s.synthProbe(s.probeRng, s.backends[i], at, 60, 180, 0.3, 1))
+		s.addProbe(synthProbe(s.probeRng, s.backends[i], at, 60, 180, 0.3, 1))
 	}
 }
 
 // synthProbe fabricates one plausible probe result; spans size the random
 // ttft/duration draws. The caller names the stream so a background probe
 // stays on the frame timeline and a UI-triggered one does not.
-func (s *Source) synthProbe(rng *rand.Rand, b backend, at time.Time, ttftLo, ttftSpan, durLo, durSpan float64) core.ProbeSample {
+func synthProbe(rng *rand.Rand, b backend, at time.Time, ttftLo, ttftSpan, durLo, durSpan float64) core.ProbeSample {
 	ttft := ttftLo + rng.Float64()*ttftSpan
 	dur := durLo + rng.Float64()*durSpan
 	n := int(dur * (b.outBase / (1 + rng.Float64())))
@@ -620,7 +620,7 @@ func (s *Source) synthProbe(rng *rand.Rand, b backend, at time.Time, ttftLo, ttf
 // genProbe drops in one background probe; caller holds s.mu.
 func (s *Source) genProbe(now time.Time) {
 	b := s.backends[s.rng.IntN(len(s.backends))]
-	s.addProbe(s.synthProbe(s.rng, b, now, 80, 140, 0.4, 1.2))
+	s.addProbe(synthProbe(s.rng, b, now, 80, 140, 0.4, 1.2))
 }
 
 func (s *Source) snapshot(now time.Time) core.Snapshot {
