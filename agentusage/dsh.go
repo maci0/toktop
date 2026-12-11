@@ -392,10 +392,18 @@ func pathSlug(dir string) string {
 // on Windows may carry.
 func isReservedDeviceStem(slug string) bool {
 	stem, _, _ := strings.Cut(slug, ".")
-	switch strings.ToUpper(stem) {
-	case "AUX", "CON", "NUL", "PRN",
-		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+	// ASCII fold only, never strings.ToUpper: the stems compared here
+	// are ASCII literals, and a full case mapping folds runes beyond
+	// A-Z (U+0131 dotless i uppercases to "I", U+017F long s to "S"),
+	// so a slug whose stem no Windows volume treats as a device name
+	// gained a spurious trailing '-' and named a different store
+	// directory than the one on disk. FoldCase's ASCII-only sibling
+	// FoldASCII lowers A-Z and leaves every other byte alone, which
+	// is the comparison against the lowercase literals below.
+	switch core.FoldASCII(stem) {
+	case "aux", "con", "nul", "prn",
+		"com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
+		"lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9":
 		return true
 	}
 	return false

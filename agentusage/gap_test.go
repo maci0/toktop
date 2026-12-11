@@ -43,6 +43,12 @@ func TestPathSlugMatchesTheStoresOnDisk(t *testing.T) {
 		"/CON":     "CON-",
 		"/aux.txt": "aux-.txt",
 		"/com1":    "com1-",
+		// A stem carrying a rune a full case mapping folds to ASCII
+		// (long s \u017f, dotless i \u0131) is not a device name no
+		// volume holds: the fold is ASCII-only, so no dash is added
+		// and the slug names the directory as written.
+		"/\u017ftem": "\u017ftem",
+		"/\u0131tem": "\u0131tem",
 	} {
 		if got := pathSlug(dir); got != want {
 			t.Fatalf("pathSlug(%q) = %q, want %q", dir, got, want)

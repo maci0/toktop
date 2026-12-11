@@ -40,6 +40,9 @@ func TestValidTargetField(t *testing.T) {
 		{"a soft hyphen", "bad\u00adhost", "invisible"},
 		{"a variation selector", "bad\ufe0fhost", "invisible"},
 		{"a tag character", "bad\U000e0061host", "invisible"},
+		{"a Unicode space", "bad\u00a0host", "whitespace"},
+		{"an em space", "bad\u2003host", "whitespace"},
+		{"an ideographic space", "bad\u3000host", "whitespace"},
 		{"an accented host stays legal", "équipe.example.com", ""},
 	}
 	for _, c := range cases {

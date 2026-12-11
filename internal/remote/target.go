@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/maci0/toktop/internal/core"
 	"golang.org/x/text/unicode/norm"
@@ -454,7 +455,13 @@ func cutTrailingComment(s string) string {
 // check and the sanitizer the rest of the tree renders with cannot drift.
 func validTargetField(s string) error {
 	// Empty is legal: an absent user means ssh's own default.
-	if strings.ContainsAny(s, " \t\r\n\x00") {
+	// Unicode spaces (NBSP, em space, ideographic space) count as
+	// whitespace here, not just ASCII: a host pasted with one is handed
+	// to ssh as one argv element naming a host that cannot resolve,
+	// and the same character in a config value silently misses the
+	// foldHost match, so the target dials with defaults instead of
+	// the block written for it.
+	if strings.ContainsFunc(s, unicode.IsSpace) || strings.ContainsRune(s, '\x00') {
 		return errors.New("contains whitespace or newline")
 	}
 	for i := 0; i < len(s); i++ {

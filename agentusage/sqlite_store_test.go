@@ -254,3 +254,56 @@ func TestOpenStoreEvictsPastTheCap(t *testing.T) {
 		t.Error("the evicted store was not re-inserted on its next open")
 	}
 }
+
+// On a platform whose file system folds spellings, the NFC and NFD forms
+// of one accented store path are one file and must share one handle: two
+// entries would be two connections to one database evicting each other.
+// Where the spellings are two files the keys stay apart, and the second
+// open is a second handle on a different path.
+func TestOpenStoreSharesOneHandleAcrossSpellingsOfOneStore(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "caf\u00e9proj")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	crushDB(t, sub, map[string][3]int64{"s1": {10, 20, 1789581724}})
+	resetOpenStores(t)
+	nfc := filepath.Join(sub, ".crush", "crush.db")
+	nfd := filepath.Join(dir, "cafe\u0301proj", ".crush", "crush.db")
+	h1, err := openStore(nfc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseStore(h1)
+	if !SameDir(nfc, nfd) {
+		h2, err := openStore(nfc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h2 != h1 {
+			t.Errorf("one handle was not reused for the same path")
+		}
+		releaseStore(h2)
+		return
+	}
+	h2, err := openStore(nfd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseStore(h2)
+	if SameDir(nfc, nfd) {
+		if h1 != h2 {
+			t.Errorf("two handles on one store spelled NFC and NFD: %p vs %p", h1, h2)
+		}
+		openStores.Lock()
+		n := len(openStores.byPath)
+		openStores.Unlock()
+		if n != 1 {
+			t.Errorf("the handle table holds %d entries for one store, want 1", n)
+		}
+		return
+	}
+	if h1 == h2 {
+		t.Errorf("one handle served two spellings the file system keeps apart")
+	}
+}
