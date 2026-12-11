@@ -13,9 +13,12 @@ import (
 // up, so both row caps read as one policy.
 const maxFeedEvents = 8
 
-// maxProbeRows bounds the probe results the plain report prints. A new enough
+// maxProbeRows bounds the probe results either renderer lists. A new enough
 // outcome beats an older one, and two rows carry "it works" and "it does not"
-// without burying either.
+// without burying either. The cap is named on screen whenever it hides a
+// sample: the drawn panel has rows to spare but carries no scroll key, and
+// the plain report scrolls, so a silent cap reads as "only two probes ran"
+// while the chart above them plots the rest.
 const maxProbeRows = 2
 
 // PlainTextFrame renders one snapshot as a linear, text-only report: the
@@ -351,6 +354,12 @@ func writeSystemPlain(b *strings.Builder, sy *core.SysSample) {
 			severityWord(tempBand(float64(t.MilliC)/1000))))
 		shown++
 	}
+	// The drawn strip spells the same cut "+N more (enlarge window)": here
+	// enlarging buys nothing, the terminal scrolls, so the line names sensors
+	// instead of an action that will not help.
+	if hidden := len(sysCPUTemps(sy)) - shown; hidden > 0 {
+		b.WriteString("+" + fmtInt(int64(hidden)) + " more sensor(s) not listed\n")
+	}
 }
 
 // severityWord is a band spelled out for a report that has no color to spend on
@@ -390,7 +399,16 @@ func writeProbesPlain(b *strings.Builder, s core.Snapshot, cfg Config) {
 	b.WriteString("\nPROBES\n")
 	cad := cadenceOf(cfg.PollEvery)
 	if peak := seriesPeak(probeSeries(s, core.ProbeHistoryLen, cad)); peak > 0 {
-		fmt.Fprintf(b, "peak %s tok/s over the last %s\n", fmtRate(peak), fmtDur(probeWindow(s, cad)))
+		// One sample has no span to name: probeWindow falls back to a lone
+		// cadence tick, which reads "over the last 0s" at the default cadence
+		// for the only honest measurement the window holds. The throughput
+		// peak below prints its span unconditionally, where the plotted
+		// history is a run of samples; a single probe is one reading.
+		if len(s.Probes) == 1 {
+			fmt.Fprintf(b, "peak %s tok/s (one probe)\n", fmtRate(peak))
+		} else {
+			fmt.Fprintf(b, "peak %s tok/s over the last %s\n", fmtRate(peak), fmtDur(probeWindow(s, cad)))
+		}
 	}
 	shown := 0
 	for i := len(s.Probes) - 1; i >= 0 && shown < maxProbeRows; i-- {
@@ -408,6 +426,9 @@ func writeProbesPlain(b *strings.Builder, s core.Snapshot, cfg Config) {
 			shorten(core.SingleLine(p.Model), 40), fmtMs(p.TTFTms),
 			fmtRate(p.TokPS))
 		shown++
+	}
+	if hidden := len(s.Probes) - shown; hidden > 0 {
+		b.WriteString("+" + fmtInt(int64(hidden)) + " more probe(s) not listed\n")
 	}
 }
 
@@ -472,6 +493,13 @@ func writeFeedPlain(b *strings.Builder, s core.Snapshot, cfg Config, rates []cor
 			b.WriteString(" note " + shorten(core.SingleLine(ev.Note), 60))
 		}
 		b.WriteString("\n")
+	}
+	// The summary row above this section already counts every agent, so the
+	// run is not hidden; what a silent cap hides is that only the newest
+	// eight events were printed. The drawn feed keeps no scroll key either,
+	// so its sibling count is the same shape: name what was cut.
+	if start > 0 {
+		b.WriteString("+" + fmtInt(int64(start)) + " earlier event(s) not listed\n")
 	}
 }
 

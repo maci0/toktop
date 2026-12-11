@@ -420,6 +420,14 @@ func (m Model) probesBody(w, h int) string {
 		out.WriteString(clip(line, w) + "\n")
 		shown++
 	}
+	// The chart above plots every retained sample, so a cap the reader
+	// cannot see reads as "only two probes ran". The mid-row titles name the
+	// same cut "+N more" when a short pane hides whole engines; the plain
+	// report lists under this same cap and names it too.
+	if hidden := len(m.snap.Probes) - shown; hidden > 0 {
+		note := dim("+" + fmtInt(int64(hidden)) + " more")
+		out.WriteString(clip(note, w) + "\n")
+	}
 	if len(m.snap.Probes) == 0 {
 		// Short enough for the narrowest legal pane's PROBES column, which is
 		// the 31% the engine state column does not take: 62 - 38 - 31 = 20

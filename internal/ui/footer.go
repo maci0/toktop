@@ -623,7 +623,9 @@ func (m Model) renderMinimal() string {
 	}
 	// The compact foot is one clipped line wide, too narrow to carry a notice
 	// beside the keys; the body is the only place it fits.
+	noticeIdx := -1
 	if m.notice != "" {
+		noticeIdx = len(lines)
 		lines = append(lines, clip(styleWarn.Render(m.compactNotice(m.w)), m.w))
 	}
 	// The agent feed degrades under this layout too, and there is no AGENT
@@ -686,6 +688,17 @@ func (m Model) renderMinimal() string {
 	// a notice instead. The compact help adds esc, which quits from here too.
 	foot := dim(clip(m.compactKeys(), m.w))
 	bodyH := max(m.h-lipgloss.Height(foot)-1, 0)
+	// A notice answers the key just pressed, so at a height this small the
+	// fold below would spend the body's last rows on engine rows and cut the
+	// answer itself, leaving "+N more" as the only trace of the press. Move
+	// the notice to the last body row first and fold the rows beneath it: the
+	// count already folds the notice in, so the cut stays accounted, and the
+	// notice still expires on its own clock.
+	if noticeIdx >= 0 && bodyH >= 3 && len(lines) > bodyH && noticeIdx >= bodyH {
+		row := lines[noticeIdx]
+		lines = append(lines[:noticeIdx], lines[noticeIdx+1:]...)
+		lines = append(lines, row)
+	}
 	if len(lines) > bodyH && bodyH >= 3 {
 		hidden := len(lines) - (bodyH - 1)
 		lines = lines[:bodyH-1]
