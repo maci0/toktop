@@ -32,6 +32,7 @@ type cliFlags struct {
 	plain     bool
 	jsonOut   bool
 	output    string
+	noColor   bool
 	frames    int
 	noReload  bool
 	seed      int64
@@ -64,6 +65,7 @@ func registerFlags() *cliFlags {
 		topFS.BoolVar(&cli.jsonOut, "json", false, "with --once or snapshot: print the snapshot as JSON on stdout instead of a frame (same as --output json; replaces the text report)")
 		topFS.StringVar(&cli.output, "output", "auto", "snapshot format: auto, text, or json (auto is text on a terminal and JSON otherwise; an explicit value wins, including text when piping)")
 		topFS.StringVar(&cli.output, "o", "auto", "snapshot format: auto, text, or json (auto is text on a terminal and JSON otherwise; an explicit value wins, including text when piping)")
+		topFS.BoolVar(&cli.noColor, "no-color", false, "strip terminal styling (same as NO_COLOR=1)")
 		// The plain and JSON reports render the last snapshot alone, so a count
 		// above one buys only the wait before rendering. Stated here because
 		// warnIgnoredFlags says exactly that at run time, and a warning the help

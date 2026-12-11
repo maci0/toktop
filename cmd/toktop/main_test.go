@@ -795,7 +795,7 @@ func TestUsage(t *testing.T) {
 		"[ssh://user@host ...", // positional targets documented
 		"toktop help",          // git-style help command
 		"toktop version",       // git-style version command
-		"help [update|version|completion|schema]", // schema is a help topic
+		"help [update|version|completion|schema|snapshot|dashboard]", // every topic help answers
 		"Examples:",           // worked examples section
 		"-demo",               // generated flag docs survive
 		"-interval",           // PrintDefaults, not just the examples
@@ -2142,7 +2142,8 @@ func TestInterpretArgs(t *testing.T) {
 		{name: "two ssh", args: []string{"ssh://a", "ssh://b"}, wantN: 2},
 		{name: "http url hints --add", args: []string{"http://127.0.0.1:8000"}, wantErr: "--add"},
 		{name: "https url hints --add", args: []string{"https://example:8000"}, wantErr: "--add"},
-		{name: "bare word points at --help", args: []string{"helpme"}, wantErr: "toktop --help"},
+		{name: "near-miss word suggests the subcommand", args: []string{"helpme"}, wantErr: "did you mean toktop help?"},
+		{name: "bare word points at --help", args: []string{"zzzqqq"}, wantErr: "toktop --help"},
 		{name: "update not first", args: []string{"update"}, wantErr: "toktop update"},
 		{name: "help not first", args: []string{"ssh://a", "help"}, wantErr: "toktop help"},
 		{name: "version not first", args: []string{"ssh://a", "version"}, wantErr: "toktop version"},

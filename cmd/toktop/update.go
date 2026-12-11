@@ -122,7 +122,7 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 	if parseErr != nil {
 		// Reported here rather than by the package, so the message and the
 		// usage screen under it both use the long flag spelling.
-		msg := "toktop update: " + flagParseError(parseErr)
+		msg := "toktop update: " + flagParseError(parseErr) + flagSuggestion(unknownFlagName(parseErr), fs)
 		if isJSONFormat(mode) {
 			return usageError(mode, msg, "see 'toktop update --help'")
 		}

@@ -42,7 +42,8 @@ func runSchema(out io.Writer, args []string, mode string) int {
 	// A flag-shaped command word is an undefined flag, not a missing
 	// command: 'schema --bogus' said no command "--bogus".
 	if len(rest) > 0 && strings.HasPrefix(rest[0], "-") {
-		reportError(mode, "usage", "flag provided but not defined: "+flagToken(rest[0]), "see 'toktop --help'")
+		bare, _, _ := strings.Cut(strings.TrimLeft(rest[0], "-"), "=")
+		reportError(mode, "usage", "flag provided but not defined: "+flagToken(rest[0])+flagMisspellingHint(bare, []string{"help", "version", "output", "json"}), "see 'toktop --help'")
 		return exitUsage
 	}
 	path := strings.Join(rest, " ")
@@ -50,7 +51,11 @@ func runSchema(out io.Writer, args []string, mode string) int {
 	if path != "" {
 		matched := filterCommands(doc.Commands, path)
 		if len(matched) == 0 {
-			reportError(mode, "usage", fmt.Sprintf("no command %q", path), "run 'toktop schema' for the command list")
+			hint := "run 'toktop schema' for the command list"
+			if want, ok := wordSuggestion(path, []string{"snapshot", "dashboard", "schema", "version", "completion", "update", "help"}); ok {
+				hint = fmt.Sprintf("did you mean 'toktop schema %s'? run 'toktop schema' for the command list", want)
+			}
+			reportError(mode, "usage", fmt.Sprintf("no command %q", path), hint)
 			return exitUsage
 		}
 		doc.Commands = matched
@@ -386,6 +391,7 @@ func snapshotArgs() []schemaArg {
 		{Name: "--agents", Type: "boolean"},
 		{Name: "--no-ingest", Type: "boolean"},
 		{Name: "--probe", Type: "integer"},
+		{Name: "--no-color", Type: "boolean", Description: "Strip terminal styling (same as NO_COLOR=1)."},
 		{Name: "--seed", Type: "integer"},
 		{Name: "--origin", Type: "string"},
 		{Name: "--ssh-key", Type: "path"},

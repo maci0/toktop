@@ -149,7 +149,8 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 	// `--bogus` back as an unknown shell; the flag package would call it
 	// undefined, and so does this.
 	if ferr := unknownFlagIn(args); ferr != nil {
-		return usageFail("toktop completion: " + flagParseError(ferr))
+		bare, _, _ := strings.Cut(strings.TrimLeft(unknownFlagName(ferr), "-"), "=")
+		return usageFail("toktop completion: " + flagParseError(ferr) + flagMisspellingHint(bare, []string{"help", "version", "output", "json"}))
 	}
 	if len(args) > 0 {
 		if isHelpArg(args[0]) {
@@ -175,7 +176,11 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 	}
 	script, ok := completionScript(shell, topFlags(), topFS)
 	if !ok {
-		return usageFail(fmt.Sprintf("toktop completion: unknown shell %q, want one of %s (see 'toktop completion --help')", shell, strings.Join(completionShells, ", ")))
+		shellHint := ""
+		if want, near := wordSuggestion(shell, completionShells); near {
+			shellHint = fmt.Sprintf(" (did you mean %q?)", want)
+		}
+		return usageFail(fmt.Sprintf("toktop completion: unknown shell %q%s, want one of %s (see 'toktop completion --help')", shell, shellHint, strings.Join(completionShells, ", ")))
 	}
 	_, err := io.WriteString(out, script)
 	return outputStatus(err)

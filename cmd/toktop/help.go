@@ -132,7 +132,7 @@ Usage:
   toktop [flags] [ssh://user@host ...]
   toktop update [--check] [--repo owner/name]   install the latest release
   toktop completion <bash|zsh|fish>              print a shell completion script
-  toktop help [update|version|completion|schema]
+  toktop help [update|version|completion|schema|snapshot|dashboard]
                                                  this screen; update and
                                                  completion have their own
   toktop version                                print version and exit
@@ -206,7 +206,8 @@ Environment (a flag always wins over the variable it mirrors):
   GITHUB_TOKEN            optional, authenticates toktop update's GitHub calls;
                           set but blank is named, and carries no token
   SSH_AUTH_SOCK           ssh-agent socket for ssh:// targets
-  NO_COLOR                recognized by the terminal renderer, as usual
+  NO_COLOR                recognized by the terminal renderer, as usual;
+                          --no-color is its flag form for one run
   LC_ALL / LANG /         display locale for number formatting and agent-name
   LC_NUMERIC / LC_COLLATE ordering; LC_NUMERIC wins for numbers and
                           LC_COLLATE for ordering, then LC_ALL, then LANG;
@@ -554,14 +555,27 @@ func runHelpMode(out io.Writer, args []string, callerMode string) int {
 		return outputStatus(usage(out))
 	}
 	if strings.HasPrefix(args[0], "-") {
-		msg := fmt.Sprintf("unknown option %q%s (see 'toktop --help')", args[0], subcommandFlagHint(args[0]))
+		hint := subcommandFlagHint(args[0])
+		if hint == "" {
+			// A mistyped flag beside `help` is answered like one at the top
+			// level: the name stripped of its dashes, measured against the
+			// flags the top-level parse accepts.
+			bare, _, _ := strings.Cut(strings.TrimLeft(args[0], "-"), "=")
+			registerFlags()
+			hint = flagSuggestion(bare, topFS)
+		}
+		msg := fmt.Sprintf("unknown option %q%s (see 'toktop --help')", args[0], hint)
 		if isJSONFormat(mode) {
 			return usageError(mode, msg, "see 'toktop --help'")
 		}
 		fmt.Fprintf(os.Stderr, "toktop: %s\n", msg)
 		return exitUsage
 	}
-	msg := fmt.Sprintf("no help topic for %q (see 'toktop --help')", args[0])
+	topicHint := ""
+	if want, ok := wordSuggestion(args[0], []string{"update", "version", "completion", "schema", "snapshot", "dashboard", "help"}); ok {
+		topicHint = fmt.Sprintf(" (did you mean %q?)", want)
+	}
+	msg := fmt.Sprintf("no help topic for %q%s (see 'toktop --help')", args[0], topicHint)
 	if isJSONFormat(mode) {
 		return usageError(mode, msg, "see 'toktop --help'")
 	}
@@ -620,7 +634,8 @@ func runVersionMode(out io.Writer, args []string, callerMode string) int {
 			return outputStatus(usage(out))
 		}
 		if strings.HasPrefix(args[0], "-") {
-			msg := fmt.Sprintf("toktop version: flag provided but not defined: %s (see 'toktop version --help')", flagToken(args[0]))
+			bare, _, _ := strings.Cut(strings.TrimLeft(args[0], "-"), "=")
+			msg := fmt.Sprintf("toktop version: flag provided but not defined: %s%s (see 'toktop version --help')", flagToken(args[0]), flagMisspellingHint(bare, []string{"help", "version"}))
 			if isJSONFormat(mode) {
 				return usageError(mode, msg, "see 'toktop version --help'")
 			}
@@ -678,6 +693,9 @@ func unexpectedArg(arg string) error {
 	case strings.HasPrefix(arg, "http://") || strings.HasPrefix(arg, "https://"):
 		return fmt.Errorf("toktop: unexpected argument %q (did you mean --add %s?)", arg, arg)
 	default:
+		if want, ok := wordSuggestion(arg, []string{"update", "help", "version", "completion", "schema", "snapshot", "dashboard"}); ok {
+			return fmt.Errorf("toktop: unexpected argument %q (did you mean toktop %s? the subcommand must be first)", arg, want)
+		}
 		return fmt.Errorf("toktop: unexpected argument %q (see 'toktop --help')", arg)
 	}
 }

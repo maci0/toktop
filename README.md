@@ -888,6 +888,7 @@ ssh://user@host   positional; monitor remote hosts (repeatable;
                   starts at the wall clock, and the JSON report omits
                   `demo_origin`
 --no-hot-reload   disable restart-on-rebuild while running
+--no-color        strip terminal styling (same as NO_COLOR=1)
 --version         print version and exit
 --help, -h        show usage, examples and environment fallbacks
 ```

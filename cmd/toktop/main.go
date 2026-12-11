@@ -116,7 +116,12 @@ func runMain() int {
 		return runVersion(os.Stdout, nil)
 	}
 	if parseErr != nil {
-		msg := flagParseError(parseErr) + valueHint(parseErr) + subcommandFlagHint(unknownFlagName(parseErr))
+		subHint := subcommandFlagHint(unknownFlagName(parseErr))
+		flagHint := ""
+		if subHint == "" {
+			flagHint = flagSuggestion(unknownFlagName(parseErr), topFS)
+		}
+		msg := flagParseError(parseErr) + valueHint(parseErr) + subHint + flagHint
 		if resolvedFormat(format) == "json" {
 			reportError(format, "usage", msg, "see 'toktop --help'")
 		} else {
@@ -134,6 +139,16 @@ func runMain() int {
 	}
 	if f.showVer {
 		return runVersionMode(os.Stdout, topFS.Args(), format)
+	}
+	// --no-color is the flag form of NO_COLOR: it strips terminal styling
+	// for this run whatever the environment says, and a --no-color=false
+	// leaves the environment's answer standing (termenv reads NO_COLOR
+	// itself). Setting the variable is how the renderers already hear it:
+	// lipgloss resolves its profile from the environment on first use, and
+	// nothing has rendered yet at this point. A plain or JSON run paints
+	// no colour either way, so this is a no-op there rather than a warning.
+	if f.noColor {
+		os.Setenv("NO_COLOR", "1")
 	}
 	log.SetFlags(0)
 
