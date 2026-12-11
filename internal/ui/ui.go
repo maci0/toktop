@@ -1148,6 +1148,26 @@ func aggHist(s core.Snapshot, out bool, w int, cadence time.Duration) []float64 
 	return aggHistOne(s, out, w, cadence)
 }
 
+// windowStart is the left edge of a w-column cadence grid ending at end: end
+// minus w-1 cadences. The product is checked before it is formed: a window
+// wider than a Duration can hold (a caller asking for more columns than the
+// cadence admits) would wrap negative and place the grid's origin after its
+// end, bucketing every sample onto the wrong columns, so it reports false
+// and the caller answers with its empty grid, the same refusal
+// nearestCadenceIndex and cadenceSpan give an offset no column can reach.
+// Every production width (a terminal's columns, core.HistoryLen) at every
+// validated cadence sits far inside the range; the check keeps the pure
+// function's own contract honest for any caller.
+func windowStart(end time.Time, w int, cadence time.Duration) (time.Time, bool) {
+	if w <= 1 {
+		return end, true
+	}
+	if cadence <= 0 || int64(w-1) > math.MaxInt64/int64(cadence) {
+		return time.Time{}, false
+	}
+	return end.Add(-time.Duration(w-1) * cadence), true
+}
+
 // aggHistBoth builds both directions of the uniform aggregate in one
 // pass over engines and one walk of the agent feed: engine histories are
 // placed per direction as they are read, and agentDenseHistBoth splits
@@ -1214,8 +1234,11 @@ func aggHistOne(s core.Snapshot, out bool, w int, cadence time.Duration) []float
 	if end.IsZero() || w <= 0 || cadence <= 0 {
 		return nil
 	}
+	start, ok := windowStart(end, w, cadence)
+	if !ok {
+		return nil
+	}
 	grid := make([]float64, w)
-	start := end.Add(-time.Duration(w-1) * cadence)
 	for _, sr := range srcs {
 		for k, v := range sr.vals {
 			st := sampleTime(sr.ts, k)
@@ -1246,9 +1269,12 @@ func aggHistOne(s core.Snapshot, out bool, w int, cadence time.Duration) []float
 // at end (already the newest instant anywhere). Agent tokens are not
 // included: aggHistBoth adds agentDenseHistBoth's grids itself.
 func aggHistPairFromEnd(s core.Snapshot, end time.Time, w int, cadence time.Duration) (outGrid, inGrid []float64) {
+	start, ok := windowStart(end, w, cadence)
+	if !ok {
+		return nil, nil
+	}
 	outGrid = make([]float64, w)
 	inGrid = make([]float64, w)
-	start := end.Add(-time.Duration(w-1) * cadence)
 	for i := range s.Providers {
 		for _, dir := range [2]bool{true, false} {
 			vals, ts := historyOf(s.Providers[i], dir)
@@ -1279,8 +1305,11 @@ func probeSeries(s core.Snapshot, w int, cadence time.Duration) []float64 {
 		return nil
 	}
 	end := s.Probes[len(s.Probes)-1].At
+	start, ok := windowStart(end, w, cadence)
+	if !ok {
+		return nil
+	}
 	grid := make([]float64, w)
-	start := end.Add(-time.Duration(w-1) * cadence)
 	last := 0.0
 	seen := false
 	next := 0

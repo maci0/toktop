@@ -289,10 +289,14 @@ func timedSeriesPairEnd(s core.Snapshot, out bool, cadence time.Duration, aend t
 		if hist != nil {
 			// The dense grid is cadence-spaced from end, so its last sample
 			// lands exactly on end and the max above already covers every
-			// sample appended here. Nothing below re-derives it.
-			start := end.Add(-time.Duration(n-1) * cadence)
-			for j, v := range hist {
-				tv = append(tv, timedVal{at: start.Add(time.Duration(j) * cadence), rate: v, engine: engine})
+			// sample appended here. Nothing below re-derives it. The grid
+			// exists only when its own windowStart held, so this one holds
+			// too; a refusal skips the block rather than placing samples on
+			// a guessed origin.
+			if start, ok := windowStart(end, n, cadence); ok {
+				for j, v := range hist {
+					tv = append(tv, timedVal{at: start.Add(time.Duration(j) * cadence), rate: v, engine: engine})
+				}
 			}
 		}
 	}

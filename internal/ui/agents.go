@@ -316,8 +316,11 @@ func agentDenseHist(events []core.AgentEvent, out bool, end time.Time, n int, ca
 	// and no allocation. Callers range the result, so nil and an all-zero
 	// grid are the same answer there; agentDenseHist's contract test pins
 	// the values, not the backing.
+	start, ok := windowStart(end, n, cadence)
+	if !ok {
+		return nil
+	}
 	var grid []float64
-	start := end.Add(-time.Duration(n-1) * cadence)
 	sec := cadence.Seconds()
 	for _, ev := range events {
 		if ev.ViaEngine != "" {
@@ -414,8 +417,11 @@ func agentDenseHistBoth(events []core.AgentEvent, end time.Time, n int, cadence 
 	if n <= 0 || cadence <= 0 || end.IsZero() {
 		return nil, nil
 	}
+	start, ok := windowStart(end, n, cadence)
+	if !ok {
+		return nil, nil
+	}
 	var outG, inG []float64
-	start := end.Add(-time.Duration(n-1) * cadence)
 	sec := cadence.Seconds()
 	for _, ev := range events {
 		if ev.ViaEngine != "" {
