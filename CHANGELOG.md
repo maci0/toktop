@@ -13,6 +13,8 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-11
+
 ### Breaking
 
 - A one-shot demo run that names `--seed` without `--origin` is now refused
@@ -36,6 +38,19 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   `Retry-After` on 429/503 is now forwarded. Clients that read a non-200/304
   store answer as a capture must now handle 502.
 
+- `POST /v1/events` now refuses a body that sends the same field twice
+  (201 was the previous answer, keeping the last value) with
+  `400 bad json: duplicate field "<field>": send each field once`, and an
+  `Idempotency-Key` header longer than 128 characters with
+  `400 bad idempotency-key: must be at most 128 characters` (previously
+  hashed at any length). Send each field once, and a key at or under
+  the cap; a refused doubled field fails the stream at that line with
+  the events before it recorded, the key refusal happens before the
+  body is decoded and records nothing.
+- A second concurrent `Watcher.Run` on a live watcher, and a second
+  `Server.Serve` on a live ingest server, are now refused instead of
+  double-accepting. Stop the first run before starting another.
+
 ### Added
 
 - `make check-compile` compiles the binary and every test binary (both
@@ -53,6 +68,10 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   (`snapshot` and `dashboard` beside `update`, `version`, `completion`
   and `schema`); both names already answered with the main help screen,
   so this is the listing catching up, not new topics.
+
+- Exported `agentusage.SetNow`, `agentusage.PlatformDataDirEnvVars` and
+  `agentusage.IgnoredDataDirEnv` for configuring package clocks and
+  naming platform data-directory environment variables.
 
 ### Changed
 
@@ -76,6 +95,14 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   previous checker; no CLI surface changed.
 - The repository now ships crisp SVG logos and program icons
   (`docs/logo-*.svg`, `docs/icon.*`).
+
+- A text run under `TERM=dumb` now defaults to the plain report instead
+  of the drawn dashboard frame, which that terminal cannot paint. An
+  explicit `--plain=false` keeps the frame, and JSON output replaces
+  the report either way.
+- Source builds and `go install` require Go 1.27.5, the version in
+  `go.mod` (was 1.27.0); a 1.27.0-1.27.4 toolchain no longer satisfies
+  the module. Binaries are unchanged.
 
 ### Fixed
 
@@ -186,11 +213,6 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   carries (200/304 on GET, 200 on HEAD) and the `Content-Length` every
   capture and icon GET 200 carries, matching what the Worker already
   sends. No wire behaviour changes.
-- An ingest `Idempotency-Key` longer than 128 characters is now refused
-  with `400 bad idempotency-key: must be at most 128 characters` before
-  the body is decoded, the same cap and field-naming answer an over-long
-  `id` field gets, instead of being hashed at any length. Keys at or
-  under the cap are unchanged.
 - `docs/openapi.yaml` and `docs/openapi-site.yaml` now declare the headers a
   generated client reads on failure answers: `Content-Length` on every
   handler-written ingest failure, and `Cache-Control: no-store`,
@@ -443,10 +465,6 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [0.27.0] - 2026-11-04
 
-### Added
-
-- Exported `agentusage.OpenCodeDBEnv` constant for configuring `OPENCODE_DB`.
-
 ### Fixed
 
 - Bound collector per-provider maps on run claim to avoid unbounded allocation.
@@ -478,6 +496,10 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   unchanged on every platform.
 
 ## [0.26.1] - 2026-11-02
+
+### Added
+
+- Exported `agentusage.OpenCodeDBEnv` constant for configuring `OPENCODE_DB`.
 
 ### Fixed
 
@@ -4790,7 +4812,8 @@ tag you want is the record of what moved. The README and `--help` of the tag
 you upgrade to are the CLI contract for that version; this file covers 0.5.0
 and later only.
 
-[Unreleased]: https://github.com/maci0/toktop/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/maci0/toktop/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/maci0/toktop/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/maci0/toktop/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/maci0/toktop/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/maci0/toktop/compare/v0.26.3...v0.27.0
