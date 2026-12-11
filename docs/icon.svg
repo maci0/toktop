@@ -6,7 +6,7 @@
        and grid, accent for the trace and the cursor block that caps it,
        warm and dim for the throughput bars under it. No gradients, no glow,
        no rounded corner: a terminal frame has none of those, and the
-       favicon on toktop.ai is already this same flat accent block. -->
+       favicon on toktop.ai inlines this same drawing. -->
   <rect width="256" height="256" fill="#0d1117"/>
   <rect x="28" y="28" width="200" height="200" fill="#11161d" stroke="#222b36" stroke-width="2"/>
   <g stroke="#222b36" stroke-width="2">

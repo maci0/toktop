@@ -89,7 +89,7 @@ const relContrast = (a, b) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 const IMG_SIZE_RE = /width="(\d+)" height="(\d+)"/;
-const INLINED_ICON_RE = /rel="icon" href="data:image\/svg\+xml,([^"]+)"/;
+const INLINED_ICON_RE = /rel="icon" href="data:image\/svg\+xml;base64,([^"]+)"/;
 // The h1 is the terminal's own bold title; the brand above it is bold too.
 const H1_RULE_RE = /h1 \{ font-size: var\(--fs-h1\); font-weight: 700;/;
 const BRAND_RULE_RE = /\.brand \{ font-weight: 700;/;
@@ -1398,6 +1398,31 @@ test("the keycap holds the page's only radius", () => {
   expect(identityBody.match(RADIUS_TOKEN_RE)?.[1], "--radius-key is declared").toBeDefined();
 });
 
+// The wordmark is one accent word with its cursor underscore on the page,
+// in the terminal title, and in the shipped logos. A split-color wordmark
+// beside the tile is a second brand drawn in the first one's colors, and
+// nothing else in this suite can see it: the palette checks pass either way.
+test("the logo wordmark is one accent word with its cursor, like the page", () => {
+  const spans = (rel) =>
+    [...repoFile(rel).matchAll(/<tspan fill="(#[0-9a-f]{6})">([^<]+)<\/tspan>/gi)].map(
+      ([, c, t]) => [c.toLowerCase(), t],
+    );
+  expect(spans(["docs", "logo-dark.svg"])).toEqual([["#4cc38a", "toktop_"]]);
+  expect(spans(["docs", "logo-light.svg"])).toEqual([["#1a7f4b", "toktop_"]]);
+  expect(identityBody).toContain('>toktop<span class="cursor"');
+});
+
+// The favicon is the shipped mark at small size: frame, stepped trace capped
+// by the cursor block, throughput bars. A bare accent rectangle is the
+// placeholder glyph any template ships, and it passed every palette check
+// above because its colors were the palette's.
+test("the favicon carries the dashboard trace, not a placeholder block", async () => {
+  const body = await (await call({}, { path: "/favicon.ico" })).text();
+  for (const shape of ["<path ", "M20 66", "#4cc38a", "#e3b341", "#7d8895"]) {
+    expect(body, `favicon has no ${shape}`).toContain(shape);
+  }
+});
+
 test("accessibility contracts: skip link, motion preferences, focus indicators, and landmarks", () => {
   expect(identityBody.includes('class="skip-link"')).toBe(true);
   expect(identityBody.includes("prefers-reduced-motion: no-preference")).toBe(true);
@@ -1671,7 +1696,7 @@ test("recorded transfer sizes stay inside the initial congestion window", async 
     .byteLength;
   const brotli = new Uint8Array(await (await call({ "accept-encoding": "br" })).arrayBuffer())
     .byteLength;
-  // Recorded sizes: identity 14107, gzip 4906, br 4141 bytes.
+  // Recorded sizes: identity 14588, gzip 5289, br 4497 bytes.
   expect(identity).toBeLessThan(budget);
   expect(gzipped).toBeLessThan(budget);
   expect(brotli).toBeLessThan(budget);
@@ -1707,7 +1732,7 @@ test("the READMEs record the transfer sizes the page actually ships", async () =
   }
   // The same pair the phone test bounds above, stated as the whole visit.
   expect(visit).toEqual([[stated[2], stated[2] + assetBytes("dashboard-768.avif")]]);
-  // Recorded phone-visit total: 14_741 bytes.
+  // Recorded phone-visit total: 15_097 bytes.
   for (const name of ["CONTRIBUTING.md", "Makefile"]) {
     const quoted = readFileSync(join(import.meta.dir, "..", name), "utf8").match(VISIT_TOTAL_RE);
     expect(`${name} quotes ${quoted?.[1]}`).toBe(
@@ -1764,12 +1789,12 @@ test("a phone's visit is the document and the 768w capture, and fits in 25 KB", 
   const links = [...identityBody.matchAll(/<link\b[^>]*>/g)];
   expect(links).toHaveLength(1);
   expect(links[0][0]).toContain('rel="icon"');
-  expect(links[0][0]).toContain("data:image/svg+xml,");
+  expect(links[0][0]).toContain("data:image/svg+xml;base64,");
 
   const brotli = new Uint8Array(await (await call({ "accept-encoding": "br" })).arrayBuffer())
     .byteLength;
   const visit = brotli + assetBytes("dashboard-768.avif");
-  // Recorded phone-visit total: 14_741 bytes.
+  // Recorded phone-visit total: 15_097 bytes.
   expect(visit).toBeLessThan(25_000);
 });
 
@@ -1923,7 +1948,7 @@ test("/favicon.ico answers with the icon, not the page", async () => {
   expect(Number(res.headers.get("content-length"))).toBe(new TextEncoder().encode(body).byteLength);
   // The same mark the page inlines, so the two cannot drift.
   const [, inlined] = identityBody.match(INLINED_ICON_RE);
-  expect(decodeURIComponent(inlined)).toBe(body);
+  expect(Buffer.from(inlined, "base64").toString("utf8")).toBe(body);
   expect(res.headers.get("cache-control")).toBe((await call()).headers.get("cache-control"));
   for (const name of SECURITY_HEADER_NAMES) {
     expect(res.headers.get(name)).not.toBeNull();

@@ -76,12 +76,21 @@ const LIGHT = {
   warm: "#8c5f00",
 };
 
-// The h1 cursor block, in the panel and accent colors: the icon is the mark the
-// page already ends on, not a placeholder glyph.
+// docs/icon.svg at favicon scale: frame, stepped trace, cursor block, bars.
+// A bare accent rectangle reads as any product's placeholder glyph; this is
+// the drawing the page and logos already use. Fills read DARK, so no hex is
+// spelled twice. Inlined base64 below: percent-encoding this much markup
+// cost more bytes than the base64 alphabet does, and the identity-size test
+// holds the page inside the 14 KB initial window.
 const FAVICON_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' +
-  `<rect width="100" height="100" fill="${DARK.panel}"/>` +
-  `<rect x="37" y="25" width="26" height="50" fill="${DARK.accent}"/>` +
+  `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>` +
+  `<rect width='100' height='100' fill='${DARK.bg}'/>` +
+  `<rect x='11' y='11' width='78' height='78' fill='${DARK.panel}'/>` +
+  `<path d='M20 66h13v-7h9v4h11V45h9v5h9V34h8' fill='none' stroke='${DARK.accent}'/>` +
+  `<rect x='76' y='31' width='7' height='7' fill='${DARK.accent}'/>` +
+  `<rect x='20' y='76' width='13' height='5' fill='${DARK.accent}'/>` +
+  `<rect x='36' y='76' width='19' height='5' fill='${DARK.warm}'/>` +
+  `<rect x='57' y='76' width='21' height='5' fill='${DARK.dim}'/>` +
   "</svg>";
 
 // Inlined as a data URI, so a browser that reads the <link> fetches no second
@@ -89,7 +98,7 @@ const FAVICON_SVG =
 // that answer has to be here: with the icon only in the document, /favicon.ico
 // fell through to the one-page catch-all and answered 3,606 bytes of
 // text/html, a full page body for a request that wants an image.
-const FAVICON = `data:image/svg+xml,${encodeURIComponent(FAVICON_SVG)}`;
+const FAVICON = `data:image/svg+xml;base64,${btoa(FAVICON_SVG)}`;
 const FAVICON_BYTES = new TextEncoder().encode(FAVICON_SVG);
 const FAVICON_PATH = "/favicon.ico";
 
@@ -130,7 +139,7 @@ const HTML = htmlForWire(`<!doctype html>
      tag per scheme, because a single tag cannot follow prefers-color-scheme. -->
 <meta name="theme-color" content="${DARK.bg}" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="${LIGHT.bg}" media="(prefers-color-scheme: light)">
-<!-- the icon is the h1 cursor block in the accent and panel colors, not a placeholder emoji -->
+<!-- the icon is the shipped dashboard mark, not a placeholder glyph -->
 <link rel="icon" href="${FAVICON}">
 <style>
   :root {

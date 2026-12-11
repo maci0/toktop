@@ -2,9 +2,10 @@
   <title>toktop</title>
   <!-- Same mark as docs/icon.svg (square tile, flat palette fills, accent
        stepped trace capped by the cursor block), set beside the wordmark in
-       the site's mono face: fg for "tok", accent for "top", the split the
-       terminal's own title draws. No gradient, glow, or rounded corner:
-       the dashboard frame has none, and neither does this. -->
+       the site's mono face: one accent for the whole word and its cursor
+       underscore, the way the site brand and the terminal title draw it.
+       No gradient, glow, or rounded corner: the dashboard frame has none,
+       and neither does this. -->
   <g transform="translate(0 8) scale(0.375)">
   <rect x="0" y="0" width="256" height="256" fill="#0d1117"/>
   <rect x="28" y="28" width="200" height="200" fill="#11161d" stroke="#222b36" stroke-width="2"/>
@@ -20,5 +21,5 @@
   <rect x="94" y="196" width="48" height="12" fill="#e3b341"/>
   <rect x="150" y="196" width="54" height="12" fill="#7d8895"/>
   </g>
-  <text x="116" y="76" font-family="ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace" font-size="56" font-weight="700"><tspan fill="#d7dde5">tok</tspan><tspan fill="#4cc38a">top</tspan></text>
+  <text x="116" y="76" font-family="ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace" font-size="56" font-weight="700"><tspan fill="#4cc38a">toktop_</tspan></text>
 </svg>
