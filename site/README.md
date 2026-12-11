@@ -311,7 +311,7 @@ stay silent.
 One request for the page, no JavaScript beyond the bar-measuring script, no
 webfonts, inline CSS only. The
 hero is the real dashboard capture: AVIF (45,475 bytes at 1920px, 25,343 at
-1280px, 10,600 at 768px), then WebP (148,050 / 81,540 / 36,130 bytes), then
+1280px, 10,600 at 768px), then WebP (82,090 / 48,812 / 22,472 bytes), then
 the full-size PNG for a client that speaks neither. A phone lays the figure
 out at about 360 CSS px,
 so the 768w candidate is the slot a 2x screen takes: without it every phone
@@ -358,8 +358,8 @@ The share card is a fourth file, not a fifth srcset candidate: the og
 crawlers fetch the one URL in `og:image` and draw it at card size, so
 `dashboard-card.png` is the capture at 1200px, the width a
 `summary_large_image` is laid out at. The capture is 262 flat colors, so the
-palette PNG shows the same frame in 68,924 bytes where the 3240px original
-takes 303,865: the pixels past 1200 were bytes every share downloaded and
+palette PNG shows the same frame in 63,336 bytes where the 3240px original
+takes 277,941: the pixels past 1200 were bytes every share downloaded and
 never drew. Its width and weight are pinned in the same test, so a re-capture
 that stops producing it fails there. The budget
 is pinned by a test, so drift fails `bun test site/`; numbers above are

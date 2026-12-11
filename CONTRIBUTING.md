@@ -253,7 +253,7 @@ before moving it.
 `og:image` crawlers fetch one URL and draw it at card size, so it is the
 capture at 1200px, the width a `summary_large_image` is laid out at. The
 capture is 262 flat colors, so `-colors 128` is not a visible cut and takes
-it from 303,865 bytes to 68,924. The full-size PNG stays as the `<img src>`
+it from 277,941 bytes to 63,336. The full-size PNG stays as the `<img src>`
 fallback for a client with neither AVIF nor WebP. `bun test site/` pins the
 HTML identity size, the compressed transfer sizes under the initial congestion
 window, the AVIF/WebP byte ceilings and the card's width and

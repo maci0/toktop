@@ -1839,7 +1839,7 @@ test("the phone slot is served by the 768w capture, not the 1280w one", () => {
 // The <img src> fallback is the one download on the page that no srcset
 // narrows: a client with neither AVIF nor WebP pays all of it. Nothing else
 // measures that path, so a re-capture at a higher scale would double the
-// worst-case hero weight with CI green. The ceiling is above today's 303,865
+// worst-case hero weight with CI green. The ceiling is above today's 277,941
 // and well under the ~14 KB the rest of the page fits in, so it records the
 // gap instead of hiding it.
 test("the PNG fallback stays bounded", () => {
@@ -1876,8 +1876,8 @@ test("the README names a capture inside its own byte budget", () => {
 
 // The share card is the same frame at the width a card is laid out at. The
 // og:image crawlers fetch it on every share, so the pixels past 1200 are
-// bytes they download and never draw: the 3240px original is 304 KB of which
-// a 1200px palette PNG shows 69 KB. This pins both halves, so a re-capture
+// bytes they download and never draw: the 3240px original is 278 KB of which
+// a 1200px palette PNG shows 63 KB. This pins both halves, so a re-capture
 // that stops producing the card (or stops quantizing it) fails here instead
 // of shipping a share preview four times its size.
 test("the share card is the capture at card width, not the full-size original", () => {

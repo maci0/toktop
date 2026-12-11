@@ -32,8 +32,8 @@ const HERO_WEBP_SRCSET =
 // reading og:image gets one URL and renders it at its own size, so the only
 // question the width answers is how many pixels it is worth shipping. 1200px
 // is the width a summary_large_image card is laid out at, and the capture is
-// 262 flat colors, so a downscaled palette PNG shows the same frame in 69 KB
-// where the 3240px original takes 304 KB.
+// 262 flat colors, so a downscaled palette PNG shows the same frame in 63 KB
+// where the 3240px original takes 278 KB.
 const SHARE_CARD_PATH = "/dashboard-card.png";
 
 // The palette, named once. toktop is a terminal: the page is a picture of one,
@@ -116,7 +116,7 @@ const HTML = htmlForWire(`<!doctype html>
 <!-- the real dashboard, not a generated stand-in: share cards should show
      the product the page is about. The card is the capture at 1200px, the
      width a summary_large_image is laid out at: the og crawlers that fetch
-     this URL would otherwise pull the 3240px original, 304 KB where 69 KB
+     this URL would otherwise pull the 3240px original, 278 KB where 63 KB
      shows exactly the same frame. -->
 <meta property="og:image" content="https://toktop.ai${SHARE_CARD_PATH}">
 <meta property="og:image:width" content="1200">
