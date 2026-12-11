@@ -367,7 +367,7 @@ jobs:
             if [ -n "$other_skips" ]; then
               echo "ci.yml screenshot gate: a TestScreenshot test other than the" >&2
               echo "no-fallback-face case skipped, so this leg rendered nothing for it; the steps above install the pinned scripts env, so a skip here is a missing prerequisite, not coverage:" >&2
-              printf '%s\n' "$out" | grep -- '--- SKIP: TestScreenshot' >&2
+              printf '%s\n' "$other_skips" >&2
               exit 1
             fi
             echo "ci.yml screenshot gate: TestScreenshotFallsBackPerCharacter skipped:"
