@@ -524,7 +524,12 @@ func writeAgentsPlain(b *strings.Builder, s core.Snapshot, cfg Config) {
 	now := frameNow(s, time.Time{})
 	sum := core.Summarize(s.Agents, now)
 	outPS, inPS := sumOwn(sum.Own)
-	b.WriteString("no inference engines detected; --add URL attaches one\n")
+	// No engines is the backdrop here, not a failure: drawn agents-only
+	// leads with the agent totals, compact "watching local agents…" does
+	// the same, and PlainTextFrame's empty branch already splits the two
+	// cases. Leading with the setup complaint told a working agents run
+	// its first line was wrong.
+	b.WriteString("agents only; no engines attached\n")
 	fmt.Fprintf(b, "out %s tok/s · in %s tok/s\n", fmtRate(outPS), fmtRate(inPS))
 	writeThroughputPlain(b, s, cfg)
 	writeSystemPlain(b, s.Sys)

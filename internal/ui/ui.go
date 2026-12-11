@@ -634,7 +634,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "p", "P":
 			// No engines: ProbeAll is a silent no-op and the PROBES panel
 			// (where "probing…" lives) is absent. Say why rather than look dead.
+			// Before the first snapshot there is nothing to probe either, but
+			// "no engines" reads as a finished sweep; name the wait so the
+			// press does not teach the wrong cause.
 			switch {
+			case !m.ready && len(m.snap.Providers) == 0 && len(m.snap.Agents) == 0:
+				// No snapshot has landed yet (warm-up): "no engines to
+				// probe" would teach the wrong cause for a frame that
+				// has not swept at all.
+				m.setNotice("p: still warming up; no snapshot to probe yet")
 			case m.cfg.Prober == nil:
 				m.setNotice("p: probing is not available in this run")
 			case len(m.snap.Providers) == 0:
@@ -674,6 +682,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "t", "T":
 			if m.cfg.Plain {
 				m.setNotice("t: the text report has no chart")
+				return m, nil
+			}
+			if !m.ready && len(m.snap.Providers) == 0 && len(m.snap.Agents) == 0 {
+				m.setNotice("t: still warming up; no chart to retime yet")
 				return m, nil
 			}
 			if len(m.snap.Providers) == 0 && len(m.snap.Agents) == 0 {
@@ -876,6 +888,14 @@ func (m Model) draw() string {
 	// It fills the agent summary first, since the header, charts, feed and
 	// agents view each read a different slice of it and the retained feed is
 	// long enough that walking it per consumer shows up in a frame.
+	// Help is a full-screen overlay: the warm-up hint advertises "?", so
+	// a press before the first size must land, not set state no frame
+	// draws. Render it as soon as the pane exists; renderHelp fits to
+	// m.w/m.h below the minimum dashboard size.
+	if m.help && m.w > 0 && m.h > 0 {
+		m.account()
+		return m.renderHelp()
+	}
 	if !m.ready {
 		// The first frame has no footer yet, so say how to leave and where
 		// the keys live: a reader who landed here on a slow first scrape
@@ -891,12 +911,22 @@ func (m Model) draw() string {
 			}
 		}
 		plain := "toktop is warming up…" + hint
+		if m.notice != "" {
+			// A warm-up press (p/t before any snapshot) answers here: the
+			// frame has no footer, so without this the notice would be
+			// set on a screen that cannot show it.
+			plain += " · " + m.notice
+		}
 		if m.cfg.Plain {
 			return "\n  " + plain
 		}
 		// Same glyph the probe panel uses for work in progress: the status
 		// vocabulary stays monochrome terminal glyphs, no color emoji.
-		return "\n  " + wrap(fgRun(cYellow), "● "+plain) // styleWarn run, memoized
+		line := wrap(fgRun(cYellow), "● "+plain) // styleWarn run, memoized
+		if m.w > 0 {
+			line = clip(line, m.w-3)
+		}
+		return "\n  " + line
 	}
 	// Account the agent feed once, before any consumer reads it.
 	m.account()

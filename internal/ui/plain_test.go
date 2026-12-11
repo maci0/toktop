@@ -253,7 +253,7 @@ func TestPlainFrameAgentsOnly(t *testing.T) {
 	}
 	out := PlainTextFrame(Config{Version: "t"}, snap)
 	for _, want := range []string{
-		"AGENTS", "codex", "live", "AGENT FEED", "--add URL attaches one",
+		"AGENTS", "codex", "live", "AGENT FEED", "agents only; no engines attached",
 		"out ", "tok/s", "output ", "prompt ",
 	} {
 		if !strings.Contains(out, want) {
