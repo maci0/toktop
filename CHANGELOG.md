@@ -67,6 +67,16 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   fails every bounded read of the agent: the retries read casts the sequence
   and drops a row with no usable one, so the well-formed events beside it
   still count.
+- A release cut (`make release`, `make test-dist`) now refuses a pinned
+  build input spelled on the make command line (`GOEXPERIMENT=loopvar`,
+  `GOFLAGS=...`, `GOTOOLCHAIN=...` and the rest of the pinned set): that
+  spelling overrode the Makefile's pins, reached the compiler, and changed
+  the shipped bytes while the buildinfo manifest went on recording the
+  pinned values, so the published bytes matched no recorded build.
+  `make build` still accepts the spelling for a debugging loop. The
+  manifest's `dirty:` line also reads `unknown` instead of `false` when
+  there is no git checkout to ask, so a source-export build no longer
+  claims a clean tree nothing checked.
 - `make bench` and `make test-alloc` now refuse a `GOFLAGS` spelled on the
   make command line: it overrode the Makefile's empty `GOFLAGS` export and
   reached the compiler, so `-gcflags` could deoptimize a benchmark figure

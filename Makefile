@@ -477,6 +477,102 @@ race_flag = $(if $(filter 0,$(RACE)),,-race )
 # keeps accepting it, since a debugging loop may legitimately want it and no
 # figure rides on those runs.
 GOFLAGS_FROM_CMDLINE := $(if $(filter command line,$(origin GOFLAGS)),1,)
+# The same command-line override, for every other pinned build input the
+# exports above clear (GOTOOLCHAIN, GOAMD64/GOARM64, GOFIPS140, GOEXPERIMENT,
+# GODEBUG, CGO_ENABLED, GOWORK, GOENV, the CGO_* flag variables, GOPRIVATE
+# and friends, GOSUMDB/GOPROXY, LC_ALL/TZ and the tar/gzip environment). A
+# value spelled on the make command line beats the Makefile's assignment and
+# reaches the go command, yet buildinfo records the pinned values, so a
+# `make release GOEXPERIMENT=loopvar` (or GOFLAGS=-gcflags=...) publishes
+# bytes that match no recorded build (measured: a different sha256 from the
+# pinned build, with `-buildid=` still suppressing the linker's own stamp).
+# The release path (test-dist, which buildinfo, checksums and the release
+# job all reach through) refuses that spelling by origin; a debugging loop
+# may still pass one to `make build`. GOTOOLCHAIN is read at parse time,
+# before this list is defined, so a command-line GOTOOLCHAIN takes effect
+# before any recipe can refuse it; it is included here so the refusal still
+# names it (a release cut under a different toolchain is refused, never
+# silently recorded against the pinned one).
+PINNED_FROM_CMDLINE :=
+ifneq ($(filter command line,$(origin GOTOOLCHAIN)),)
+PINNED_FROM_CMDLINE += GOTOOLCHAIN
+endif
+ifneq ($(filter command line,$(origin GOAMD64)),)
+PINNED_FROM_CMDLINE += GOAMD64
+endif
+ifneq ($(filter command line,$(origin GOARM64)),)
+PINNED_FROM_CMDLINE += GOARM64
+endif
+ifneq ($(filter command line,$(origin GOFIPS140)),)
+PINNED_FROM_CMDLINE += GOFIPS140
+endif
+ifneq ($(filter command line,$(origin GOEXPERIMENT)),)
+PINNED_FROM_CMDLINE += GOEXPERIMENT
+endif
+ifneq ($(filter command line,$(origin GODEBUG)),)
+PINNED_FROM_CMDLINE += GODEBUG
+endif
+ifneq ($(filter command line,$(origin CGO_ENABLED)),)
+PINNED_FROM_CMDLINE += CGO_ENABLED
+endif
+ifneq ($(filter command line,$(origin GOWORK)),)
+PINNED_FROM_CMDLINE += GOWORK
+endif
+ifneq ($(filter command line,$(origin GOENV)),)
+PINNED_FROM_CMDLINE += GOENV
+endif
+ifneq ($(filter command line,$(origin CGO_CFLAGS)),)
+PINNED_FROM_CMDLINE += CGO_CFLAGS
+endif
+ifneq ($(filter command line,$(origin CGO_CPPFLAGS)),)
+PINNED_FROM_CMDLINE += CGO_CPPFLAGS
+endif
+ifneq ($(filter command line,$(origin CGO_LDFLAGS)),)
+PINNED_FROM_CMDLINE += CGO_LDFLAGS
+endif
+ifneq ($(filter command line,$(origin CGO_CXXFLAGS)),)
+PINNED_FROM_CMDLINE += CGO_CXXFLAGS
+endif
+ifneq ($(filter command line,$(origin GOPRIVATE)),)
+PINNED_FROM_CMDLINE += GOPRIVATE
+endif
+ifneq ($(filter command line,$(origin GONOSUMDB)),)
+PINNED_FROM_CMDLINE += GONOSUMDB
+endif
+ifneq ($(filter command line,$(origin GONOPROXY)),)
+PINNED_FROM_CMDLINE += GONOPROXY
+endif
+ifneq ($(filter command line,$(origin GOINSECURE)),)
+PINNED_FROM_CMDLINE += GOINSECURE
+endif
+ifneq ($(filter command line,$(origin GOSUMDB)),)
+PINNED_FROM_CMDLINE += GOSUMDB
+endif
+ifneq ($(filter command line,$(origin GOPROXY)),)
+PINNED_FROM_CMDLINE += GOPROXY
+endif
+ifneq ($(filter command line,$(origin LC_ALL)),)
+PINNED_FROM_CMDLINE += LC_ALL
+endif
+ifneq ($(filter command line,$(origin TZ)),)
+PINNED_FROM_CMDLINE += TZ
+endif
+ifneq ($(filter command line,$(origin GZIP)),)
+PINNED_FROM_CMDLINE += GZIP
+endif
+ifneq ($(filter command line,$(origin TAR_OPTIONS)),)
+PINNED_FROM_CMDLINE += TAR_OPTIONS
+endif
+ifneq ($(filter command line,$(origin POSIXLY_CORRECT)),)
+PINNED_FROM_CMDLINE += POSIXLY_CORRECT
+endif
+ifneq ($(filter command line,$(origin GOFLAGS)),)
+PINNED_FROM_CMDLINE += GOFLAGS
+endif
+# The refusal itself, named once: test-dist runs it before a single artifact
+# is written, so no platform build spends the cross-build on a cut that
+# would be refused at the publish step.
+CHECK_PINNED = if [ -n "$(PINNED_FROM_CMDLINE)" ]; then echo "make: pinned build inputs spelled on the make command line ($(PINNED_FROM_CMDLINE)) override the Makefile's pins and reach the compiler, yet buildinfo would record the pinned values, so the shipped bytes would match no recorded build; drop them (an ambient shell value is cleared by the Makefile, a command-line one is not)" >&2; exit 1; fi
 # Lower bound for the targets that install the Python tool env
 # (`make scripts-check`, `make check-yaml`), read from the uv line of
 # .tool-versions. That file is what CI installs (setup-uv version-file), so one
@@ -2728,6 +2824,7 @@ checksums: sbom buildinfo licenses license ## checksum the dist/ binaries into a
 .PHONY: test-dist
 test-dist: dist-clean ## build every release platform without packaging
 	@$(CHECK_VERSION)
+	@$(CHECK_PINNED)
 	@mkdir -p $(DIST)
 	@rm -f $(DIST)/$(BINARY)_*
 # One go build per platform, and the platforms are independent: six different
@@ -2795,6 +2892,12 @@ host-dist: ## print the path of this host's VERSION artifact in dist/
 # Named to match the toktop_* glob, so it lands in checksums.txt too.
 # dist-clean is reached through test-dist, which depends on it, so the sweep
 # cannot run beside the cross-build that fills dist/ again.
+# `dirty:` names three states, not two: true when a git checkout reports
+# changes, false when one reports none, and unknown when there is no git
+# checkout to ask (a source export). The old shell capture read a failed
+# `git status` as empty output and recorded false, so a VERSION=dev export
+# build claimed a clean tree nothing had checked, against the `commit:
+# unknown` line beside it.
 .PHONY: buildinfo
 buildinfo: test-dist ## record the toolchain, commit, and flags behind dist/ into a manifest
 	@mkdir -p $(DIST)
@@ -2803,7 +2906,7 @@ buildinfo: test-dist ## record the toolchain, commit, and flags behind dist/ int
 		echo "version: $(VERSION)"; \
 		echo "module: $$($(GO) list -m)"; \
 		echo "commit: $(shell env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_COMMON_DIR -u GIT_NAMESPACE -u GIT_PREFIX git rev-parse HEAD 2>/dev/null || echo unknown)"; \
-		echo "dirty: $(shell test -n "$$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_COMMON_DIR -u GIT_NAMESPACE -u GIT_PREFIX git status --porcelain 2>/dev/null)" && echo true || echo false)"; \
+		echo "dirty: $(shell if env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_COMMON_DIR -u GIT_NAMESPACE -u GIT_PREFIX git rev-parse HEAD >/dev/null 2>&1; then if [ -n "$$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_COMMON_DIR -u GIT_NAMESPACE -u GIT_PREFIX git status --porcelain 2>/dev/null)" ]; then echo true; else echo false; fi; else echo unknown; fi)"; \
 		echo "source_date_epoch: $(SOURCE_DATE_EPOCH)"; \
 		echo "go: $$($(GO) env GOVERSION)"; \
 		echo "gotoolchain: $(GOTOOLCHAIN)"; \
