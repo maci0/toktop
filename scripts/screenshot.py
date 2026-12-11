@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
 if TYPE_CHECKING:
+    from PIL import Image as PILImage
     from PIL.ImageDraw import ImageDraw
     from PIL.ImageFont import FreeTypeFont
     from pyte import Screen
@@ -566,13 +567,17 @@ def render(src: str, out: str, scale: int, cols: int, rows: int) -> None:
     draw = ImageDraw.Draw(img)
     _draw_cells(screen, (rows, cols, cell_w, cell_h), draw, faces, (font, font_bold))
 
+    _save_image(img, out)
+    print(f"{out}: {img.width}x{img.height} from {cols}x{rows} cells")
+    record_faces(font_path, font_bold_path, faces, fallback_paths, fallbacks)
+
+
+def _save_image(img: PILImage.Image, out: str) -> None:
     try:
         img.save(out)
     except OSError as e:
         print(f"screenshot.py: {out}: {e}", file=sys.stderr)
         raise SystemExit(1) from e
-    print(f"{out}: {img.width}x{img.height} from {cols}x{rows} cells")
-    record_faces(font_path, font_bold_path, faces, fallback_paths, fallbacks)
 
 
 def _is_blank(cell: Char) -> bool:
@@ -623,7 +628,6 @@ def _draw_cells(
                 anchor="mm",
             )
             x += 1
-
 
 def record_faces(
     font_path: str,

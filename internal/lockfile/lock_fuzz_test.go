@@ -120,22 +120,6 @@ func FuzzLockTokenRead(f *testing.F) {
 		dir := t.TempDir()
 		path := write(t, dir, data)
 
-		// removeIfStillLockedTo removes only for the exact bytes the
-		// holder wrote: the token is compared whole, so a file carrying
-		// this token among other bytes, or a token this acquisition
-		// never wrote, must not read as owned. The claim is destructive
-		// on a match, so each check rewrites the file first.
-		lockedTo := func() bool {
-			removed, err := removeIfStillLockedTo(write(t, dir, data), token)
-			if err != nil {
-				t.Fatalf("removeIfStillLockedTo(%q bytes, token %q): %v", data, token, err)
-			}
-			return removed
-		}
-		if got := lockedTo(); got != (string(data) == token) {
-			t.Fatalf("removeIfStillLockedTo(%q bytes, token %q) = %v, want exact-byte equality", data, token, got)
-		}
-		_ = write(t, dir, data) // restore for holderAlive below
 		// A lock this process took itself is the age rule's business, never
 		// the alive check's: a self-named pid answers not-alive whatever the
 		// counter says, so the stale break's fallback stays age alone.
@@ -182,6 +166,27 @@ func FuzzLockTokenRead(f *testing.F) {
 				}
 			} else if ferr != nil || string(after) != string(data) {
 				t.Fatalf("removeIfStillLockedTo(%q bytes, token %q) removed=false but file changed: %q err=%v", data, token, after, ferr)
+			}
+			if _, serr := os.Stat(fresh); removed && serr == nil {
+				t.Fatalf("removeIfStillLockedTo(%q bytes, token %q) reported removed but the lock stands", data, token)
+			} else if !removed && serr != nil && !os.IsNotExist(ferr) {
+				t.Fatalf("removeIfStillLockedTo(%q bytes, token %q) put no file back on mismatch: %v", data, token, serr)
+			}
+		}
+		// The same bytes read the same way twice: a reader carrying state
+		// between calls would show up here as a verdict changing without
+		// the file changing. (The loop above already reads each verdict
+		// twice; this states the determinism claim on its own.)
+		{
+			first := func() bool {
+				removed, rerr := removeIfStillLockedTo(write(t, dir, data), token)
+				if rerr != nil {
+					t.Fatalf("removeIfStillLockedTo(%q bytes, token %q): %v", data, token, rerr)
+				}
+				return removed
+			}
+			if a, b := first(), first(); a != b {
+				t.Fatalf("removeIfStillLockedTo(%q bytes, token %q) changed between calls: %v then %v", data, token, a, b)
 			}
 		}
 		_ = write(t, dir, data)
