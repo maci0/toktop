@@ -1122,7 +1122,20 @@ endef
 # benchmark that skips itself, an empty sub-benchmark table, or a build tag
 # that drops a case from one half exits 0 from `go test` having measured
 # less than the run claimed, and only the printed lines say so. The count
-# uses `grep -c` in a command substitution under `set -o pipefail` (POSIX
+# of cases compared against is the 1x run's own deduped total, never the
+# list count or the raw line count alone: a benchmark whose body always
+# skips itself prints no line in either run and drops out of its own
+# calibration, and the deduped total (`subs` plus the plain names left
+# after dropping every parent of a sub-benchmark) counts a parent once
+# however many sub-benchmarks it yields, so on a package whose one parent
+# carries two sub-benchmarks an always-skip plus that parent's two cases
+# sums to the same total as a clean run, which is how an always-skip
+# passed here. The listed names are the other half: every listed
+# top-level name yields itself or at least one sub-benchmark, so a clean
+# run's result lines name at least as many distinct top-level benchmarks
+# as the list named, and fewer means a listed benchmark printed nothing
+# in either run. The count uses `grep -c` in a command substitution under
+# `set -o pipefail` (POSIX
 # test runners have no pipefail; the recipe shell is the host's, and a
 # `go test` failure must still fail the run rather than read as a short
 # count), and a zero count prints 0 rather than failing grep, so the
@@ -1144,8 +1157,10 @@ bench: ## run benchmarks in the shipped (optimized, no -race) mode: [PKG=./...] 
 	@if [ "$(RACE)" = "0" ]; then echo "make bench: RACE=0 selects nothing here; benchmarks always run uninstrumented (optimized), so drop RACE" >&2; exit 1; fi
 	@if [ -n "$(GOFLAGS_FROM_CMDLINE)" ]; then echo "make bench: GOFLAGS on the make command line selects the build here and can deoptimize or instrument the measured code (-gcflags, -race), so the figure would read against optimized runs as if it were the code slowing down; drop GOFLAGS (the Makefile clears it so no ambient value reaches the figure either)" >&2; exit 1; fi
 	@listed=$$($(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -list "$(or $(BENCH),.)" "$(or $(PKG),./...)" 2>/dev/null | grep -c '^Benchmark' || true); \
+	listed_names=$$( $(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -list "$(or $(BENCH),.)" "$(or $(PKG),./...)" 2>/dev/null | grep '^Benchmark' || true); \
 	untagged_listed=$$listed; \
-	if [ -z "$(TESTTAGS)" ] && [ "$$listed" = "0" ]; then listed=$$($(GO) test -mod=readonly $(GOTAGS) -list "$(or $(BENCH),.)" "$(PKG)" 2>/dev/null | grep -c '^Benchmark' || true); fi; \
+	untagged_names=$$listed_names; \
+	if [ -z "$(TESTTAGS)" ] && [ "$$listed" = "0" ]; then listed=$$($(GO) test -mod=readonly $(GOTAGS) -list "$(or $(BENCH),.)" "$(PKG)" 2>/dev/null | grep -c '^Benchmark' || true); listed_names=$$( $(GO) test -mod=readonly $(GOTAGS) -list "$(or $(BENCH),.)" "$(PKG)" 2>/dev/null | grep '^Benchmark' || true); fi; \
 	if [ -n "$(BENCH)" ] && [ "$$listed" = "0" ]; then \
 		echo "make bench: no benchmark in $(or $(PKG),./...) matches BENCH=$(BENCH); the run would report success without measuring anything" >&2; \
 		echo "  list the names with: $(GO) test -mod=readonly -tags \"$(strip $(TESTTAGS) $(ZONE_TAG))\" -list 'Benchmark.*' $(or $(PKG),./...)" >&2; \
@@ -1155,15 +1170,23 @@ bench: ## run benchmarks in the shipped (optimized, no -race) mode: [PKG=./...] 
 	out=$$(CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -run '^$$' -bench "$(or $(BENCH),.)" -benchtime "$(or $(BENCHTIME),1s)" $(if $(filter 1,$(BENCHMEM)),-benchmem )"$(or $(PKG),./...)" 2>&1) || { printf '%s\n' "$$out"; exit 1; }; \
 	expected=$$(CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -run '^$$' -bench "$(or $(BENCH),.)" -benchtime=1x "$(or $(PKG),./...)" 2>/dev/null | awk '/^Benchmark.*ns\/op/{n=$$1; sub(/-[0-9]+$$/,"",n); if(index(n,"/")){split(n,a,"/"); par[a[1]]=1; subs++} else plain[n]=1} END{c=subs; for(p in plain) if(!(p in par)) c++; print c+0}' || true); \
 	if [ -z "$$expected" ] || [ "$$expected" = "0" ]; then expected=$$listed; fi; \
+	if [ "$$expected" -lt "$$listed" ]; then expected=$$listed; fi; \
 	printf '%s\n' "$$out"; \
 	got=$$(printf '%s\n' "$$out" | awk '/^Benchmark.*ns\/op/{n=$$1; sub(/-[0-9]+$$/,"",n); if(index(n,"/")){split(n,a,"/"); par[a[1]]=1; subs++} else plain[n]=1} END{c=subs; for(p in plain) if(!(p in par)) c++; print c+0}' || true); \
+	raw_got=$$(printf '%s\n' "$$out" | awk '/^Benchmark.*ns\/op/{n=$$1; sub(/-[0-9]+$$/,"",n); split(n,a,"/"); par[a[1]]=1} END{c=0; for(p in par) c++; print c+0}' || true); \
 	if [ "$$expected" = "0" ] && [ -z "$(BOTH_HALVES)" ]; then \
 		echo "make bench: no benchmark in $(or $(PKG),./...) matches BENCH=$(or $(BENCH),.); the run measured nothing and go test still exits 0" >&2; \
 		echo "  list them with: $(GO) test -mod=readonly -tags \"$(strip $(TESTTAGS) $(ZONE_TAG))\" -list 'Benchmark.*' $(or $(PKG),./...)" >&2; \
 		exit 1; \
 	fi; \
+	if [ "$$raw_got" -lt "$$listed" ] && ! { [ "$$untagged_listed" = "0" ] && [ -n "$(BOTH_HALVES)" ]; }; then \
+		echo "make bench: printed result lines for $$raw_got distinct benchmarks, but $$listed were listed; a benchmark that skipped itself or printed no line for a counted case reads as a full run from go test's exit alone" >&2; \
+		printf '%s\n' "$$listed_names" | sed 's/^/  listed: /' >&2; \
+		exit 1; \
+	fi; \
 	if [ "$$got" -lt "$$expected" ] && ! { [ "$$untagged_listed" = "0" ] && [ -n "$(BOTH_HALVES)" ]; }; then \
-		echo "make bench: printed $$got Benchmark result lines for $$expected cases ($$listed listed benchmarks plus their sub-benchmarks, counted by a 1x run); a benchmark that skipped itself or printed no line for a counted case reads as a full run from go test's exit alone" >&2; \
+		echo "make bench: printed $$got deduped totals for $$expected cases ($$listed listed benchmarks plus their sub-benchmarks, counted by a 1x run); a benchmark that skipped itself or printed no line for a counted case reads as a full run from go test's exit alone" >&2; \
+		printf '%s\n' "$$listed_names" | sed 's/^/  listed: /' >&2; \
 		exit 1; \
 	fi
 	@if [ -n "$(BOTH_HALVES)" ]; then \
@@ -1171,16 +1194,26 @@ bench: ## run benchmarks in the shipped (optimized, no -race) mode: [PKG=./...] 
 		set -o pipefail; \
 		out=$$(CGO_ENABLED=0 $(GO) test -mod=readonly $(GOTAGS) -run '^$$' -bench "$(or $(BENCH),.)" -benchtime "$(or $(BENCHTIME),1s)" $(if $(filter 1,$(BENCHMEM)),-benchmem )"$(PKG)" 2>&1) || { printf '%s\n' "$$out"; exit 1; }; \
 		tagged_expected=$$(CGO_ENABLED=0 $(GO) test -mod=readonly $(GOTAGS) -run '^$$' -bench "$(or $(BENCH),.)" -benchtime=1x "$(PKG)" 2>/dev/null | awk '/^Benchmark.*ns\/op/{n=$$1; sub(/-[0-9]+$$/,"",n); if(index(n,"/")){split(n,a,"/"); par[a[1]]=1; subs++} else plain[n]=1} END{c=subs; for(p in plain) if(!(p in par)) c++; print c+0}' || true); \
-		if [ -z "$$tagged_expected" ] || [ "$$tagged_expected" = "0" ]; then tagged_expected=$$($(GO) test -mod=readonly $(GOTAGS) -list "$(or $(BENCH),.)" "$(PKG)" 2>/dev/null | grep -c '^Benchmark' || true); fi; \
+		tagged_listed=$$($(GO) test -mod=readonly $(GOTAGS) -list "$(or $(BENCH),.)" "$(PKG)" 2>/dev/null | grep -c '^Benchmark' || true); \
+		tagged_names=$$( $(GO) test -mod=readonly $(GOTAGS) -list "$(or $(BENCH),.)" "$(PKG)" 2>/dev/null | grep '^Benchmark' || true); \
+		if [ -z "$$tagged_expected" ] || [ "$$tagged_expected" = "0" ]; then tagged_expected=$$tagged_listed; fi; \
+		if [ "$$tagged_expected" -lt "$$tagged_listed" ]; then tagged_expected=$$tagged_listed; fi; \
 		printf '%s\n' "$$out"; \
 		tagged=$$(printf '%s\n' "$$out" | awk '/^Benchmark.*ns\/op/{n=$$1; sub(/-[0-9]+$$/,"",n); if(index(n,"/")){split(n,a,"/"); par[a[1]]=1; subs++} else plain[n]=1} END{c=subs; for(p in plain) if(!(p in par)) c++; print c+0}' || true); \
+		raw_tagged=$$(printf '%s\n' "$$out" | awk '/^Benchmark.*ns\/op/{n=$$1; sub(/-[0-9]+$$/,"",n); split(n,a,"/"); par[a[1]]=1} END{c=0; for(p in par) c++; print c+0}' || true); \
 		if [ "$$tagged_expected" = "0" ]; then \
 			echo "make bench: the tagged half has no benchmark matching BENCH=$(or $(BENCH),.) in $(PKG); the run measured nothing and go test still exits 0" >&2; \
 			echo "  list them with: $(GO) test -mod=readonly $(GOTAGS) -list 'Benchmark.*' $(PKG)" >&2; \
 			exit 1; \
 		fi; \
+		if [ "$$raw_tagged" -lt "$$tagged_listed" ] && ! { [ "$$untagged_listed" = "0" ] && [ "$$expected" = "0" ]; }; then \
+			echo "make bench: the tagged half printed result lines for $$raw_tagged distinct benchmarks, but $$tagged_listed were listed; a case that printed no line for a counted case reads as a full run from go test's exit alone" >&2; \
+			printf '%s\n' "$$tagged_names" | sed 's/^/  listed (tagged): /' >&2; \
+			exit 1; \
+		fi; \
 		if [ "$$tagged" -lt "$$tagged_expected" ] && ! { [ "$$untagged_listed" = "0" ] && [ "$$expected" = "0" ]; }; then \
-			echo "make bench: the tagged half printed $$tagged Benchmark result lines for $$tagged_expected cases (listed benchmarks plus their sub-benchmarks, counted by a 1x run); a case that printed no line for a counted case reads as a full run from go test's exit alone" >&2; \
+			echo "make bench: the tagged half printed $$tagged deduped totals for $$tagged_expected cases (listed benchmarks plus their sub-benchmarks, counted by a 1x run); a case that printed no line for a counted case reads as a full run from go test's exit alone" >&2; \
+			printf '%s\n' "$$tagged_names" | sed 's/^/  listed (tagged): /' >&2; \
 			exit 1; \
 		fi; \
 	fi

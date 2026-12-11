@@ -94,3 +94,41 @@ func TestOrphanTagsGuardRefusesUnknownTagOnlyFile(t *testing.T) {
 		t.Errorf("refusal does not name the orphan file:\n%s", out)
 	}
 }
+
+// TestBenchGateRefusesAlwaysSkippingBenchmark plants a benchmark whose
+// body always skips itself and drives `make bench` over its package. The
+// skip prints no result line in either the figure run or the 1x
+// calibration run, so the calibration total drops it too; on a package
+// whose one parent carries two sub-benchmarks that drop plus the parent's
+// two cases once summed to the clean total and the run passed. The gate
+// must refuse by listing the planted name, and a clean run over the same
+// package (the probe removed) must still pass, so a gate that refuses
+// everything fails here too.
+func TestBenchGateRefusesAlwaysSkippingBenchmark(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skipf("make unavailable: %v", err)
+	}
+	probeName := "zzgateprobe_bench" + "_test.go"
+	probe := filepath.Join(moduleRoot, "internal", "ui", probeName)
+	if _, err := os.Stat(probe); err == nil {
+		t.Skip("gate probe path already exists; not overwriting it")
+	}
+	body := "// Copyright (C) 2026 Marcel W. Wysocki\n" +
+		"// SPDX-License-Identifier: MIT\n\npackage ui\n\nimport \"testing\"\n\n" +
+		"// BenchmarkZZGateProbeSkip always skips itself.\n" +
+		"func BenchmarkZZGateProbeSkip(b *testing.B) {\n" +
+		"\tb.Skip(\"gate probe: planted skip\")\n}\n"
+	if err := os.WriteFile(probe, []byte(body), 0o600); err != nil {
+		t.Skipf("cannot plant probe file: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Remove(probe) })
+	cmd := exec.Command("make", "--no-print-directory", "bench", "PKG=./internal/ui", "BENCHTIME=10x")
+	cmd.Dir = moduleRoot
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("make bench passed over an always-skipping benchmark; its figure run measured less than the list named:\n%s", out)
+	}
+	if !strings.Contains(string(out), "BenchmarkZZGateProbeSkip") {
+		t.Errorf("refusal does not name the skipping benchmark:\n%s", out)
+	}
+}
