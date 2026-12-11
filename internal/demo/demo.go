@@ -674,12 +674,6 @@ func (s *Source) snapshot(now time.Time) core.Snapshot {
 	return snap
 }
 
-// cloneDrivers detaches a Sys sample's driver map. maps.Clone(nil) is nil,
-// so this is the nil leg spelled out.
-func cloneDrivers(d map[string]string) map[string]string {
-	return maps.Clone(d)
-}
-
 // cloneSnapshot detaches a snapshot's slices and Sys so a cached copy cannot
 // be mutated through a returned one (and vice versa).
 func cloneSnapshot(snap core.Snapshot) core.Snapshot {
