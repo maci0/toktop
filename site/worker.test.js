@@ -2186,6 +2186,39 @@ test("image 404s from ASSETS are not cached as successes", async () => {
   }
 });
 
+test("asset-store error envelopes state their length on GET and HEAD alike", async () => {
+  const logs = captureLogs();
+  try {
+    const env = {
+      ASSETS: {
+        fetch: () => Promise.resolve(new Response("missing", { status: 404 })),
+      },
+    };
+    const get = await call({}, { path: "/dashboard.png", env });
+    const body = await get.text();
+    expect(body).toBe("not found\n");
+    // The envelope states its length from the same bytes it sends, so a
+    // client can size the reason without reading it first, as on the page,
+    // the icon and /health. A HEAD withholds the body but not the length:
+    // it reports the length of the answer the GET would have given.
+    expect(get.headers.get("content-length")).toBe(
+      String(new TextEncoder().encode(body).byteLength),
+    );
+    const head = await call({}, { path: "/dashboard.png", env, method: "HEAD" });
+    expect(head.status).toBe(404);
+    expect(head.headers.get("content-length")).toBe(get.headers.get("content-length"));
+    expect(await head.text()).toBe("");
+    // No asset binding answers through the same envelope, length included.
+    const unbound = await call({}, { path: "/dashboard.png" });
+    expect(unbound.status).toBe(404);
+    expect(unbound.headers.get("content-length")).toBe(
+      String(new TextEncoder().encode(await unbound.text()).byteLength),
+    );
+  } finally {
+    logs.restore();
+  }
+});
+
 test("an asset-store failure answers with the worker's own error envelope", async () => {
   const logs = captureLogs();
   try {
@@ -2711,6 +2744,13 @@ test("the site OpenAPI declares every served path and its statuses", () => {
   }
   expect(spec).toContain("IfModifiedSince");
   expect(spec).toContain("Last-Modified");
+  // HTTP-date headers (If-Modified-Since, Last-Modified) carry IMF-fixdate
+  // (RFC 9110), not the RFC 3339 date-time format the ingest spec uses for
+  // `ts`. Declaring date-time would tell a codegen client to send and
+  // expect RFC 3339 here, which the store answers against the HTTP-date
+  // it reads. Every such header is declared http-date instead.
+  expect(spec.match(/format: http-date/g)).toHaveLength(5);
+  expect(spec).not.toContain("format: date-time");
   // The page's 200 and HEAD carry the coding and the length of the body they
   // send, so a client reading headers directly knows what decoding and
   // byte count to expect; both are declared, with the coding tokens.

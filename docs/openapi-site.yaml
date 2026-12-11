@@ -391,12 +391,13 @@ components:
       in: header
       required: false
       description: |
-        Forwarded to the asset store on capture paths only, alongside
-        `If-None-Match`; the store's 304 rides back with its `Last-Modified`.
-        The page and icon answer `If-None-Match` alone.
+        An HTTP-date (IMF-fixdate, RFC 9110), forwarded to the asset store
+        on capture paths only, alongside `If-None-Match`; the store's 304
+        rides back with its `Last-Modified`. The page and icon answer
+        `If-None-Match` alone.
       schema:
         type: string
-        format: date-time
+        format: http-date
   responses:
     MethodNotAllowed:
       description: The path takes GET and HEAD only.
@@ -498,7 +499,7 @@ components:
               Last-Modified:
                 schema:
                   type: string
-                  format: date-time
+                  format: http-date
               Cache-Control:
                 schema:
                   type: string
@@ -529,7 +530,7 @@ components:
               Last-Modified:
                 schema:
                   type: string
-                  format: date-time
+                  format: http-date
               Cache-Control:
                 schema:
                   type: string
@@ -618,7 +619,7 @@ components:
               Last-Modified:
                 schema:
                   type: string
-                  format: date-time
+                  format: http-date
               Cache-Control:
                 schema:
                   type: string
@@ -636,7 +637,7 @@ components:
               Last-Modified:
                 schema:
                   type: string
-                  format: date-time
+                  format: http-date
               Cache-Control:
                 schema:
                   type: string
