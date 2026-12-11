@@ -341,13 +341,6 @@ func satSub(a, b int) int {
 	return a - b
 }
 
-// satAddSpan delegates to core.SatAddSpan: one saturating span sum, so a
-// transcript total and a summarized event total cannot drift apart on the
-// ceiling.
-func satAddSpan(a, b time.Duration) time.Duration {
-	return core.SatAddSpan(a, b)
-}
-
 // maxSaneSpan bounds an accumulated model-time span, the same ceiling the
-// event boundary applies to a single event: see satAddSpan.
+// event boundary applies to a single event.
 const maxSaneSpan = core.MaxEventSpan

@@ -668,7 +668,6 @@ func padTo(s string, w int) string {
 	return s
 }
 
-// padStart right-aligns s within w visible cells.
 func padStart(s string, w int) string {
 	if gap := w - widthOf(s); gap > 0 {
 		return spaces(gap) + s

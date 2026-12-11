@@ -45,11 +45,9 @@ func (c *Collector) RecordProbe(s core.ProbeSample) {
 // and from ProbeAll callers, while a test (or any caller adjusting the
 // cadence) writes it without that lock. A bare var puts a data race on the
 // wave gate — the very path meant to bound concurrent generations.
-var probeWaveGap atomic.Int64 // nanoseconds; see probeWaveGapValue
+var probeWaveGap atomic.Int64 // nanoseconds
 
 func init() { probeWaveGap.Store(int64(500 * time.Millisecond)) }
-
-func probeWaveGapValue() time.Duration { return time.Duration(probeWaveGap.Load()) }
 
 // probeWaveMax is how many backends one wave probes. probeWaveGap spaces
 // waves but never bounds their width: on a fleet of N backends a single tick
@@ -217,7 +215,7 @@ func (c *Collector) probeWave(cadenced bool) {
 		c.probeMu.Unlock()
 		return
 	}
-	if core.Age(now, c.lastProbeWave) < probeWaveGapValue() {
+	if core.Age(now, c.lastProbeWave) < time.Duration(probeWaveGap.Load()) {
 		c.probeMu.Unlock()
 		return
 	}

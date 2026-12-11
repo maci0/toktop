@@ -208,25 +208,23 @@ func TestSatAdd64Saturates(t *testing.T) {
 }
 
 func TestSatAddSpanSaturates(t *testing.T) {
-	if got := satAddSpan(3*time.Second, 4*time.Second); got != 7*time.Second {
-		t.Fatalf("satAddSpan(3s, 4s) = %v", got)
-	}
-	// A single grok record may carry close to the whole int64 nanosecond
-	// range, so the pair summed with a plain + wrapped negative and the
-	// sample reported a negative span for work it had counted.
-	if got := satAddSpan(math.MaxInt64, 4*time.Second); got != maxSaneSpan {
-		t.Fatalf("satAddSpan past maxSaneSpan = %v, want %v", got, maxSaneSpan)
-	}
-	if got := satAddSpan(maxSaneSpan-1, 10*time.Second); got != maxSaneSpan {
-		t.Fatalf("satAddSpan crossing the ceiling = %v, want %v", got, maxSaneSpan)
-	}
-	// A negative or zero operand is dropped, not summed into the result, so a
-	// corrupt span cannot subtract model time that was already accumulated.
-	if got := satAddSpan(5*time.Second, -time.Hour); got != 5*time.Second {
-		t.Fatalf("satAddSpan with a negative operand = %v, want 5s", got)
-	}
-	if got := satAddSpan(0, 0); got != 0 {
-		t.Fatalf("satAddSpan(0, 0) = %v, want 0", got)
+	for _, tc := range []struct {
+		a, b, want time.Duration
+	}{
+		{3 * time.Second, 4 * time.Second, 7 * time.Second},
+		// A single grok record may carry close to the whole int64
+		// nanosecond range: a plain + wrapped negative, and the sample
+		// reported a negative span for work it had counted.
+		{math.MaxInt64, 4 * time.Second, maxSaneSpan},
+		{maxSaneSpan - 1, 10 * time.Second, maxSaneSpan},
+		// A negative or zero operand is dropped, not summed, so a corrupt
+		// span cannot subtract model time already accumulated.
+		{5 * time.Second, -time.Hour, 5 * time.Second},
+		{0, 0, 0},
+	} {
+		if got := core.SatAddSpan(tc.a, tc.b); got != tc.want {
+			t.Errorf("SatAddSpan(%v, %v) = %v, want %v", tc.a, tc.b, got, tc.want)
+		}
 	}
 }
 

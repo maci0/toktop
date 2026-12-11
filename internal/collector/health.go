@@ -156,7 +156,7 @@ func (c *Collector) providerSnapshot(p provider.Provider, r result, now time.Tim
 		// the previous poll. Emptied without a line: a failed poll has its
 		// own outage line, and a recovery from one already says the engine
 		// came back.
-		if r.took < slowPollThresholdValue() {
+		if r.took < time.Duration(slowPollThreshold.Load()) {
 			if since, ok := c.slow[key]; ok {
 				delete(c.slow, key)
 				changes = append(changes, healthChange{p: p, kind: changeFast, since: since, heldFor: core.Age(now, since)})
@@ -312,11 +312,9 @@ type healthChange struct {
 // healthy, since a slow answer and a fast one are the same green. An atomic
 // so tests can shrink it instead of sleeping past the real one while the
 // emit loop reads it under c.mu from its own goroutine.
-var slowPollThreshold atomic.Int64 // nanoseconds; see slowPollThresholdValue
+var slowPollThreshold atomic.Int64 // nanoseconds
 
 func init() { slowPollThreshold.Store(int64(provider.PollTimeout / 2)) }
-
-func slowPollThresholdValue() time.Duration { return time.Duration(slowPollThreshold.Load()) }
 
 // logChanges writes one audit line per engine in a boundary bucket. The
 // transitions are already deduplicated in emit, so a fleet of engines that is
