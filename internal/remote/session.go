@@ -204,6 +204,14 @@ func (c *Client) openSession(ctx context.Context) (*ssh.Session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	// A Client with no conn (a zero value, or one whose Connect failed
+	// partway) has nothing to open a session on. Without this guard the
+	// parked NewSession below dereferences a nil *ssh.Client on its own
+	// goroutine, which no caller's recover can catch, and takes the
+	// process down. Report it as the closed connection it is.
+	if c.conn == nil {
+		return nil, net.ErrClosed
+	}
 	// The outcome travels back on a channel rather than through captured
 	// variables: a shared sess/err pair is still being written by the parked
 	// open when the timeout or cancel arms, and reading it there races the

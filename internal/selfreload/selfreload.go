@@ -6,8 +6,11 @@ package selfreload
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
+	"runtime/debug"
 	"time"
 
 	"github.com/maci0/toktop/internal/core"
@@ -30,6 +33,24 @@ type identity struct {
 // operator sees that the reload is off instead of a dashboard that just never
 // refreshes.
 func Watch(ctx context.Context, exePath string, interval time.Duration, onChange func()) {
+	// A panic in onChange (or in statIdentity) kills this goroutine, and
+	// Watch runs on its own goroutine from main, so one bad replacement
+	// check takes the whole process down with only a runtime trace under
+	// the alt screen. Recover and audit it like core.TickWith and the
+	// agent watcher do, then let the loop end: hot reload is off, but the
+	// dashboard keeps running the old image. ErrAbortHandler is
+	// re-panicked for the net/http contract, as in TickWith.
+	defer func() {
+		if recov := recover(); recov != nil {
+			if recov == http.ErrAbortHandler {
+				panic(recov)
+			}
+			audit().Error("toktop: hot reload watcher panic",
+				"path", logcfg.Field(core.RedactHome(exePath), logcfg.FieldCap),
+				"error", logcfg.RedactedField(fmt.Sprintf("panic: %v", recov), logcfg.FieldCap),
+				"stack", logcfg.Field(core.RedactHome(string(debug.Stack())), 2048))
+		}
+	}()
 	if interval <= 0 {
 		interval = time.Second
 	}

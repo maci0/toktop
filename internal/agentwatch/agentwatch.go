@@ -25,8 +25,11 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
+	"net/http"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -206,11 +209,31 @@ var errRunInProgress = errors.New("agentwatch: already running")
 //
 // The claim is released when the loop returns, so a restart after a finished
 // run is unaffected: what is refused is a second live loop, not a second run.
-func (w *Watcher) Run(ctx context.Context) error {
+func (w *Watcher) Run(ctx context.Context) (err error) {
 	if !w.claimRun() {
 		return errRunInProgress
 	}
 	defer w.releaseRun()
+	// Run runs on its own goroutine from main's watcher launch, so a panic
+	// in a discovery pass takes the whole process down with only a
+	// runtime trace under the alt screen, and stopAll never runs to close
+	// the trackers. Recover and audit it like core.TickWith does, report it
+	// through the same error sink a refused second Run uses, and return
+	// it: the caller (main) already feeds Run's error to the dashboard.
+	// ErrAbortHandler is re-panicked for the net/http contract, as in
+	// TickWith.
+	defer func() {
+		if recov := recover(); recov != nil {
+			if recov == http.ErrAbortHandler {
+				panic(recov)
+			}
+			perr := fmt.Errorf("agentwatch: panic: %v", recov)
+			audit().Error("toktop: agent watcher panic",
+				"error", logcfg.RedactedField(perr.Error(), logcfg.FieldCap),
+				"stack", logcfg.Field(core.RedactHome(string(debug.Stack())), 2048))
+			err = perr
+		}
+	}()
 	if w.discoverEvery <= 0 {
 		w.discoverEvery = defaultDiscoverEvery
 	}

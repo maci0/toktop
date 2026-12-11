@@ -3,7 +3,10 @@ package remote
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
+	"net/http"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -203,6 +206,20 @@ func (s *Stats) Run(ctx context.Context, every time.Duration) error {
 		case <-ctx.Done():
 			return nil
 		case <-lost:
+			// The loop ends here for good: past a drop every poll fails,
+			// so continuing would only burn a round trip on a corpse.
+			// If polls were already failing, say the polling itself
+			// ended, so the outage line pair closes instead of leaving
+			// "poll failed" as the last word with no end to it. A drop
+			// with no outstanding failure is the ssh-loss line's job.
+			s.mu.Lock()
+			failed := s.failedPolls
+			s.mu.Unlock()
+			if failed > 0 && s.Client != nil {
+				audit().Warn("toktop: remote vitals polling ended",
+					"target", logcfg.RedactedField(s.Client.Target.LogHost(), logcfg.FieldCap),
+					"failed_polls", failed)
+			}
 			return nil
 		case <-t.C():
 			s.poll(ctx)
@@ -259,6 +276,40 @@ func (s *Stats) pacer() core.Pacer {
 }
 
 func (s *Stats) poll(ctx context.Context) {
+	// Run polls on its own goroutine (attachRemote), so a panic in the
+	// vitals script run or the parse takes the whole process down with
+	// only a runtime trace under the alt screen. Recover and audit it
+	// like core.TickWith does, and count it as a failed poll so the
+	// outage latch and the frame both name the target. The loop then
+	// continues: a transient parse fault must not end remote vitals for
+	// the rest of the run. ErrAbortHandler is re-panicked for the
+	// net/http contract, as in TickWith.
+	defer func() {
+		if recov := recover(); recov != nil {
+			if recov == http.ErrAbortHandler {
+				panic(recov)
+			}
+			target := ""
+			if s.Client != nil {
+				target = s.Client.Target.LogHost()
+			}
+			audit().Error("toktop: remote vitals poll panic",
+				"target", logcfg.RedactedField(target, logcfg.FieldCap),
+				"error", logcfg.RedactedField(fmt.Sprintf("panic: %v", recov), logcfg.FieldCap),
+				"stack", logcfg.Field(core.RedactHome(string(debug.Stack())), 2048))
+			// A panic from the parse under s.mu would deadlock here on
+			// the same mutex, so only latch the outage when the lock is
+			// free; the audit line above already recorded the failure.
+			if s.mu.TryLock() {
+				s.failedPolls++
+				if s.failedPolls == 1 {
+					s.failedSince = s.instant()
+				}
+				s.err = "remote vitals poll panic"
+				s.mu.Unlock()
+			}
+		}
+	}()
 	if s.Client == nil {
 		return
 	}
@@ -313,10 +364,21 @@ func (s *Stats) poll(ctx context.Context) {
 		failedPolls = s.failedPolls
 		outage = core.Age(s.instant(), s.failedSince).Round(time.Second)
 	}
+	// Parse into a temp and swap under the lock, rather than parsing in
+	// place: the parse indexes peer-supplied fields, and a panic mid-parse
+	// with the lock held would deadlock the recover above on the same mu
+	// (and leave s.last half-mutated for Merge to publish). The outage
+	// latch clears only once the swap lands, so a panicking parse is
+	// counted by the recover instead of clearing the failure it follows.
+	parsed := s.last
+	s.mu.Unlock()
+	loadsValid := parseVitals(out, &parsed)
+	parsed.RemoteHost = s.Client.Target.Host
+	s.mu.Lock()
 	s.failedPolls = 0
 	s.err = ""
-	s.loadsValid = parseVitals(out, &s.last)
-	s.last.RemoteHost = s.Client.Target.Host
+	s.loadsValid = loadsValid
+	s.last = parsed
 	s.at = s.instant()
 	s.mu.Unlock()
 	if recovered {

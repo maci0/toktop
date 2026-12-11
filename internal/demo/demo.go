@@ -7,9 +7,11 @@ package demo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"math/rand/v2"
+	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -237,11 +239,25 @@ var errRunInProgress = errors.New("demo: already running")
 //
 // The claim is released when the loop returns, so a restart after a finished
 // run is unaffected: what is refused is a second live loop, not a second run.
-func (s *Source) Run(ctx context.Context, ch chan<- core.Snapshot) error {
+func (s *Source) Run(ctx context.Context, ch chan<- core.Snapshot) (err error) {
 	if !s.claimRun() {
 		return errRunInProgress
 	}
 	defer s.releaseRun()
+	// Run runs on its own goroutine from main (demo mode), and main turns
+	// a returned error into an audited feed failure. A panic in a step
+	// would bypass that path and take the process down with only a
+	// runtime trace, so recover it into the same error return instead.
+	// ErrAbortHandler is re-panicked for the net/http contract, as in
+	// core.TickWith.
+	defer func() {
+		if recov := recover(); recov != nil {
+			if recov == http.ErrAbortHandler {
+				panic(recov)
+			}
+			err = fmt.Errorf("demo: panic: %v", recov)
+		}
+	}()
 	tick := s.pacer().New(s.interval)
 	defer tick.Stop()
 	now := s.Now()
