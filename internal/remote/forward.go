@@ -87,6 +87,15 @@ func (c *Client) Forward(rports []int) (map[int]int, error) {
 		}
 		l, err := listenEphemeralAvoiding(rports, out)
 		if err != nil {
+			// A partial bind returns the ports it did get and nil, so
+			// this is the only record of why the missing one has no
+			// listener: naming it here keeps the caller's missing-port
+			// line from standing alone without the bind failure.
+			audit().Warn("toktop: ssh forward bind failed",
+				"target", logcfg.RedactedField(c.Target.LogHost(), logcfg.FieldCap),
+				"port", c.Target.Port,
+				"forwarded_port", rp,
+				"error", logcfg.RedactedField(c.Target.RedactUser(err.Error()), logcfg.FieldCap))
 			lastErr = err
 			continue
 		}
@@ -238,9 +247,13 @@ func (c *Client) relay(l net.Listener, rport int) {
 				_, cerr := io.Copy(local, remote)
 				piped <- cerr
 			}()
-			// Only the copy that ends first names the forward. Its peer is
-			// stopped by the half-closes below and reports the error those
-			// closes caused, which is not a failure of the forward.
+			// The copy that ends first names the forward when it failed.
+			// Its peer is stopped by the half-closes below and normally
+			// reports the error those closes caused, which is not a
+			// failure of the forward. A clean first end (EOF) reverse
+			// that: the second copy is the only one that can report a
+			// read failure on the other direction, and discarding it
+			// would close the local socket with the reason lost.
 			first := <-piped
 			if !halfClose(local) || !halfClose(remote) {
 				// No half-close on this conn type, so the peer copy stays
@@ -250,9 +263,11 @@ func (c *Client) relay(l net.Listener, rport int) {
 				local.Close()
 				remote.Close()
 			}
-			<-piped
+			second := <-piped
 			if first != nil {
 				c.auditForwardFailure(rport, first, 0)
+			} else if second != nil {
+				c.auditForwardFailure(rport, second, 0)
 			}
 		}(local)
 	}
