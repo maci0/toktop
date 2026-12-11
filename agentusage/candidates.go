@@ -353,7 +353,13 @@ func listTranscripts(root string, suffixes []string, cutoff, now time.Time, forc
 		rootListMu.Lock()
 		pruneRootListsLocked(now, rescanEvery)
 		c := rootLists[key]
-		if !force && c.walk == nil && !c.at.IsZero() && core.Age(now, c.at) < rescanEvery {
+		// A stamp ahead of now is not a fresh listing on this caller's clock: the
+		// shared cache outlives any one watcher, and a listing stamped by a
+		// wall-clock watcher is in the future to a caller on an injected
+		// (replay) clock. core.Age floors the negative difference to zero, which
+		// would serve that listing forever; treat a future stamp as expired and
+		// re-walk under this caller's clock.
+		if !force && c.walk == nil && !c.at.IsZero() && !c.at.After(now) && core.Age(now, c.at) < rescanEvery {
 			out := append([]string(nil), c.files...)
 			rootListMu.Unlock()
 			return out, true
@@ -558,7 +564,10 @@ func (w *Watcher) walkCandidates(cutoff time.Time, cache bool) []string {
 	}
 	now := w.instant()
 	force := w.scanned.IsZero()
-	if cache && !force && core.Age(now, w.scanned) < rescanEvery {
+	// As in listTranscripts, a scanned stamp ahead of now (a watcher whose
+	// clock stepped backward, or a replay clock behind the attach stamp)
+	// must not be read as perpetually fresh: core.Age floors it to zero.
+	if cache && !force && !w.scanned.After(now) && core.Age(now, w.scanned) < rescanEvery {
 		return w.cached
 	}
 	// The roots are derived again for each walk rather than once per watcher.

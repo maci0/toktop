@@ -175,6 +175,7 @@ func TestWatchesARunningAgent(t *testing.T) {
 	w.discoverEvery, w.readEvery = 200*time.Millisecond, 100*time.Millisecond
 	ctx := t.Context()
 	go w.Run(ctx)
+	defer w.stopAll()
 
 	// Give discovery a chance to find the process, then let the agent "spend".
 	waitFor(t, waitCeiling, func() bool { return w.following(cmd.Process.Pid) })
@@ -243,6 +244,7 @@ func TestSurvivorTakesOverTheStore(t *testing.T) {
 	w.discoverEvery, w.readEvery = 100*time.Millisecond, 50*time.Millisecond
 	ctx := t.Context()
 	go w.Run(ctx)
+	defer w.stopAll()
 
 	// Exactly one of them watches the shared store; the other is tracked with
 	// no watcher of its own. Scoped to these two PIDs: discovery reads the

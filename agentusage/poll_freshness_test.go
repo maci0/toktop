@@ -172,6 +172,7 @@ func TestRootListCacheKeepsTheClaimOfAWalkOlderThanTheRescanInterval(t *testing.
 
 	done := make(chan []string, 1)
 	entered := make(chan struct{})
+	now := time.Now()
 	go func() {
 		// Closed before the call, not after: a waiter that reaches the wait
 		// branch parks on the claim, and the signal has to say the goroutine
@@ -179,7 +180,6 @@ func TestRootListCacheKeepsTheClaimOfAWalkOlderThanTheRescanInterval(t *testing.
 		// bounded (walkWait), so a signal from inside the branch would race
 		// that bound instead of reporting the wait.
 		close(entered)
-		now := time.Now()
 		files, _ := listTranscripts(dir, []string{".jsonl"}, now.Add(-recencyWindow), now, false)
 		done <- files
 	}()
@@ -209,7 +209,7 @@ func TestRootListCacheKeepsTheClaimOfAWalkOlderThanTheRescanInterval(t *testing.
 	// Ordering matters: the entry has to stop claiming a walk before the
 	// waiter can leave the wait branch.
 	rootListMu.Lock()
-	rootLists[rootListKey(dir, []string{".jsonl"})] = rootListing{files: []string{"late.jsonl"}, at: time.Now()}
+	rootLists[rootListKey(dir, []string{".jsonl"})] = rootListing{files: []string{"late.jsonl"}, at: now}
 	rootListMu.Unlock()
 	close(walk)
 
