@@ -209,10 +209,8 @@ func TestDependencyTableMatchesManifest(t *testing.T) {
 //	4  sysmon, ingest, agentwatch
 //	5  remote, collector  the ssh client and the fan-in, over every engine-side package
 //	6  cmd/toktop         the only package allowed to wire the rest together
-//	7  repogate, root (.) the tests over the repository's own metadata, above the
-//	                      packages whose metadata they read; the root package
-//	                      holds only the module-root check and imports nothing
-//	                      above tier 6 in production
+//	7  repogate           the tests over the repository's own metadata, above the
+//	                      packages whose metadata they read
 //
 // logcfg sits below its consumers rather than beside them: procs, gpu and
 // ingest all reach for the redaction helpers, so a tier that held logcfg
@@ -225,7 +223,7 @@ var tiers = [][]string{
 	{"internal/sysmon", "internal/ingest", "internal/agentwatch"},
 	{"internal/remote", "internal/collector"},
 	{"cmd/toktop"},
-	{"internal/repogate", "."},
+	{"internal/repogate"},
 }
 
 // tierOf maps every package in the module to its tier, and fails the test if
@@ -236,10 +234,6 @@ func tierOf(t *testing.T) map[string]int {
 	tier := make(map[string]int)
 	for i, names := range tiers {
 		for _, name := range names {
-			if name == "." {
-				tier[modulePath] = i
-				continue
-			}
 			tier[modulePath+"/"+name] = i
 		}
 	}
@@ -262,11 +256,7 @@ func TestArchitectureMapCoversEveryPackage(t *testing.T) {
 		t.Fatalf("read docs/ARCHITECTURE.md: %v", err)
 	}
 	for dir := range modulePackages(t) {
-		rel := strings.TrimPrefix(dir, modulePath)
-		rel = strings.TrimPrefix(rel, "/")
-		if dir == modulePath {
-			rel = ""
-		}
+		rel := strings.TrimPrefix(dir, modulePath+"/")
 		if !strings.Contains(string(raw), "`"+rel+"`") {
 			t.Errorf("package %q is in no entry in docs/ARCHITECTURE.md; add it to the map", rel)
 		}
