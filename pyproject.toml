@@ -76,13 +76,26 @@ ignore = ["COM812"]
 # C90 in the list above is C901 alone, and C901 stays silent until this
 # threshold is set: ruff reports nothing above a default of no limit, so
 # selecting the group was a claim the analyzer never checked. The number is
-# the tree's own maximum, measured with the group forced on: main and render
-# are both at 6 after their geometry and capture reads moved to helpers, the
-# next function is 5. That is the strictest cap the tree passes today, so
-# the two sit at the line and a branch added to either of them fails the
-# gate instead of quietly growing.
+# the tree's own maximum, measured with the group forced on: main, _font_roots
+# and _search sit at 6 after their geometry, capture reads and cell loop moved
+# to helpers (render now measures 3, its cell loop _draw_cells 5), the next
+# functions are 5. That is the strictest cap the tree passes today, so those
+# three sit at the line and a branch added to any of them fails the gate
+# instead of quietly growing.
 [tool.ruff.lint.mccabe]
 max-complexity = 6
+
+# PLR091x size caps, set explicitly for the same reason as mccabe above:
+# selecting PL turns PLR0911/0912/0913/0915 on at ruff's defaults, and without
+# naming them here a reader cannot tell the gate from a silent pass. The
+# values are ruff's defaults and the tree passes them measured with PLR091x
+# forced on; tightening any of them is a refactor of screenshot.py's
+# render/record_faces signatures, not a config move.
+[tool.ruff.lint.pylint]
+max-args = 5
+max-branches = 12
+max-returns = 6
+max-statements = 50
 
 [tool.ruff.lint.pydocstyle]
 # The docstrings here use Google sections (Args:, Returns:, Raises:), which is

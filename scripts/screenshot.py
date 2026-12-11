@@ -42,10 +42,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
 if TYPE_CHECKING:
+    from PIL.ImageDraw import ImageDraw
     from PIL.ImageFont import FreeTypeFont
     from pyte import Screen
+    from pyte.screens import Char
 
 RGB = tuple[int, int, int]
+# (rows, cols, cell width, cell height): the geometry _draw_cells walks.
+_CellGrid = tuple[int, int, int, int]
 
 ANSI_RE = re.compile(
     rb"\x1b(?:\[[0-9;?]*[a-zA-Z]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[()][A-Z0-9])",
@@ -560,22 +564,46 @@ def render(src: str, out: str, scale: int, cols: int, rows: int) -> None:
 
     img = Image.new("RGB", (cols * cell_w, rows * cell_h), BG)
     draw = ImageDraw.Draw(img)
+    _draw_cells(screen, (rows, cols, cell_w, cell_h), draw, faces, (font, font_bold))
 
+    try:
+        img.save(out)
+    except OSError as e:
+        print(f"screenshot.py: {out}: {e}", file=sys.stderr)
+        raise SystemExit(1) from e
+    print(f"{out}: {img.width}x{img.height} from {cols}x{rows} cells")
+    record_faces(font_path, font_bold_path, faces, fallback_paths, fallbacks)
+
+
+def _is_blank(cell: Char) -> bool:
+    # pyte spells the default colour "default", never None, so a blank cell
+    # with no colour of its own is the one that draws nothing: checking
+    # `is None` here never matched, and every blank space fell through to a
+    # no-op draw.text below.
+    return cell.data == " " and cell.bg == "default" and cell.fg == "default"
+
+
+def _draw_cells(
+    screen: Screen,
+    grid: _CellGrid,
+    draw: ImageDraw,
+    faces: dict[str, FreeTypeFont],
+    primary: tuple[FreeTypeFont, FreeTypeFont],
+) -> None:
+    """Draw every screen cell onto draw, one cell per terminal cell."""
+    rows, cols, cell_w, cell_h = grid
+    font, font_bold = primary
     for y in range(rows):
         line = screen.buffer[y]
         x = 0
         while x < cols:
-            ch = line[x].data
-            # pyte spells the default colour "default", never None, so a
-            # blank cell with no colour of its own is the one that draws
-            # nothing: checking `is None` here never matched, and every
-            # blank space fell through to a no-op draw.text below.
-            if ch == " " and line[x].bg == "default" and line[x].fg == "default":
+            cell = line[x]
+            if _is_blank(cell):
                 x += 1
                 continue
-            fg = ansi_or_truecolor(line[x].fg) or FG_DEFAULT
-            bg = ansi_or_truecolor(line[x].bg)
-            bold = line[x].bold
+            fg = ansi_or_truecolor(cell.fg) or FG_DEFAULT
+            bg = ansi_or_truecolor(cell.bg)
+            bold = cell.bold
             if bg is not None:
                 draw.rectangle(
                     [
@@ -586,23 +614,15 @@ def render(src: str, out: str, scale: int, cols: int, rows: int) -> None:
                     ],
                     fill=bg,
                 )
-            face = faces.get(ch) or (font_bold if bold else font)
+            face = faces.get(cell.data) or (font_bold if bold else font)
             draw.text(
                 (x * cell_w + cell_w // 2, y * cell_h + cell_h // 2),
-                ch,
+                cell.data,
                 font=face,
                 fill=fg,
                 anchor="mm",
             )
             x += 1
-
-    try:
-        img.save(out)
-    except OSError as e:
-        print(f"screenshot.py: {out}: {e}", file=sys.stderr)
-        raise SystemExit(1) from e
-    print(f"{out}: {img.width}x{img.height} from {cols}x{rows} cells")
-    record_faces(font_path, font_bold_path, faces, fallback_paths, fallbacks)
 
 
 def record_faces(
