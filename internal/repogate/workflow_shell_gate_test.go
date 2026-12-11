@@ -240,6 +240,7 @@ func TestWorkflowBlockExtractionReadsEveryRealWorkflow(t *testing.T) {
 	}
 	blocks := runExtractor(t, workflows)
 
+	wantTotal := 0
 	for name, raw := range workflows {
 		want := 0
 		for _, line := range strings.Split(raw, "\n") {
@@ -250,9 +251,23 @@ func TestWorkflowBlockExtractionReadsEveryRealWorkflow(t *testing.T) {
 		if want == 0 {
 			t.Errorf("%s holds no 'run:' block", name)
 		}
+		got := 0
+		for block := range blocks {
+			if strings.HasPrefix(block, name+"-") {
+				got++
+			}
+		}
+		if got != want {
+			t.Errorf("%s holds %d 'run:' blocks, extracted %d: %v", name, want, got, names(blocks))
+		}
+		wantTotal += want
 	}
-	if len(blocks) != 12 {
-		t.Errorf("the tree's workflows hold 12 'run:' blocks, extracted %d: %v", len(blocks), names(blocks))
+	// A hardcoded total is the same census this test exists to keep honest,
+	// one layer up: it read 12 while the tree carried 16, so it failed on
+	// the correct tree and taught the next editor to bump a number rather
+	// than check a count. The per-file comparison above is the census.
+	if len(blocks) != wantTotal {
+		t.Errorf("the tree's workflows hold %d 'run:' blocks, extracted %d: %v", wantTotal, len(blocks), names(blocks))
 	}
 
 	// Every block is bash the runner would read, so it has to parse: a block

@@ -100,6 +100,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh --version
           if out=$(gh release view "$GITHUB_REF_NAME" 2>&1); then
             echo "$GITHUB_REF_NAME is already published; cut a new version instead" >&2
             exit 1
@@ -259,9 +260,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_REPO: ${{ github.repository }}
         run: |
+          gh --version
           mkdir -p dist
           gh release download "$GITHUB_REF_NAME" \
             --repo "$RELEASE_REPO" --dir dist --clobber
+          # An empty download attests nothing: refuse here, where the cause
+          # is named, rather than at a subject glob that matched no file.
+          fetched=$(find dist -maxdepth 1 -type f -print -quit)
+          if [ -z "$fetched" ]; then
+            echo "attest job: gh release download fetched no assets into dist/, so there is nothing to attest" >&2
+            exit 1
+          fi
 
       - name: attest the published assets
         # One SLSA provenance entry per published file, signed with the
