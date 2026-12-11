@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/logcfg"
@@ -65,11 +68,20 @@ func Discover(ctx context.Context, c *Client, wellKnown []int) (*Discovery, erro
 		d.Listening = parseNetTCP(out)
 	}
 	if len(d.Listening) == 0 {
-		out, err := c.Run(ctx, probeScript(wellKnown))
-		if err != nil {
-			return nil, fmt.Errorf("port probe failed: %w", err) // unreachable host: nothing else will work either
+		// The probe dials through c.conn, so a connection that no longer
+		// answers fails every dial alike and reads as "no engine
+		// listening" — the same empty picture a live host with no engine
+		// gives. That conflation was the shell probe's error return, and
+		// losing it makes a dead peer indistinguishable from an idle one.
+		// Round-trip one dial first: if the connection itself is gone,
+		// every dial fails for that reason, and Discover can say so the
+		// way Run's failure did — the unreachable host gets no tunnel
+		// either way, so failing here is honest where empty was not.
+		probe, perr := c.probeListeningE(ctx, wellKnown)
+		if perr != nil {
+			return nil, fmt.Errorf("port probe failed: %w", perr) // unreachable host: nothing else will work either
 		}
-		d.Listening = parseProbeOutput(out)
+		d.Listening = probe
 	}
 
 	// Engine-port hints are optional: a failing or missing cmdline sweep just
@@ -176,23 +188,6 @@ func parseNetTCP(out string) []int {
 	return slices.Sorted(maps.Keys(seen))
 }
 
-// parseProbeOutput reads the shell-probe fallback's stdout, one decimal port
-// per field, the same bound parseNetTCP applies: whatever a hostile remote
-// prints, only a real 1..65535 port reaches ForwardSet and the tunnel dial.
-func parseProbeOutput(out string) []int {
-	seen := map[int]bool{}
-	for f := range strings.FieldsSeq(out) {
-		p, err := strconv.Atoi(f)
-		if err != nil {
-			continue
-		}
-		if port := usablePort(p); port != 0 {
-			seen[port] = true
-		}
-	}
-	return slices.Sorted(maps.Keys(seen))
-}
-
 // usablePort maps a parsed number onto the port it can be, collapsing
 // everything that is not a bindable port onto 0 so the callers' single entry
 // drops it. Port 0 is not a listener anything can reach, and 65535 is the top
@@ -205,54 +200,121 @@ func usablePort(p int) int {
 	return p
 }
 
-// probeScript prints listening ports from the given candidate list. Uses bash
-// /dev/tcp first, falling back to nc. It is the fallback for hosts where
-// /proc/net/tcp is not readable.
+// probeListeningE runs the active-probe fallback locally over the ssh
+// connection itself: one direct-tcpip dial per candidate port, from this
+// process, to 127.0.0.1:<port> on the peer. A successful dial means the
+// peer answered on that port.
 //
-// The remote side runs under the login shell of whatever account the key
-// belongs to, which is only bash on some of the machines this connects to
-// (dash and zsh are the common alternatives). /dev/tcp is a bash extension, so
-// it is used only when bash is the shell and nc(1) is the fallback everywhere.
-// Offering the bash branch to a shell without it costs a failed open per
-// candidate port on every probe, and the sibling sweep above claims the remote
-// scripts stay generic POSIX, which this one then would not.
-func probeScript(ports []int) string {
-	var b strings.Builder
-	b.WriteString(`ports="`)
-	for i, p := range ports {
-		if i > 0 {
-			b.WriteString(" ")
-		}
-		b.WriteString(strconv.Itoa(p))
+// This replaces a shell script that needed bash's /dev/tcp or an nc(1) on
+// the peer. The remote side runs under the login shell of whatever account
+// the key belongs to, which is only bash on some machines (dash and zsh are
+// the common alternatives); /dev/tcp is a bash extension, so the nc branch
+// was the only path there, and nc is absent on minimal remotes (Alpine
+// without netcat-openbsd, containers, hardened macOS). On such a host the
+// script printed nothing and exited 0, so Discover reported no listening
+// ports on a host with engines running — indistinguishable from a host
+// with none. The dial needs nothing on the peer beyond sshd's
+// direct-tcpip, which the forwarding path already depends on, and no shell
+// at all: a Windows OpenSSH remote, whose shell has neither /dev/tcp nor
+// nc, probes the same way.
+//
+// Each dial is bounded by probeDialTimeout and the ports are tried
+// concurrently bounded by probeConcurrency, so a filtered port (a firewall
+// that drops SYNs rather than refusing them) costs one timeout, not one
+// per port in sequence. A dial that fails for any reason — refused,
+// timed out, channel rejected — is simply "not listening": every failure
+// mode of a closed port looks the same from here, and reporting a dead
+// engine's port as listening would put a dead forward on the dashboard.
+// probeListeningE dials each candidate port and reports the connection's
+// own health: a dial that fails because the ssh connection is dead (closed,
+// never established) is not evidence about the port, and the caller that
+// treats "nothing listening" as a finding needs the distinction. A refused
+// or timed-out dial to a port on a live connection is evidence and reports
+// no error.
+func (c *Client) probeListeningE(ctx context.Context, ports []int) ([]int, error) {
+	if c.conn == nil {
+		return nil, fmt.Errorf("ssh connection is not established")
 	}
-	b.WriteString(`"`)
-	b.WriteString(`
-if [ -n "${BASH_VERSION:-}" ]; then
-  for p in $ports; do
-    (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null && echo "$p"
-  done
-elif command -v nc >/dev/null 2>&1; then
-  for p in $ports; do
-    # nc's flag spellings differ by implementation: OpenBSD/macOS nc reads
-    # -z -w 1, busybox nc reads -w 1, and GNU netcat reads -w 1 -z order
-    # insensitively. Trying both connect forms, not usage parsing, is what
-    # carries the probe: a closed port fails both alike, a listening one
-    # passes the form the local nc understands, and the extra attempt on a
-    # closed port costs one probe.
-    if nc -z -w 1 127.0.0.1 "$p" >/dev/null 2>&1 || nc -w 1 127.0.0.1 "$p" </dev/null >/dev/null 2>&1; then
-      echo "$p"
-    fi
-  done
-elif command -v ruby >/dev/null 2>&1; then
-  # No nc at all (a minimal Alpine/BSD image): ruby is the interpreter
-  # most such images still carry, and a TCP connect needs no gem.
-  for p in $ports; do
-    ruby -rsocket -e 'begin; TCPSocket.new("127.0.0.1", ARGV[0].to_i).close; exit 0; rescue SystemCallError; exit 1; end' "$p" 2>/dev/null && echo "$p"
-  done
-fi
-exit 0`)
-	return b.String()
+	// One round-trip dial decides connection health before the sweep: a
+	// closed connection fails it outright, a live one fails it only if the
+	// loopback port is closed — which is the same answer the sweep would
+	// give for that port, so the health answer is read off the error
+	// alone, never off whether the dial succeeded.
+	healthCtx, cancel := context.WithTimeout(ctx, probeDialTimeout)
+	probe, herr := c.conn.DialContext(healthCtx, "tcp", net.JoinHostPort("127.0.0.1", "1"))
+	cancel()
+	if herr != nil && ctx.Err() == nil && isConnDead(herr) {
+		return nil, herr
+	}
+	if herr == nil {
+		probe.Close()
+	}
+	var candidates []int
+	for _, p := range ports {
+		if p = usablePort(p); p != 0 {
+			candidates = append(candidates, p)
+		}
+	}
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	type result struct{ port int }
+	results := make(chan result, len(candidates))
+	sem := make(chan struct{}, probeConcurrency)
+	var wg sync.WaitGroup
+	for _, p := range candidates {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(port int) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			dctx, cancel := context.WithTimeout(ctx, probeDialTimeout)
+			defer cancel()
+			conn, err := c.conn.DialContext(dctx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+			if err != nil {
+				return
+			}
+			conn.Close()
+			results <- result{port: port}
+		}(p)
+	}
+	wg.Wait()
+	close(results)
+	var out []int
+	for r := range results {
+		out = append(out, r.port)
+	}
+	out = slices.Sorted(slices.Values(out))
+	out = slices.Compact(out)
+	return out, nil
 }
+
+// isConnDead reports whether a direct-tcpip dial failed because the ssh
+// connection itself is gone — the error x/crypto/ssh returns for a dial on
+// a closed ClientConn — as opposed to the peer refusing or ignoring the
+// TCP connect to a closed or filtered loopback port. Only the former
+// carries no information about the port.
+func isConnDead(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "use of closed network connection") ||
+		strings.Contains(msg, "connection closed") ||
+		strings.Contains(msg, "ssh: client not connected") ||
+		strings.Contains(msg, "EOF")
+}
+
+// probeDialTimeout bounds one candidate dial. Loopback connects to a
+// listening or refused port answer in milliseconds; the timeout only has
+// to cover a port a firewall drops, and one second is already generous
+// for that on a loopback. Var so tests can shrink it.
+var probeDialTimeout = time.Second
+
+// probeConcurrency bounds in-flight probe dials. The well-known list is a
+// few dozen ports; unbounded would open that many ssh channels at once,
+// bounded at one would pay the timeout per filtered port.
+const probeConcurrency = 16
 
 // procScanScript dumps "pid argv..." for every readable /proc/PID/cmdline,
 // control characters flattened to spaces so each process is one line.

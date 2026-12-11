@@ -689,9 +689,13 @@ SSH mode is built in (pure Go, no ssh binary needed) and the remote only
 needs a POSIX shell - no agent is installed. Discovery reads the remote
 procfs where there is one: listening sockets from `/proc/net/tcp(+6)`
 (with an active port probe as the fallback, and the only path on a remote
-with no `/proc`, such as macOS) plus, on Linux, engine processes with
-their `--port` flags, so engines on custom ports are found just like
-locally there. Engine traffic rides
+with no `/proc`, such as macOS). The probe dials each candidate port over
+the ssh connection itself (direct-tcpip to the peer's loopback), so it
+needs no shell tooling on the remote at all — no `nc(1)`, no bash
+`/dev/tcp` — which is what a minimal host (Alpine without netcat,
+containers, hardened macOS) and a Windows OpenSSH remote have in common.
+Plus, on Linux, engine processes with their `--port` flags, so engines on
+custom ports are found just like locally there. Engine traffic rides
 ssh direct-tcpip channels on that same connection. Each remote engine port is
 reached through a loopback listener bound to `127.0.0.1` with an ephemeral
 port, so local clients attach the same way they would to a local engine;

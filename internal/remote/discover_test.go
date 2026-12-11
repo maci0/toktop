@@ -127,22 +127,38 @@ func TestDiscoverSweepsOverConnection(t *testing.T) {
 	}
 }
 
-// probeScript is the fallback when /proc/net/tcp is unreadable; pin its
-// shape so a drift cannot silently break discovery on hardened hosts. The
-// /dev/tcp branch is bash-only, so the gate on BASH_VERSION is part of what is
-// pinned: without it a dash or zsh login shell pays a failed open per port.
-func TestProbeScriptShape(t *testing.T) {
-	s := probeScript([]int{11434, 8080})
-	for _, want := range []string{
-		`ports="11434 8080"`,
-		`[ -n "${BASH_VERSION:-}" ]`,
-		"/dev/tcp/127.0.0.1/$p",
-		"nc -z",
-		"exit 0",
-	} {
-		if !strings.Contains(s, want) {
-			t.Errorf("probeScript missing %q:\n%s", want, s)
-		}
+// The active-probe fallback dials candidates over the ssh connection
+// itself (direct-tcpip to the peer's loopback), so it needs no shell, no
+// bash /dev/tcp and no nc(1) on the remote: a minimal host with none of
+// those — the host the fallback exists for — still answers. Pin that a
+// listening candidate is reported and a closed one is not, over a real
+// connection to the test sshd, whose direct-tcpip handler dials the test
+// process's own loopback the way a real sshd dials the peer's.
+func TestProbeListeningEOverConnection(t *testing.T) {
+	withKnownHosts(t)
+	srv := newTestSSHServer(t, "", 0)
+	defer srv.Close()
+
+	cli, err := Connect(t.Context(), testTarget(t, srv.Port()))
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer cli.Close()
+
+	// srv.Port() is listening (the test sshd itself, reached through the
+	// same loopback the direct-tcpip handler dials); 1 is closed on any
+	// host that passed setup. Out-of-range candidates are dropped by
+	// usablePort before any dial.
+	got, err := cli.probeListeningE(t.Context(), []int{1, srv.Port(), 0, 65536})
+	if err != nil {
+		t.Fatalf("probeListeningE on a live connection: %v", err)
+	}
+	want := []int{srv.Port()}
+	if !slices.Equal(got, want) {
+		t.Errorf("probeListeningE = %v, want %v", got, want)
+	}
+	if got, err := cli.probeListeningE(t.Context(), nil); err != nil || len(got) != 0 {
+		t.Errorf("probeListeningE(nil) = %v, %v, want empty, nil", got, err)
 	}
 }
 
@@ -250,16 +266,18 @@ func TestNetTCPScriptMarksAMissingProc(t *testing.T) {
 	}
 }
 
-// The shell-probe fallback stdout is whatever a remote prints, and its ports
-// reach the tunnel dial unconditionally, so it holds the same 1..65535 bound
-// parseNetTCP does. Atoi alone admitted anything up to its own range, so a
-// remote answering 99999999 planted a forward set no local dial can use.
-func TestParseProbeOutputBoundsPorts(t *testing.T) {
-	got := parseProbeOutput("11434 0 65536 99999999 8080 65535 notaport -1 11434 007\n")
-	// 007 is port 7: a leading zero is a spelling, not a rejection.
-	want := []int{7, 8080, 11434, 65535}
-	if !slices.Equal(got, want) {
-		t.Errorf("parseProbeOutput = %v, want %v", got, want)
+// usablePort is the one bound every port source collapses through: the
+// /proc sweep parses hex, the probe dials this process's own candidate
+// list, and either way only a real 1..65535 port reaches ForwardSet. A
+// wider reading would let a hostile remote's /proc table plant a forward
+// set no local dial can use.
+func TestUsablePortBounds(t *testing.T) {
+	for in, want := range map[int]int{
+		-1: 0, 0: 0, 1: 1, 7: 7, 8080: 8080, 65535: 65535, 65536: 0, 99999999: 0,
+	} {
+		if got := usablePort(in); got != want {
+			t.Errorf("usablePort(%d) = %d, want %d", in, got, want)
+		}
 	}
 }
 

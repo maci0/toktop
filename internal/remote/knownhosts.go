@@ -472,15 +472,23 @@ func atomicWriteFile(path, contents string) (err error) {
 	return replaceFile(tmpName, path)
 }
 
-// ensureStoreDir makes dir exist at 0700. MkdirAll's mode applies only to
-// directories it creates, so a store directory an earlier tool, an installer
-// or a restored archive left at 0755 kept that mode while the store inside it
-// was written 0600: on a shared host every account could list the directory
-// and read the lock, and on a restored directory the archive's mode, not the
-// store's, decided who could read the pins. 0700 is the mode a first write
-// creates the directory with, so tightening an existing one to match is the
-// same promise rather than a new one. A directory that cannot be tightened
-// is reported by the caller, never silently left wider.
+// ensureStoreDir makes dir exist at 0700 on POSIX. MkdirAll's mode applies
+// only to directories it creates, so a store directory an earlier tool, an
+// installer or a restored archive left at 0755 kept that mode while the
+// store inside it was written 0600: on a shared host every account could
+// list the directory and read the lock, and on a restored directory the
+// archive's mode, not the store's, decided who could read the pins. 0700 is
+// the mode a first write creates the directory with, so tightening an
+// existing one to match is the same promise rather than a new one. A
+// directory that cannot be tightened is reported by the caller, never
+// silently left wider.
+//
+// Windows has no permission bits: Go reports ACL-derived modes there and
+// os.Chmod manages only the inherited read-only flag, so a chmod to 0700
+// does not tighten anything — it strips the directory's ACL protections
+// that inherited the per-user %AppData% default. The mode tightening is
+// therefore POSIX-only (storeDirMode helper); on Windows the directory is
+// still created and both entries are still flushed the same way.
 //
 // Both halves are flushed, here rather than only in writeKnownHosts: the
 // other caller is lockStore, which creates the directory so a first
@@ -499,14 +507,14 @@ func ensureStoreDir(dir string) error {
 	if err != nil {
 		return err
 	}
-	if fi.Mode().Perm()&^0o700 == 0 {
+	if storeDirPrivate(fi.Mode().Perm()) {
 		// An existing dir keeps its entry; only a directory this call
 		// created needs its parent flushed, and flushing an existing
 		// one is harmless. Syncing unconditionally keeps the
 		// created-or-existing question out of the durability answer.
 		return syncDirEntry(dir)
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
+	if err := tightenStoreDir(dir); err != nil {
 		return err
 	}
 	return syncDirEntry(dir)
