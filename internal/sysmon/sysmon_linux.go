@@ -679,5 +679,9 @@ func parseMilliC(b []byte) (int, bool) {
 	if err != nil {
 		return 0, false
 	}
-	return v, true
+	// A sensor file is kernel-written but lives on a mount toktop may
+	// not own: MaxInt milliC would render as a 16-digit crit-band
+	// temperature. Drop anything outside the plausible silicon range
+	// the way SatMilli drops an absurd vendor float.
+	return core.SatMilliC(v)
 }

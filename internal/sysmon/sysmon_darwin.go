@@ -87,11 +87,12 @@ func decodeLoadavg(b []byte) (l1, l5, l15 float64) {
 		v := float64(int32(binary.NativeEndian.Uint32(b[off:off+4]))) / float64(scale)
 		// The field is signed, so a kernel that has not filled it in (or has
 		// wrapped it) yields a negative load average. Collapse it to zero the
-		// way ParseLoadavg does, rather than printing "ld -0.42".
+		// way ParseLoadavg does, rather than printing "ld -0.42", and bound
+		// the magnitude the same way so a scale of 1 cannot yield 2e9.
 		if !(v >= 0) || math.IsInf(v, 0) {
 			return 0
 		}
-		return v
+		return core.SatLoad(v)
 	}
 	return get(0), get(4), get(8)
 }

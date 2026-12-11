@@ -233,8 +233,8 @@ func TestSaturatesAbsurdVendorNumbers(t *testing.T) {
 	if len(devs) != 2 {
 		t.Fatalf("devices = %d", len(devs))
 	}
-	if devs[0].MilliC != math.MaxInt {
-		t.Errorf("MilliC = %d, want saturation", devs[0].MilliC)
+	if devs[0].MilliC != 0 {
+		t.Errorf("MilliC = %d, want 0: an absurd temp is no reading, not a saturated crit band", devs[0].MilliC)
 	}
 	if devs[0].MemTotal != 81920<<20 || devs[0].UtilPct != 50 || devs[0].PowerW != 300 {
 		t.Errorf("sane columns disturbed: %+v", devs[0])

@@ -832,13 +832,19 @@ func TestHeatFunctionsNaN(t *testing.T) {
 }
 
 func TestHeatFunctionsThresholds(t *testing.T) {
+	// tempBand classifies the rounded display value: 59.9 displays as
+	// 60° and must warn, 79.9... to 79.4 displays as 79° and stays warn,
+	// 79.5 rounds to 80° and is crit. Raw-threshold cases at 59.4/79.4
+	// pin the band below the rounding step.
 	tempCases := []struct {
 		v    float64
 		want lipgloss.Color
 	}{
-		{59.9, cGreen},
+		{59.4, cGreen},
+		{59.9, cYellow},
 		{60.0, cYellow},
-		{79.9, cYellow},
+		{79.4, cYellow},
+		{79.9, cRed},
 		{80.0, cRed},
 		{100.0, cRed},
 	}

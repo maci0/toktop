@@ -48,8 +48,34 @@ func TestSatMilliRoundsVendorTemperatures(t *testing.T) {
 			t.Errorf("SatMilli(%v) = %d, want %d", tc.deg, got, tc.want)
 		}
 	}
-	if got := SatMilli(1e300); got != math.MaxInt {
-		t.Errorf("SatMilli(1e300) = %d, want saturation at MaxInt", got)
+	if got := SatMilli(1e300); got != 0 {
+		t.Errorf("SatMilli(1e300) = %d, want 0 (absurd magnitude is no reading)", got)
+	}
+	if got := SatMilli(201); got != 0 {
+		t.Errorf("SatMilli(201C) = %d, want 0 past the plausible ceiling", got)
+	}
+}
+
+func TestSatMilliCAndSatLoadBounds(t *testing.T) {
+	for _, tc := range []struct {
+		mc int
+		ok bool
+	}{
+		{45000, true}, {0, true}, {-5000, true}, {MaxSaneMilliC, true},
+		{MinSaneMilliC, true}, {MaxSaneMilliC + 1, false},
+		{MinSaneMilliC - 1, false}, {math.MaxInt, false}, {math.MinInt, false},
+	} {
+		if got, ok := SatMilliC(tc.mc); ok != tc.ok || (ok && got != tc.mc) {
+			t.Errorf("SatMilliC(%d) = %d,%v, want ok=%v", tc.mc, got, ok, tc.ok)
+		}
+	}
+	for _, tc := range []struct{ in, want float64 }{
+		{0, 0}, {3.5, 3.5}, {MaxSaneLoad, MaxSaneLoad}, {1e6, MaxSaneLoad},
+		{1e300, MaxSaneLoad}, {-1, 0}, {math.NaN(), 0}, {math.Inf(1), 0},
+	} {
+		if got := SatLoad(tc.in); got != tc.want {
+			t.Errorf("SatLoad(%v) = %v, want %v", tc.in, got, tc.want)
+		}
 	}
 }
 

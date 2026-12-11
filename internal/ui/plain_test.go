@@ -109,7 +109,10 @@ func TestPlainFrameNamesSeverityInWords(t *testing.T) {
 			Temps: []core.TempReading{
 				{Label: "cool", MilliC: 40000}, // ok
 				{Label: "warm", MilliC: 65000}, // warn
-				{Label: "hot", MilliC: 95000},  // crit
+				// Displays as 60°: the word must warn with the number.
+				{Label: "edge60", MilliC: 59900},
+				// Displays as 80°: the word must be critical with it.
+				{Label: "edge80", MilliC: 79500},
 			},
 			GPUs: []core.GPUDevice{{Vendor: "nvidia", Index: 0, MilliC: 85000}},
 		},
@@ -118,7 +121,8 @@ func TestPlainFrameNamesSeverityInWords(t *testing.T) {
 	for _, want := range []string{
 		"temp cool 40°\n",
 		"temp warm 65° high",
-		"temp hot 95° critical",
+		"temp edge60 60° high",
+		"temp edge80 80° critical",
 		"swap " + fmtPct(80) + " high",
 		"gpu nv0 85° critical",
 		// The gauge's band is the one reading the report used to drop: the

@@ -28,6 +28,9 @@ func FuzzParseMilliC(f *testing.F) {
 	f.Fuzz(func(t *testing.T, b []byte) {
 		v, ok := parseMilliC(b)
 		if ok {
+			if v < core.MinSaneMilliC || v > core.MaxSaneMilliC {
+				t.Fatalf("parseMilliC(%q) = %d outside plausible silicon range", b, v)
+			}
 			// Atoi on the trimmed text must round-trip: the accepted
 			// value is a plain decimal integer, never a float, hex,
 			// or decorated spelling.

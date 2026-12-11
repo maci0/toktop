@@ -4,6 +4,7 @@ package ui
 
 import (
 	"maps"
+	"math"
 	"slices"
 	"strings"
 
@@ -310,7 +311,17 @@ func sysCPUTemps(sy *core.SysSample) []core.TempReading {
 // and a number already and are left alone. The band is also what the plain
 // report spells out in words, so a reading the meter drew and a reading the
 // report prints are classified by one function (WCAG 1.4.1, 1.1.1).
-func tempBand(celsius float64) band { return bandOf(celsius, tempWarnC, tempCritC) }
+// tempBand classifies the value fmtTempC prints, not the raw reading:
+// fmtTempC rounds to whole degrees ("%.0f"), so 59.9°C displays as 60°
+// and 79.99°C as 80°. Classifying the raw float left those readings on
+// the OK (or warn) band beside a number that names the next band up —
+// the same mismatch SatMilli's rounding comment describes for vendor
+// floats, reached here from integer milli-degrees. Rounding first
+// keeps the mark, the color, the plain-report word and the printed
+// number on one band. NaN still lands on OK via bandOf.
+func tempBand(celsius float64) band {
+	return bandOf(math.Round(celsius), tempWarnC, tempCritC)
+}
 
 func memBand(v float64) band { return bandOf(v, memWarnPct, memCritPct) }
 

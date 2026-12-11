@@ -293,7 +293,7 @@ func parseLoadavgBytes(b []byte) (l1, l5, l15 float64) {
 		}
 		v, err := strconv.ParseFloat(string(b[:end]), 64)
 		if err == nil && v >= 0 && !math.IsInf(v, 0) {
-			out[i] = v
+			out[i] = core.SatLoad(v)
 		}
 		b = b[end:]
 	}

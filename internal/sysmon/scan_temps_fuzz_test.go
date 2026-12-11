@@ -71,9 +71,15 @@ func FuzzScanTemps(f *testing.F) {
 		// the stdlib parsers rather than readSensors: hwmon first, thermal
 		// only when hwmon yields nothing (the fallback scanTemps promises).
 		hwMilli, hwErr := strconv.Atoi(strings.TrimSpace(hwmonTemp))
-		hwOK := hwErr == nil
+		hwOK := false
+		if hwErr == nil {
+			hwMilli, hwOK = core.SatMilliC(hwMilli)
+		}
 		thMilli, thErr := strconv.Atoi(strings.TrimSpace(thermalTemp))
-		thOK := thErr == nil
+		thOK := false
+		if thErr == nil {
+			thMilli, thOK = core.SatMilliC(thMilli)
+		}
 		var wantLabel string
 		var wantGPU bool
 		var wantMilli int
@@ -150,8 +156,10 @@ func FuzzScanTemps(f *testing.F) {
 			t.Fatalf("sensorLabel folded a Kelvin-spoofed amdgpu to %q", spoofed)
 		}
 		if spoofed, ok := parseMilliC([]byte(seed)); ok {
-			if v, err := strconv.Atoi(strings.TrimSpace(seed)); err != nil || v != spoofed {
-				t.Fatalf("parseMilliC(%q) = %d, %v", seed, spoofed, err)
+			v, err := strconv.Atoi(strings.TrimSpace(seed))
+			want, wantOK := core.SatMilliC(v)
+			if err != nil || !wantOK || want != spoofed {
+				t.Fatalf("parseMilliC(%q) = %d,%v, want %d,%v (atoi err %v)", seed, spoofed, ok, want, wantOK, err)
 			}
 		}
 	})

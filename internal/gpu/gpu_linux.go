@@ -144,7 +144,12 @@ func readI(dir, name string) (int, bool) {
 		return 0, false
 	}
 	v, err := strconv.Atoi(strings.TrimSpace(string(b)))
-	return v, err == nil
+	if err != nil {
+		return 0, false
+	}
+	// temp1_input is milli-degrees: bound it like the sysmon hwmon
+	// reader, so a spoofed MaxInt cannot render as a crit-band temp.
+	return core.SatMilliC(v)
 }
 
 func readU64(dir, name string) (uint64, error) {
