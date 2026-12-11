@@ -131,6 +131,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
           content:
             application/json:
               schema:
@@ -162,6 +164,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
           content:
             text/plain:
               schema:
@@ -176,6 +180,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
           content:
             text/plain:
               schema:
@@ -190,6 +196,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
           content:
             text/plain:
               schema:
@@ -205,6 +213,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
           content:
             text/plain:
               schema:
@@ -218,6 +228,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
           content:
             text/plain:
               schema:
@@ -229,6 +241,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
           content:
             text/plain:
               schema:
@@ -245,6 +259,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
           content:
             text/plain:
               schema:
@@ -262,6 +278,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
           content:
             text/plain:
               schema:
@@ -311,6 +329,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
           content:
             text/plain:
               schema:
@@ -325,6 +345,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
           content:
             text/plain:
               schema:
@@ -340,6 +362,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
           content:
             text/plain:
               schema:
@@ -354,6 +378,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
           content:
             text/plain:
               schema:
@@ -413,6 +439,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
         "404":
           description: |
             No such path; the GET's answer without a body. The reason lists
@@ -422,6 +450,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
         "405":
           description: The path takes GET and HEAD only.
           headers:
@@ -433,6 +463,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
         "500":
           description: The handler panicked; the GET's answer without a body.
           headers:
@@ -440,6 +472,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
         "431":
           $ref: "#/components/responses/RuntimeRefusal"
         "503":
@@ -545,6 +579,15 @@ components:
       schema:
         type: string
         const: no-store
+    ContentLength:
+      description: |
+        The length of the plain-text body this answer carries. Every
+        failure the handler writes states it (the transport computes what
+        `http.Error` writes), and a HEAD failure reports the length of the
+        body it withholds, the way the probe's 200 and 503 already do.
+        Bodyless answers and the runtime refusals state none.
+      schema:
+        type: integer
     RetryAfter:
       description: |
         Seconds to wait before resending, the same delay every refusal on this

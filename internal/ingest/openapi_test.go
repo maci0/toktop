@@ -137,6 +137,49 @@ func TestOpenAPIDeclaresNotFoundOnEveryOperation(t *testing.T) {
 // Every answer the handlers actually give has to be declared, per operation.
 // The statuses are collected by driving the server, not read off the handler,
 // so an answer nobody can produce and an answer the spec omits both fail.
+//
+// Every handler-written failure also states its Content-Length (net/http
+// computes what http.Error writes, HEAD included), and the probe's 200/503
+// state it by hand. The spec declared it on those two and on nothing else, so
+// a generated client reading headers saw a failure's length as undeclared
+// where the server always sends it; declaring it on every failure is the
+// sibling pattern the probe already set. The runtime refusals (431 and the
+// runtime's bare 400) carry none of these headers, so they are excluded.
+func TestOpenAPIDeclaresContentLengthOnEveryFailure(t *testing.T) {
+	src := openapiSource(t)
+	if !strings.Contains(src, "#/components/headers/ContentLength") {
+		t.Fatal("docs/openapi.yaml declares no ContentLength header component")
+	}
+	for _, e := range ingestEndpoints {
+		for _, op := range splitAllOperations(t, openapiSection(t, e.path)) {
+			lines := strings.Split(op, "\n")
+			var code string
+			var block []string
+			flush := func() {
+				if code == "" || code == "200" || code == "202" || code == "431" {
+					return
+				}
+				text := strings.Join(block, "\n")
+				if strings.Contains(text, "RuntimeRefusal") || strings.Contains(text, "RuntimeBadRequest") {
+					return
+				}
+				if !strings.Contains(text, "Content-Length:") {
+					t.Errorf("%s %s: docs/openapi.yaml does not declare the Content-Length the server sends",
+						opName(e.path, op), code)
+				}
+			}
+			for _, l := range lines {
+				if m := openapiCodeRE.FindStringSubmatch(l); m != nil {
+					flush()
+					code, block = m[1], nil
+				}
+				block = append(block, l)
+			}
+			flush()
+		}
+	}
+}
+
 func TestOpenAPIDocumentsEveryAnswerTheServerGives(t *testing.T) {
 	s := startIngest(t, &memRecorder{})
 	events := "http://" + s.Addr() + eventsPath

@@ -73,6 +73,8 @@ paths:
               schema:
                 type: string
                 const: Accept-Encoding
+            Server-Timing:
+              $ref: "#/components/headers/ServerTiming"
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
         "406":
@@ -82,6 +84,12 @@ paths:
               schema:
                 type: string
                 const: Accept-Encoding
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
+            Server-Timing:
+              $ref: "#/components/headers/ServerTiming"
           content:
             text/plain:
               schema:
@@ -115,6 +123,8 @@ paths:
               schema:
                 type: string
                 const: Accept-Encoding
+            Server-Timing:
+              $ref: "#/components/headers/ServerTiming"
         "304":
           description: The held copy is fresh; no body.
           headers:
@@ -129,12 +139,14 @@ paths:
               schema:
                 type: string
                 const: Accept-Encoding
+            Server-Timing:
+              $ref: "#/components/headers/ServerTiming"
         "405":
-          $ref: "#/components/responses/MethodNotAllowed"
+          $ref: "#/components/responses/MethodNotAllowedHead"
         "406":
-          $ref: "#/components/responses/NotAcceptable"
+          $ref: "#/components/responses/NotAcceptableHead"
         "500":
-          $ref: "#/components/responses/InternalError"
+          $ref: "#/components/responses/InternalErrorHead"
   /health:
     get:
       summary: Liveness probe
@@ -142,6 +154,13 @@ paths:
       responses:
         "200":
           description: The captures are served.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
+            Server-Timing:
+              $ref: "#/components/headers/ServerTiming"
           content:
             text/plain:
               schema:
@@ -155,6 +174,13 @@ paths:
           description: |
             The captures are not served (no binding, or the store cannot
             produce the share card). The reason names which.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            Content-Length:
+              $ref: "#/components/headers/ContentLength"
+            Server-Timing:
+              $ref: "#/components/headers/ServerTiming"
           content:
             text/plain:
               schema:
@@ -166,19 +192,25 @@ paths:
         "200":
           description: The GET's status and headers, no body.
           headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
             Content-Length:
-              schema:
-                type: integer
+              $ref: "#/components/headers/ContentLength"
+            Server-Timing:
+              $ref: "#/components/headers/ServerTiming"
         "405":
-          $ref: "#/components/responses/MethodNotAllowed"
+          $ref: "#/components/responses/MethodNotAllowedHead"
         "500":
-          $ref: "#/components/responses/InternalError"
+          $ref: "#/components/responses/InternalErrorHead"
         "503":
           description: Every capture is unserved; the GET's answer without a body.
           headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
             Content-Length:
-              schema:
-                type: integer
+              $ref: "#/components/headers/ContentLength"
+            Server-Timing:
+              $ref: "#/components/headers/ServerTiming"
   /favicon.ico:
     get:
       summary: The page icon
@@ -196,12 +228,20 @@ paths:
               schema:
                 type: string
                 const: "public, max-age=300, stale-while-revalidate=3600"
+            Server-Timing:
+              $ref: "#/components/headers/ServerTiming"
         "304":
           description: The held icon is fresh; no body.
           headers:
             ETag:
               schema:
                 type: string
+            Cache-Control:
+              schema:
+                type: string
+                const: "public, max-age=300, stale-while-revalidate=3600"
+            Server-Timing:
+              $ref: "#/components/headers/ServerTiming"
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
         "500":
@@ -218,19 +258,31 @@ paths:
             ETag:
               schema:
                 type: string
+            Cache-Control:
+              schema:
+                type: string
+                const: "public, max-age=300, stale-while-revalidate=3600"
             Content-Length:
               schema:
                 type: integer
+            Server-Timing:
+              $ref: "#/components/headers/ServerTiming"
         "304":
           description: The held icon is fresh; no body.
           headers:
             ETag:
               schema:
                 type: string
+            Cache-Control:
+              schema:
+                type: string
+                const: "public, max-age=300, stale-while-revalidate=3600"
+            Server-Timing:
+              $ref: "#/components/headers/ServerTiming"
         "405":
-          $ref: "#/components/responses/MethodNotAllowed"
+          $ref: "#/components/responses/MethodNotAllowedHead"
         "500":
-          $ref: "#/components/responses/InternalError"
+          $ref: "#/components/responses/InternalErrorHead"
   /dashboard.png:
     $ref: "#/components/pathItems/Image"
   /dashboard-card.png:
@@ -262,6 +314,25 @@ components:
       description: "`edge;dur=<ms>`; every answer carries it."
       schema:
         type: string
+    NoStore:
+      description: |
+        Always `no-store`. Every failure answer carries it (the
+        `errorResponse` envelope and the `/health` probe alike), HEAD
+        failures included: the body is withheld but the policy that would
+        have governed it is not. A generated client decides what to cache
+        from the headers the spec declares, so a failure that omitted it
+        here would read as cacheable out there.
+      schema:
+        type: string
+        const: no-store
+    ContentLength:
+      description: |
+        The length of the body the GET form of this answer carries. Every
+        failure states it, computed from the same bytes the GET sends, so
+        a HEAD failure reports the length of the body it withholds; the
+        `/health` answers state it the same way. Bodyless 304s state none.
+      schema:
+        type: integer
   schemas:
     Reason:
       type: string
@@ -305,22 +376,81 @@ components:
           schema:
             type: string
             const: "GET, HEAD"
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        Content-Length:
+          $ref: "#/components/headers/ContentLength"
+        Server-Timing:
+          $ref: "#/components/headers/ServerTiming"
       content:
         text/plain:
           schema:
             $ref: "#/components/schemas/Reason"
     NotAcceptable:
       description: Every offered coding was refused.
+      headers:
+        Vary:
+          schema:
+            type: string
+            const: Accept-Encoding
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        Content-Length:
+          $ref: "#/components/headers/ContentLength"
+        Server-Timing:
+          $ref: "#/components/headers/ServerTiming"
       content:
         text/plain:
           schema:
             $ref: "#/components/schemas/Reason"
     InternalError:
       description: An unhandled throw; the reason carries no detail of the fault.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        Content-Length:
+          $ref: "#/components/headers/ContentLength"
+        Server-Timing:
+          $ref: "#/components/headers/ServerTiming"
       content:
         text/plain:
           schema:
             $ref: "#/components/schemas/Reason"
+    MethodNotAllowedHead:
+      description: The path takes GET and HEAD only; the GET's answer without a body.
+      headers:
+        Allow:
+          schema:
+            type: string
+            const: "GET, HEAD"
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        Content-Length:
+          $ref: "#/components/headers/ContentLength"
+        Server-Timing:
+          $ref: "#/components/headers/ServerTiming"
+    NotAcceptableHead:
+      description: Every offered coding was refused; the GET's answer without a body.
+      headers:
+        Vary:
+          schema:
+            type: string
+            const: Accept-Encoding
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        Content-Length:
+          $ref: "#/components/headers/ContentLength"
+        Server-Timing:
+          $ref: "#/components/headers/ServerTiming"
+    InternalErrorHead:
+      description: An unhandled throw; the GET's answer without a body.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        Content-Length:
+          $ref: "#/components/headers/ContentLength"
+        Server-Timing:
+          $ref: "#/components/headers/ServerTiming"
   pathItems:
     Image:
       get:
@@ -360,12 +490,26 @@ components:
                   const: "public, max-age=86400, stale-while-revalidate=3600"
           "404":
             description: No capture behind that name (`not found`).
+            headers:
+              Cache-Control:
+                $ref: "#/components/headers/NoStore"
+              Content-Length:
+                $ref: "#/components/headers/ContentLength"
+              Server-Timing:
+                $ref: "#/components/headers/ServerTiming"
             content:
               text/plain:
                 schema:
                   $ref: "#/components/schemas/Reason"
           "410":
             description: The store reports the capture gone (`not found`).
+            headers:
+              Cache-Control:
+                $ref: "#/components/headers/NoStore"
+              Content-Length:
+                $ref: "#/components/headers/ContentLength"
+              Server-Timing:
+                $ref: "#/components/headers/ServerTiming"
             content:
               text/plain:
                 schema:
@@ -379,6 +523,13 @@ components:
               The asset store answered another error status; it passes
               through unchanged, with the body rewritten to `asset store
               error`.
+            headers:
+              Cache-Control:
+                $ref: "#/components/headers/NoStore"
+              Content-Length:
+                $ref: "#/components/headers/ContentLength"
+              Server-Timing:
+                $ref: "#/components/headers/ServerTiming"
             content:
               text/plain:
                 schema:
@@ -414,25 +565,40 @@ components:
                 schema:
                   type: string
                   format: date-time
+              Cache-Control:
+                schema:
+                  type: string
+                  const: "public, max-age=86400, stale-while-revalidate=3600"
+              Server-Timing:
+                $ref: "#/components/headers/ServerTiming"
           "404":
             description: No capture behind that name; headers only.
             headers:
+              Cache-Control:
+                $ref: "#/components/headers/NoStore"
               Content-Length:
-                schema:
-                  type: integer
+                $ref: "#/components/headers/ContentLength"
+              Server-Timing:
+                $ref: "#/components/headers/ServerTiming"
           "410":
             description: The store reports the capture gone; headers only.
             headers:
+              Cache-Control:
+                $ref: "#/components/headers/NoStore"
               Content-Length:
-                schema:
-                  type: integer
+                $ref: "#/components/headers/ContentLength"
+              Server-Timing:
+                $ref: "#/components/headers/ServerTiming"
           "405":
-            $ref: "#/components/responses/MethodNotAllowed"
+            $ref: "#/components/responses/MethodNotAllowedHead"
           "500":
-            $ref: "#/components/responses/InternalError"
+            $ref: "#/components/responses/InternalErrorHead"
           default:
             description: The asset store errored; the GET's answer without a body.
             headers:
+              Cache-Control:
+                $ref: "#/components/headers/NoStore"
               Content-Length:
-                schema:
-                  type: integer
+                $ref: "#/components/headers/ContentLength"
+              Server-Timing:
+                $ref: "#/components/headers/ServerTiming"

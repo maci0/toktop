@@ -2472,4 +2472,25 @@ test("the site OpenAPI declares every served path and its statuses", () => {
   expect(spec).toContain('const: "GET, HEAD"');
   expect(spec).toContain("max-age=86400");
   expect(spec).toContain("max-age=300");
+  // Every failure carries the same three headers the wire sends: no-store,
+  // the length of the body the GET form carries, and the edge timing. The
+  // shared components are declared once and referenced by every failure
+  // response (the error envelope and the /health probe alike), so a spec
+  // that omitted them would tell a generated client a failure is cacheable
+  // and unmeasurable where the Worker says otherwise.
+  for (const header of ["NoStore", "ContentLength", "ServerTiming"]) {
+    expect(spec).toContain(`#/components/headers/${header}`);
+  }
+  // A HEAD failure withholds the body but not its headers: the HEAD twins
+  // declare the same Cache-Control/Content-Length/Server-Timing with no
+  // content, the way the capture 404/410 HEAD answers already did. A HEAD
+  // operation pointing at the GET (body-carrying) failure would tell a
+  // generated client to expect a body the Worker never sends.
+  for (const head of [
+    "MethodNotAllowedHead",
+    "NotAcceptableHead",
+    "InternalErrorHead",
+  ]) {
+    expect(spec).toContain(`#/components/responses/${head}`);
+  }
 });

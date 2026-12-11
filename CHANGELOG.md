@@ -20,6 +20,15 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 - The repository now ships crisp SVG logos and program icons
   (`docs/logo-*.svg`, `docs/icon.*`).
 
+### Fixed
+
+- `docs/openapi.yaml` and `docs/openapi-site.yaml` now declare the headers a
+  generated client reads on failure answers: `Content-Length` on every
+  handler-written ingest failure, and `Cache-Control: no-store`,
+  `Content-Length` and `Server-Timing` on every site failure (with
+  header-only HEAD twins), matching what both servers already send. No wire
+  behaviour changes.
+
 ## [0.29.0] - 2026-12-08
 
 ### Fixed
