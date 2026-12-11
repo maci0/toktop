@@ -8,6 +8,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"github.com/maci0/toktop/internal/core"
 )
 
 // The `toktop completion <shell>` subcommand: it prints a shell script that
@@ -127,7 +129,7 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 		if isJSONFormat(mode) {
 			return usageError(mode, msg, "see 'toktop completion --help'")
 		}
-		fmt.Fprintln(os.Stderr, msg)
+		fmt.Fprintln(os.Stderr, core.SanitizeText(msg))
 		completionUsage(os.Stderr)
 		return exitUsage
 	}

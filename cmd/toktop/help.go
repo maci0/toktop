@@ -594,7 +594,7 @@ func runHelpMode(out io.Writer, args []string, callerMode string) int {
 		if isJSONFormat(mode) {
 			return usageError(mode, msg, "see 'toktop --help'")
 		}
-		fmt.Fprintf(os.Stderr, "toktop: %s\n", msg)
+		fmt.Fprintf(os.Stderr, "toktop: %s\n", core.SanitizeText(msg))
 		return exitUsage
 	}
 	topicHint := ""
@@ -605,7 +605,7 @@ func runHelpMode(out io.Writer, args []string, callerMode string) int {
 	if isJSONFormat(mode) {
 		return usageError(mode, msg, "see 'toktop --help'")
 	}
-	fmt.Fprintf(os.Stderr, "toktop: %s\n", msg)
+	fmt.Fprintf(os.Stderr, "toktop: %s\n", core.SanitizeText(msg))
 	return exitUsage
 }
 
@@ -629,7 +629,7 @@ func rejectExtraMode(mode, cmd, arg string) int {
 	if isJSONFormat(mode) {
 		return usageError(mode, msg, fmt.Sprintf("see '%s --help'", cmd))
 	}
-	fmt.Fprintln(os.Stderr, msg)
+	fmt.Fprintln(os.Stderr, core.SanitizeText(msg))
 	return exitUsage
 }
 
@@ -667,7 +667,7 @@ func runVersionMode(out io.Writer, args []string, callerMode string) int {
 			if isJSONFormat(mode) {
 				return usageError(mode, msg, "see 'toktop version --help'")
 			}
-			fmt.Fprintln(os.Stderr, msg)
+			fmt.Fprintln(os.Stderr, core.SanitizeText(msg))
 			return exitUsage
 		}
 		return rejectExtraMode(mode, "toktop version", args[0])

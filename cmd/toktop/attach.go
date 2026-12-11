@@ -43,7 +43,7 @@ func attachLog() *slog.Logger { return attachLogSwap.Logger() }
 // worth a line on the dashboard.
 func attachLocal(ctx context.Context, providers []provider.Provider, raw string) []provider.Provider {
 	if err := bearer.Allow(raw); err != nil {
-		fmt.Fprintf(os.Stderr, "toktop: %v; requests there go unauthenticated\n", err)
+		fmt.Fprintf(os.Stderr, "toktop: %s; requests there go unauthenticated\n", operatorText(err.Error()))
 		attachLog().Warn("toktop: bearer refused", "endpoint", logcfg.Field(raw, logcfg.FieldCap), "error", logcfg.Field(err.Error(), logcfg.FieldCap))
 	}
 	if p := provider.Attach(ctx, strings.TrimRight(raw, "/")); p.Poll != nil {
@@ -131,7 +131,7 @@ func attachEngines(ctx context.Context, f *cliFlags, targets []remote.Target) ([
 	for _, tgt := range targets {
 		rp, next, err := attachTarget(ctx, tgt, f.sshKey, sysFn)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "toktop: %v\n", err)
+			fmt.Fprintf(os.Stderr, "toktop: %s\n", core.SanitizeText(err.Error()))
 			lastErr = err
 			continue
 		}

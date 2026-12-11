@@ -164,7 +164,7 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 	if code != 0 || !newer {
 		return code
 	}
-	fmt.Fprintf(os.Stderr, "toktop: installing %s...\n", rel.TagName)
+	fmt.Fprintf(os.Stderr, "toktop: installing %s...\n", core.SanitizeText(rel.TagName))
 	path, err := selfupdate.Apply(ctx, rel)
 	if err != nil {
 		return updateErrMode(mode, "update failed", err)
@@ -265,6 +265,6 @@ func updateErrMode(mode, op string, err error) int {
 		reportError(mode, "failure", op+": "+msg, "")
 		return exitFailure
 	}
-	fmt.Fprintf(os.Stderr, "toktop: %s: %v\n", op, msg)
+	fmt.Fprintf(os.Stderr, "toktop: %s: %s\n", op, core.SanitizeText(msg))
 	return exitFailure
 }

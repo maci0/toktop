@@ -125,7 +125,7 @@ func runMain() int {
 		if resolvedFormat(format) == "json" {
 			reportError(format, "usage", msg, "see 'toktop --help'")
 		} else {
-			fmt.Fprintf(os.Stderr, "toktop: %s\n", msg)
+			fmt.Fprintf(os.Stderr, "toktop: %s\n", core.SanitizeText(msg))
 			usage(os.Stderr)
 		}
 		return exitUsage

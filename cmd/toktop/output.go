@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/maci0/toktop/internal/core"
 	"golang.org/x/term"
 )
 
@@ -433,12 +434,23 @@ func reportError(mode, kind, msg, hint string) {
 	if resolvedFormat(mode) == "json" {
 		b, err := json.Marshal(errorDoc{Error: errorBody{Kind: kind, Message: msg, Hint: hint}})
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "toktop: %s\n", msg)
+			fmt.Fprintf(os.Stderr, "toktop: %s\n", core.SingleLine(msg))
 			return
 		}
 		fmt.Fprintln(os.Stderr, string(b))
 		return
 	}
+	// Text mode is terminal-bound: msg routinely splices argv and flag
+	// values (the flag package's own "flag provided but not defined: --x"
+	// carries the bare token with no quoting to neutralize it), so the
+	// fold belongs here at the last hop rather than at every caller.
+	// JSON mode keeps msg verbatim: encoding/json escapes controls, a
+	// pipe consumer reads the field as data, and tests pin the verbatim
+	// message. SanitizeText here (ANSI/C0/C1/bidi stripped, '\n'/'\t' kept)
+	// rather than operatorText's SingleLine fold, so a message that
+	// legitimately spans lines keeps its shape.
+	msg = core.SanitizeText(msg)
+	hint = core.SanitizeText(hint)
 	// Some callers embed a shorter form of the same advice in msg (the
 	// tty_required line ends "(use --once for static output)"). A hint that
 	// shares its first words with the message tail is the same advice, not
