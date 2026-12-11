@@ -3015,6 +3015,9 @@ buildinfo: test-dist ## record the toolchain, commit, and flags behind dist/ int
 		echo "buildflags: $(GO_BUILDFLAGS)"; \
 		echo "ldflags: $(LDFLAGS)"; \
 		echo "cgo_enabled: $(CGO_ENABLED)"; \
+		echo "gomodproxy: $(GOPROXY)"; \
+		echo "gosumdb: $(GOSUMDB)"; \
+		echo "sbom_tool: $(SBOM_TOOL)"; \
 		echo "goamd64: $(GOAMD64)"; \
 		echo "goarm64: $(GOARM64)"; \
 		echo "gofips140: $(GOFIPS140)"; \
@@ -3100,13 +3103,18 @@ release-verify: ## fetch every published asset for VERSION and re-verify its che
 	cd "$$dir" && sha256 -c "$$dir/sums/checksums.txt"
 
 # The flags above promise byte-identical output; nothing tested that promise.
-# Build each platform twice and diff. The one input still free to leak is the
+# Build each platform twice and diff. Two inputs are still free to leak: the
 # directory the compiler reads the source from, so pass b builds a copy of the
-# tree at a different absolute path; a surviving source path shows up as a
-# diff, not as a coincidence of one machine. Each pass also gets its own
-# GOCACHE, so neither can be answered out of the other's build cache. LC_ALL,
-# TZ, GOTOOLCHAIN, GOAMD64 and GOARM64 are already pinned globally above, so
-# re-setting them inside a pass would vary nothing. diffoscope explains a
+# tree at a different absolute path (a surviving source path shows as a diff,
+# not as a coincidence of one machine), and the process locale/timezone, so
+# pass b runs under LC_ALL=C.UTF-8/TZ=Pacific/Kiritimati (UTC+14): the
+# Makefile exports pin LC_ALL/TZ for its own recipes, but `env` in a recipe
+# overrides them for that one command, and the go command's
+# codegen/messages can read locale from its parent environment before make's
+# exports are consulted by any nested tool. GOTOOLCHAIN, GOAMD64 and GOARM64
+# stay pinned by the same exports in both passes, so pass b varies only path,
+# locale, timezone and cache. Each pass also gets its own GOCACHE, so neither
+# can be answered out of the other's build cache. diffoscope explains a
 # failure when it is installed; the diff itself is the verdict either way.
 #
 # The copy is the working tree as it stands, not HEAD, so a dirty checkout is
@@ -3114,11 +3122,11 @@ release-verify: ## fetch every published asset for VERSION and re-verify its che
 # it is writing; .scratch and .gauntlet are gitignored developer state that no
 # build step reads.
 .PHONY: repro-check
-repro-check: ## build every release platform twice, from two different source paths, then diff
+repro-check: ## build every release platform twice, from two different source paths and locales, then diff
 	@$(CHECK_VERSION)
 	@rm -rf $(DIST)/repro
 	@mkdir -p $(DIST)/repro/src-b
-	@$(TAR) --exclude=./$(DIST) --exclude=./.git --exclude=./.scratch --exclude=./.gauntlet -cf - . | \
+	@$(TAR) $(TAR_REPRO) --exclude=./$(DIST) --exclude=./.git --exclude=./.scratch --exclude=./.gauntlet -cf - . | \
 		$(TAR) -C $(DIST)/repro/src-b -xf -
 	@test -f $(DIST)/repro/src-b/go.mod || { \
 		echo "make: repro-check could not stage a source copy under $(DIST)/repro/src-b" >&2; \
@@ -3131,11 +3139,20 @@ repro-check: ## build every release platform twice, from two different source pa
 		for pass in a b; do \
 			mkdir -p $(DIST)/repro/$$pass/$${goos}_$${goarch} $(DIST)/repro/cache-$$pass; \
 			if [ "$$pass" = a ]; then src=$(CURDIR); else src=$(CURDIR)/$(DIST)/repro/src-b; fi; \
-			( cd "$$src" && \
-				env GOCACHE=$(CURDIR)/$(DIST)/repro/cache-$$pass \
-				GOOS=$$goos GOARCH=$$goarch CGO_ENABLED=0 \
-				$(GO) build $(GOTAGS) $(GO_BUILDFLAGS) -ldflags "$(LDFLAGS)" \
-				-o $(CURDIR)/$(DIST)/repro/$$pass/$${goos}_$${goarch}/$$name $(CMD) ) || exit 1; \
+			if [ "$$pass" = b ]; then \
+				( cd "$$src" && \
+					env LC_ALL=C.UTF-8 TZ=Pacific/Kiritimati \
+					GOCACHE=$(CURDIR)/$(DIST)/repro/cache-$$pass \
+					GOOS=$$goos GOARCH=$$goarch CGO_ENABLED=0 \
+					$(GO) build $(GOTAGS) $(GO_BUILDFLAGS) -ldflags "$(LDFLAGS)" \
+					-o $(CURDIR)/$(DIST)/repro/$$pass/$${goos}_$${goarch}/$$name $(CMD) ) || exit 1; \
+			else \
+				( cd "$$src" && \
+					env GOCACHE=$(CURDIR)/$(DIST)/repro/cache-$$pass \
+					GOOS=$$goos GOARCH=$$goarch CGO_ENABLED=0 \
+					$(GO) build $(GOTAGS) $(GO_BUILDFLAGS) -ldflags "$(LDFLAGS)" \
+					-o $(CURDIR)/$(DIST)/repro/$$pass/$${goos}_$${goarch}/$$name $(CMD) ) || exit 1; \
+			fi; \
 		done; \
 		a=$(DIST)/repro/a/$${goos}_$${goarch}/$$name; \
 		b=$(DIST)/repro/b/$${goos}_$${goarch}/$$name; \

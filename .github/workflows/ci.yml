@@ -464,10 +464,11 @@ jobs:
   # The Makefile promises byte-identical artifacts from identical source. Two
   # builds of each shipped platform, from different absolute source paths and
   # from separate cold build caches, are the only way to find out whether the
-  # promise still holds. Locale and timezone are not varied here because the
-  # Makefile pins LC_ALL and TZ for every recipe: varying them would not reach
-  # the compiler. A representative pair keeps this under the job budget; the
-  # local `make repro-check` covers all of PLATFORMS.
+  # promise still holds. Pass b also varies locale and timezone through
+  # `env` (LC_ALL/TZ): the Makefile exports pin them for its recipes, but
+  # `env` overrides them for that one command, so a leak through the go
+  # command's own environment still diffs. A representative pair keeps this
+  # under the job budget; the local `make repro-check` covers all of PLATFORMS.
   repro:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

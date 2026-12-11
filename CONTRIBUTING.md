@@ -356,7 +356,7 @@ in day-to-day work:
 | `make licenses` / `make license` | write the license text of every module the binary links, and this project's own LICENSE, into `dist/` (`make release` publishes and checksums both) |
 | `make host-dist` | print the path of this host's `VERSION` artifact in `dist/`, or fail when that platform is not in `PLATFORMS` (the release job smoke-tests this path) |
 | `make release-verify` | fetch every asset a published `VERSION` holds back from GitHub and re-verify each digest against that release's own `checksums.txt` (the restore drill the release job runs) |
-| `make repro-check` | build every release platform twice, from two different source paths and two different build caches, then diff |
+| `make repro-check` | build every release platform twice, from two different source paths, locales, timezones and build caches, then diff |
 | `make repro-check-pair` | the same gate over `REPRO_PLATFORMS`, the pair the PR gate and the release job both build twice |
 
 ## Deploying the site
@@ -456,10 +456,11 @@ stdlib and the platform before adding one.
 A `repro` job builds two shipped platforms twice and fails if the bytes
 differ. The second pass builds a copy of the working tree staged under
 `dist/repro/src-b`, so the two passes read the same source from different
-absolute paths, and each pass gets its own `GOCACHE`. That is what puts
-`-trimpath` under test: locale, timezone, toolchain, and instruction-set
-baselines are already pinned globally in the Makefile, so varying them
-again inside a pass would vary nothing. It is the guard on the
+absolute paths, each pass gets its own `GOCACHE`, and pass b also runs
+under a different locale and timezone (`LC_ALL=C.UTF-8`, `TZ=Pacific/Kiritimati`)
+via `env`, which overrides the Makefile's exported pins for that one command.
+That is what puts `-trimpath` under test: toolchain and instruction-set
+baselines stay pinned globally in both passes. It is the guard on the
 reproducibility flags above, and
 `make pr` runs it over the same pair, so a reproducibility failure shows up
 before the push rather than after it. The release job runs
