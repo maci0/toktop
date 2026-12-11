@@ -474,8 +474,9 @@ func (s *Source) RecordAgent(ev core.AgentEvent) bool {
 	now := s.stamp()
 	// No id of its own: derive the dedup key from the send itself, the
 	// live collector's rule, so a resent POST counts once here too. The
-	// derivation reads the event's own stamp, so it runs before the
-	// arrival stamp below replaces a zero one.
+	// derivation runs on the event as it arrived, zero stamp and all:
+	// the arrival stamp below differs per attempt, so deriving after it
+	// would mint a fresh key per retry and the replay counted twice.
 	id := ""
 	if ev.ID != "" {
 		id = norm.NFC.String(ev.ID)

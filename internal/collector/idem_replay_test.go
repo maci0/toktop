@@ -48,6 +48,42 @@ func TestIdemReplayWithoutKeyCountsOnce(t *testing.T) {
 	}
 }
 
+// An unstamped event recorded directly, with no ingest stamp between the
+// attempts, derives its key on the zero stamp both times: a caller that
+// retries from the same value it first sent must not mint a fresh key per
+// attempt merely because the arrival instant moved. Two distinct
+// unstamped sends with identical counts therefore collide here, the
+// documented cost of a content-derived key; a sender that needs them
+// distinguished carries an id.
+func TestUnstampedDirectReplayCountsOnce(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1_700_000_000, 0).UTC()
+	clock := now
+	c := New(nil, time.Second)
+	c.SetNow(func() time.Time { return clock })
+	t.Cleanup(func() { c.SetNow(nil) })
+	ev := core.AgentEvent{Agent: "coder", OutputTokens: 300}
+	if !c.RecordAgent(ev) {
+		t.Fatal("first direct record refused")
+	}
+	c.mu.Lock()
+	one := append([]core.AgentEvent(nil), c.agents...)
+	c.mu.Unlock()
+	if len(one) != 1 || !one[0].At.Equal(now) {
+		t.Fatalf("one run left %+v, want one event stamped at arrival", one)
+	}
+	clock = now.Add(2 * time.Second)
+	if c.RecordAgent(ev) {
+		t.Fatal("unstamped replay recorded twice")
+	}
+	c.mu.Lock()
+	two := append([]core.AgentEvent(nil), c.agents...)
+	c.mu.Unlock()
+	if len(two) != len(one) || two[0] != one[0] {
+		t.Fatalf("replay moved the feed: one=%+v two=%+v", one, two)
+	}
+}
+
 // A probe sample recorded twice — a retried wave, a replayed fan-out —
 // must leave the ring as recording it once did: one entry for the slot
 // the wave stamps, carrying the later reading. Distinct slots at one

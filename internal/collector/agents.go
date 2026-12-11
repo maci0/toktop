@@ -189,9 +189,6 @@ func logWindowRefusals(run windowRun) {
 // own replay and says nothing about the run's health.
 func (c *Collector) RecordAgent(ev core.AgentEvent) bool {
 	now := c.instant()
-	if ev.At.IsZero() {
-		ev.At = now
-	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// An event's timestamp is its sender's clock reading. A sender whose clock
@@ -217,6 +214,28 @@ func (c *Collector) RecordAgent(ev core.AgentEvent) bool {
 	// stamp ahead rather than behind. The offset is bounded by the ledger
 	// horizon, so a reading that understates the sender's clock is corrected
 	// by a fresh one rather than for as long as the agent keeps sending.
+	// The dedup key is settled before any stamp is replaced or corrected:
+	// an event with no id of its own derives its key from the send itself,
+	// so a resend after a lost response lands on the same key. Only the
+	// key is derived and ledgered; the stored event keeps the empty id it
+	// arrived with. A caller that reaches here with a real id, or an
+	// Idempotency-Key-derived id from the ingest path, never derives.
+	// An unstamped event derives on its zero stamp: the arrival instant
+	// differs per attempt, so stamping it first minted a fresh key per
+	// retry and the replay counted twice.
+	id := ""
+	if ev.ID != "" {
+		id = norm.NFC.String(ev.ID)
+	} else {
+		id = core.DerivedAgentID(ev)
+	}
+	// The arrival stamp lands only after derivation, and only for the
+	// stored event: an unstamped send leads by nothing, so it neither
+	// reads nor lowers a skew offset a stamped sender measured.
+	unstamped := ev.At.IsZero()
+	if unstamped {
+		ev.At = now
+	}
 	key := core.CanonicalAgent(ev.Agent)
 	// Swept before the lookup, like the id ledger: a reading taken from an
 	// offset the horizon has already retired caps the new estimate at a clock
@@ -224,26 +243,20 @@ func (c *Collector) RecordAgent(ev core.AgentEvent) bool {
 	// after a quiet spell is the only reading there is.
 	c.forgetAgedAgentSkews(now.Add(-core.AgentIDHorizon))
 	lead := max(ev.At.Sub(now), 0)
+	if unstamped {
+		lead = 0
+	}
 	// newMin is the one decision both the corrected stamp below and the
 	// ledger write further down are made on, so the two cannot disagree: a
 	// second estimate taken between them would read a map nothing in between
-	// writes.
+	// writes. An unstamped event carries no clock reading, so it never
+	// lowers the offset: its lead is the arrival stamp itself.
 	offset, seen := c.agentSkews[key]
-	newMin := !seen || lead < offset
+	newMin := !unstamped && (!seen || lead < offset)
 	if newMin {
 		offset = lead
-	}
-	// The dedup key is settled before the correction moves the stamp: an
-	// event with no id of its own derives its key from the send itself,
-	// so a resend after a lost response lands on the same key. Only the
-	// key is derived and ledgered; the stored event keeps the empty id it
-	// arrived with. A caller that reaches here with a real id, or an
-	// Idempotency-Key-derived id from the ingest path, never derives.
-	id := ""
-	if ev.ID != "" {
-		id = norm.NFC.String(ev.ID)
-	} else {
-		id = core.DerivedAgentID(ev)
+	} else if !seen {
+		offset = 0
 	}
 	ev.At = ev.At.Add(-offset)
 	// The id index answers the dedup check in one map probe. Scanning the
