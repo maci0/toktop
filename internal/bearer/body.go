@@ -132,7 +132,7 @@ func DrainReaderAndCloseCtx(head io.Reader, body io.ReadCloser, limit int64, ctx
 func StatusError(url string, resp *http.Response) error {
 	b, rerr := io.ReadAll(io.LimitReader(resp.Body, 4*core.SnippetCap))
 	msg := fmt.Sprintf("%s: http %s", url, core.HTTPStatus(resp.Status))
-	msg += RequestSuffix(CorrelationID(resp))
+	msg += RequestSuffix(correlationID(resp))
 	if s := core.Snippet(b); s != "" {
 		msg += ": " + s
 	}

@@ -139,14 +139,14 @@ func StampCorrelation(req *http.Request) {
 	}
 }
 
-// CorrelationID is the X-Request-Id a response answers: the id
+// correlationID is the X-Request-Id a response answers: the id
 // StampCorrelation set on the request that produced it, read back off
 // resp.Request. It is "" when nothing stamped the request, which is the
 // answer every caller that renders a failure without one wants. The id is
 // the join key into the engine's own log: StampCorrelation mints it "so an
 // engine log can be joined on", and a failure line that never spells it
 // leaves that join to timestamp guessing.
-func CorrelationID(resp *http.Response) string {
+func correlationID(resp *http.Response) string {
 	if resp == nil || resp.Request == nil || resp.Request.Header == nil {
 		return ""
 	}
