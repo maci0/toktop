@@ -30,15 +30,23 @@ func probeOpenAI(ctx context.Context, r Request, s *core.ProbeSample, idemKey st
 	// frame, usually with body unread. Draining what is left returns the
 	// connection to the idle pool; a bare Close past net/http's
 	// post-close drain band sent it to TIME_WAIT, so every probe wave
-	// dialed fresh and left a socket behind. The bound covers the
-	// scanner's whole budget plus the frame it stopped on, so a stream
-	// the scan could legally have read drains whole; past it the
-	// connection is not reused, which is what closing undrained did.
-	defer bearer.DrainAndCloseCtx(resp.Body, probeStreamMax+probeLineMax, ctx)
+	// dialed fresh and left a socket behind.
+	//
+	// The scanner reads the body itself, with no LimitReader in front of
+	// it: a limit there capped what the scan could consume at
+	// probeStreamMax while the drain below was allowed the same bytes
+	// again, so a stream between the two left its tail past the drain
+	// budget and the connection was never reused — the goroutine races
+	// whether the transport's own slurp happened to cover it. The
+	// budgets still hang up; the line cap still bounds one frame. A
+	// stream the scan reads to [DONE] is at EOF and needs no drain.
+	// Past probeStreamMax the drain stops and the connection is not
+	// reused, which is what closing undrained did.
+	defer bearer.DrainAndCloseCtx(resp.Body, probeStreamMax, ctx)
 	if jsonNotStream(resp.Header.Get("Content-Type")) {
 		return readOpenAIJSON(resp.Body)
 	}
-	sc := bufio.NewScanner(io.LimitReader(resp.Body, probeStreamMax))
+	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 0, probeBufInit), probeLineMax)
 	var reported, contentBytes, reasoning, frames int
 	hungUp := false

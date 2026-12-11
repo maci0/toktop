@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"time"
 
 	"github.com/maci0/toktop/internal/bearer"
@@ -52,9 +51,11 @@ func probeOllama(ctx context.Context, r Request, s *core.ProbeSample, idemKey st
 	}
 	// As in probeOpenAI: the scan stops at the token cap or a refusal with
 	// body unread, and draining the rest returns the connection to the idle
-	// pool instead of TIME_WAIT.
-	defer bearer.DrainAndCloseCtx(resp.Body, probeStreamMax+probeLineMax, ctx)
-	sc := bufio.NewScanner(io.LimitReader(resp.Body, probeStreamMax))
+	// pool instead of TIME_WAIT. The scanner reads the body itself for the
+	// reason probeOpenAI gives: a LimitReader in front of it left
+	// (body − probeStreamMax) bytes past the drain budget, undrainable.
+	defer bearer.DrainAndCloseCtx(resp.Body, probeStreamMax, ctx)
+	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 0, probeBufInit), probeLineMax)
 	var reported, contentBytes, reasoning, frames int
 	hungUp := false
