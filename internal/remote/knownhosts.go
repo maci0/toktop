@@ -111,7 +111,7 @@ func lockStore(path string, fn func() error) error {
 	// first contacts racing on a fresh install, the loser renaming away the
 	// winner's pin, and the next connect re-trusting that host silently.
 	// Create the directory first so the lock is always real.
-	if err := os.MkdirAll(filepath.Dir(lock), 0o700); err != nil {
+	if err := ensureStoreDir(filepath.Dir(lock)); err != nil {
 		return err
 	}
 	return lockfile.With(lock, path, lockfile.Policy{
@@ -459,9 +459,32 @@ func atomicWriteFile(path, contents string) (err error) {
 	return replaceFile(tmpName, path)
 }
 
+// ensureStoreDir makes dir exist at 0700. MkdirAll's mode applies only to
+// directories it creates, so a store directory an earlier tool, an installer
+// or a restored archive left at 0755 kept that mode while the store inside it
+// was written 0600: on a shared host every account could list the directory
+// and read the lock, and on a restored directory the archive's mode, not the
+// store's, decided who could read the pins. 0700 is the mode a first write
+// creates the directory with, so tightening an existing one to match is the
+// same promise rather than a new one. A directory that cannot be tightened
+// is reported by the caller, never silently left wider.
+func ensureStoreDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	fi, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	if fi.Mode().Perm()&^0o700 == 0 {
+		return nil
+	}
+	return os.Chmod(dir, 0o700)
+}
+
 func writeKnownHosts(path string, store map[string]string) error {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := ensureStoreDir(dir); err != nil {
 		return err
 	}
 	// The first write creates the store directory, and syncStoreDir flushes

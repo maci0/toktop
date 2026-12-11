@@ -71,6 +71,17 @@ func TestTheRunbookSaysHowThePinStoreIsBackedUp(t *testing.T) {
 		{"a check that the archive reads back", "ssh-keygen -l -f"},
 		{"a check that the archive holds what it should", "tar -tzf"},
 		{"the live lock excluded from the archive", "--exclude 'toktop/known_hosts.lock'"},
+		// A staging file beside the store is interrupted-write evidence:
+		// archiving it carries that false mark into a restored directory,
+		// where the next deliberate deletion reads as a killed write and
+		// hands back the rejected key. The round trip below proves it by
+		// running tar, so the section itself has to name the exclusion too.
+		{"a staging file excluded from the archive", "--exclude 'toktop/.known_hosts-*'"},
+		// A damaged store is restored from the copy beside it, so the section
+		// has to verify that file parses and not only the store: an archive
+		// whose copy is garbage verifies clean against known_hosts alone and
+		// restores nothing where the runbook sends the operator.
+		{"the copy beside the store verified", "ssh-keygen -l -f \"$tmp/toktop/known_hosts.bak\""},
 	} {
 		if !strings.Contains(section, want.line) {
 			t.Errorf("the backup section in %s is missing %s (%q): the store's directory is "+
@@ -171,6 +182,21 @@ func TestTheDocumentedBackupAndRestoreRoundTrip(t *testing.T) {
 	}
 	if strings.Contains(string(listing), ".known_hosts-") {
 		t.Errorf("the archive holds a staging file, so the restored directory carries interrupted-write evidence it never earned: %s", listing)
+	}
+	// The copy beside the store is what a damaged store is restored from, so
+	// an archive whose copy does not parse is a backup that verifies clean
+	// and restores nothing. Checked by parsing it, not by listing it: tar
+	// names a garbage file as happily as a parseable one.
+	bak, err := exec.Command("tar", "-xzf", archive, "-O", "toktop/known_hosts.bak").Output()
+	if err != nil {
+		t.Fatalf("the documented backup step holds no readable known_hosts.bak: %v", err)
+	}
+	copyPath := filepath.Join(home, "known_hosts.bak")
+	if err := os.WriteFile(copyPath, bak, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("ssh-keygen", "-l", "-f", copyPath).CombinedOutput(); err != nil {
+		t.Errorf("the archived known_hosts.bak does not parse (%v: %s): the store restored from it is refused the same way, so the backup would not have recovered it", err, out)
 	}
 
 	// The disaster the copies beside the store cannot cover at all: the whole

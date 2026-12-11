@@ -153,13 +153,20 @@ credential holding the store holds this copy too.
 
 Verify the archive, because a backup that was never restored is a hypothesis.
 `tar -tzf` lists what it holds, and the store's own check is the one
-[verifying a restore](#verifying-a-restore) uses:
+[verifying a restore](#verifying-a-restore) uses. Both files the restore reads
+are checked, not only `known_hosts`: a damaged store is restored from
+`known_hosts.bak` ([Restoring a store that is present but
+damaged](#restoring-a-store-that-is-present-but-damaged)), so an archive whose
+copy does not parse verifies clean and restores nothing. Name the archive the
+backup step wrote (its `$(date +%F)` in a later shell is a new date, and a
+missing file lists as an empty archive here rather than as an error):
 
 ```sh
-archive="$backup_dir/toktop-store-$(date +%F).tgz"
-tar -tzf "$archive"                              # names toktop/known_hosts
+archive="$backup_dir/toktop-store-YYYY-MM-DD.tgz"   # the name the backup step wrote
+tar -tzf "$archive"                              # names toktop/known_hosts and toktop/known_hosts.bak
 tmp=$(mktemp -d) && tar -xzf "$archive" -C "$tmp" \
-  && ssh-keygen -l -f "$tmp/toktop/known_hosts"; rm -rf "$tmp"
+  && ssh-keygen -l -f "$tmp/toktop/known_hosts" \
+  && ssh-keygen -l -f "$tmp/toktop/known_hosts.bak"; rm -rf "$tmp"
 ```
 
 The fingerprints it prints are the pins the operator had when the copy was
@@ -171,7 +178,7 @@ To put the directory back after a loss, unpack the archive where the store
 lives and let the next run settle it:
 
 ```sh
-tar -xzf toktop-store-<date>.tgz -C "$(dirname "$store")"
+tar -xzf "$backup_dir/toktop-store-YYYY-MM-DD.tgz" -C "$(dirname "$store")"
 toktop --version    # any run reaches the store's startup pass
 ```
 
