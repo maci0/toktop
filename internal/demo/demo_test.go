@@ -51,9 +51,10 @@ func TestSeedReportsConstructionSeed(t *testing.T) {
 
 // Origin is the second replay input beside Seed: a report naming the seed
 // but not the instant its stamps were laid out from cannot be reproduced.
-// Before the first frame it pins the wall-clock instant it returns (so
-// Origin, Now and the first frame share one timeline); after SetOrigin it
-// reports that instant exactly.
+// Origin is a read-back, not a pin (see TestOriginReadBackDoesNotPin):
+// a caller that needs the launch instant pins it explicitly through Now
+// before reading Origin back, as main does, so Origin, Now and the first
+// frame share one timeline; after SetOrigin it reports that instant exactly.
 func TestOriginPinsAndReportsTheTimelineStart(t *testing.T) {
 	pinned := time.Date(2026, 1, 2, 3, 4, 5, 123, time.UTC)
 	s := NewSource(time.Second, 7)
@@ -66,15 +67,20 @@ func TestOriginPinsAndReportsTheTimelineStart(t *testing.T) {
 	}
 
 	fresh := NewSource(time.Second, 7)
-	first := fresh.Origin()
+	// Pin explicitly, as main does before Run, instead of expecting the
+	// read-back itself to stamp the wall clock.
+	first := fresh.Now()
 	if first.IsZero() {
-		t.Fatal("Origin() before any frame returned the zero time")
+		t.Fatal("Now() before any frame returned the zero time")
+	}
+	if got := fresh.Origin(); !got.Equal(first) {
+		t.Errorf("Origin() = %v, want the instant Now pinned, %v", got, first)
 	}
 	if again := fresh.Origin(); !again.Equal(first) {
 		t.Errorf("Origin() re-pinned on a second call: %v then %v", first, again)
 	}
 	if got := fresh.Now(); !got.Equal(first) {
-		t.Errorf("Now() = %v, want the instant Origin pinned, %v", got, first)
+		t.Errorf("Now() = %v, want the instant it pinned, %v", got, first)
 	}
 }
 
