@@ -54,8 +54,22 @@ type Source struct {
 	seed     int64
 	mu       sync.Mutex
 
-	start   time.Time
-	now     time.Time // last simulated instant; zero until the first frame
+	start time.Time
+	now   time.Time // last simulated instant; zero until the first frame
+	// framedAt is the instant frame last applied at, zero until the first
+	// frame. A driver or ticker firing the same instant twice must leave
+	// the timeline as one frame did: a second frame appended a second
+	// history point drawn from a fresh rng read and doubled counts per
+	// instant. Keyed apart from now, which stepAt and stamp move ahead of
+	// the frame that consumes them.
+	framedAt time.Time
+	// sysAt/sys cache the Sys sample built for the framed instant:
+	// sysSample draws from rng, so rebuilding it for a replayed stepAt
+	// would advance the stream and report fresh vitals for the same
+	// instant. One sample, replaced per new frame.
+	sysAt   time.Time
+	sys     *core.SysSample
+	hasSys  bool
 	t       float64
 	histOut map[string][]float64
 	histIn  map[string][]float64
@@ -294,7 +308,10 @@ func (s *Source) stamp() time.Time {
 // frame mutates every simulated channel (rng, histories, vitals). It takes
 // the same lock as the externally callable RecordAgent/ProbeAll/snapshot:
 // Run drives it from one goroutine, but probes and agent events arrive from
-// the UI goroutine, and rand.Rand is not safe for concurrent use.
+// the UI goroutine, and rand.Rand is not safe for concurrent use. A
+// duplicate frame at the instant already framed is a replay and applies
+// nothing: re-executing it would draw fresh rng values and append second
+// history/background rows for one instant.
 func (s *Source) frame(now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -309,7 +326,11 @@ func (s *Source) frame(now time.Time) {
 	if !s.lastFrame.IsZero() && now.Equal(s.lastFrame) {
 		return
 	}
+	if !s.framedAt.IsZero() && now.Equal(s.framedAt) {
+		return
+	}
 	s.lastFrame = now
+	s.framedAt = now
 	if now.After(s.nextEv) {
 		s.genEvent(now)
 		s.nextEv = now.Add(time.Duration(2+s.rng.IntN(5)) * s.interval)
@@ -538,14 +559,22 @@ func (s *Source) snapshot(now time.Time) core.Snapshot {
 	if s.hasSnap && s.snapAt.Equal(now) && s.snapT == s.t {
 		return cloneSnapshot(s.snapCache)
 	}
-	sys := s.sysSample()
+	// A replayed step at the framed instant reuses the Sys sample already
+	// built for it, not a fresh draw: sysSample reads rng, so rebuilding
+	// would move the stream and change the values one instant reports.
+	if !(s.hasSys && now.Equal(s.sysAt)) {
+		sampled := s.sysSample()
+		s.sys = &sampled
+		s.sysAt = now
+		s.hasSys = true
+	}
 	// Uptime is core.Age, like the real collector's snapshot stamp: a SetOrigin
 	// past the first frame's stamp, or a stepped clock, would otherwise
 	// serialize a negative uptime straight into --json.
 	snap := core.Snapshot{
 		At:     now,
 		Uptime: core.Age(now, s.start),
-		Sys:    &sys,
+		Sys:    s.sys,
 		Agents: slices.Clone(s.agents),
 		Probes: slices.Clone(s.probes),
 	}

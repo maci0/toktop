@@ -4,6 +4,7 @@
 package demo
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -68,5 +69,35 @@ func TestSnapshotReplayAtSameInstantCountsOnce(t *testing.T) {
 	if len(three.Providers[0].OutHist) != len(one.Providers[0].OutHist) {
 		t.Fatalf("cached snapshot aliased a returned one: %d vs %d entries",
 			len(three.Providers[0].OutHist), len(one.Providers[0].OutHist))
+	}
+}
+
+// A frame executed twice at one simulated instant — a driver stepping
+// the same instant twice, a ticker landing on the frame it already
+// fired — is one logical frame executed twice. It must leave the
+// timeline as one execution did: one history point and the same
+// snapshot, not a second point drawn from fresh rng reads. snapshot
+// itself draws sysSample from rng, so the replay must reuse that sample
+// too, or the next distinct frame reads a stream the duplicate moved.
+func TestFrameReplayAtOneInstantCountsOnce(t *testing.T) {
+	t0 := time.Unix(1_700_000_000, 0).UTC()
+	s := NewSource(time.Second, 7)
+	s.SetOrigin(t0)
+
+	one := s.stepAt(t0)
+	if n := len(one.Providers[0].OutHist); n != 1 {
+		t.Fatalf("one frame left %d history points, want 1", n)
+	}
+	two := s.stepAt(t0)
+	if !reflect.DeepEqual(one, two) {
+		t.Fatalf("replayed frame changed the snapshot:\none=%+v\ntwo=%+v", one, two)
+	}
+	// The next distinct instant follows a single execution's stream:
+	// an identical source stepped once per instant agrees throughout.
+	want := NewSource(time.Second, 7)
+	want.SetOrigin(t0)
+	want.stepAt(t0)
+	if got, exp := s.stepAt(t0.Add(time.Second)), want.stepAt(t0.Add(time.Second)); !reflect.DeepEqual(got, exp) {
+		t.Fatalf("frame after a replay diverged from one execution:\ngot=%+v\nwant=%+v", got, exp)
 	}
 }
