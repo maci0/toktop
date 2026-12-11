@@ -3,6 +3,7 @@ package remote
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"maps"
 	"net"
@@ -453,9 +454,13 @@ func atomicWriteFile(path, contents string) (err error) {
 		return err
 	}
 	tmpName := tmp.Name()
+	closed := false
 	defer func() {
-		tmp.Close()
-		err = core.DiscardStaged(tmpName, err)
+		var cerr error
+		if !closed {
+			cerr = tmp.Close()
+		}
+		err = core.DiscardStaged(tmpName, errors.Join(err, cerr))
 	}()
 	if _, err := tmp.WriteString(contents); err != nil {
 		return err
@@ -469,6 +474,7 @@ func atomicWriteFile(path, contents string) (err error) {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
+	closed = true
 	return replaceFile(tmpName, path)
 }
 

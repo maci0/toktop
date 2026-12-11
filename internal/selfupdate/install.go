@@ -146,9 +146,13 @@ func applyTo(ctx context.Context, rel *Release, self string) (installed string, 
 	// unverified file. The sweep's own leftovers ride the same defer, so an
 	// install that replaced the binary and still could not clear the directory
 	// says so on the way out rather than reporting clean success.
+	closed := false
 	defer func() {
-		tmp.Close()
-		err = core.DiscardStaged(tmpName, errors.Join(err, swept))
+		var cerr error
+		if !closed {
+			cerr = tmp.Close()
+		}
+		err = core.DiscardStaged(tmpName, errors.Join(err, swept, cerr))
 	}()
 
 	sum, err := fetch(ctx, assetURL, tmp, maxAssetBytes)
@@ -171,6 +175,7 @@ func applyTo(ctx context.Context, rel *Release, self string) (installed string, 
 	if err := tmp.Close(); err != nil {
 		return "", fmt.Errorf("cannot close %s: %w", tmpName, err)
 	}
+	closed = true
 	// Two `toktop update` runs are not hypothetical: an operator whose first
 	// run reported a network failure re-runs it in a second terminal, and a
 	// dashboard's own watch makes the replacement visible before the first

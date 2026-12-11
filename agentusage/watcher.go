@@ -564,7 +564,11 @@ func (w *Watcher) seedBaseline(path string) {
 		w.auditBaseline(path, err)
 		return
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); cerr != nil {
+			w.auditBaseline(path, cerr)
+		}
+	}()
 	if w.ad.snapshot {
 		v, ok, verr := w.snapshotValue(f)
 		if !ok {
