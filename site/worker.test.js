@@ -2795,4 +2795,16 @@ test("the site OpenAPI declares every served path and its statuses", () => {
   ]) {
     expect(spec).toContain(header);
   }
+  // The served bodies are declared, not only the failures: the page's
+  // text/html was the one 200 with a content block, so a generated client
+  // read the icon and every capture as bodyless. The icon is SVG the
+  // Worker writes itself; a capture's type is the store's, by extension.
+  for (const type of ["image/svg+xml:", "image/png:", "image/avif:", "image/webp:"]) {
+    expect(spec).toContain(type);
+  }
+  // No path honours Range: the Worker strips it to the store and answers
+  // the page, icon and captures whole, so the spec says so where a client
+  // reads the surface contract rather than learning it from a 200 to a
+  // ranged request.
+  expect(spec).toContain("No path honours `Range`");
 });

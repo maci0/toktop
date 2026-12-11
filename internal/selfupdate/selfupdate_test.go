@@ -307,14 +307,19 @@ func TestCheck(t *testing.T) {
 		{"invalid json", http.StatusOK, `{invalid json`, "cannot parse"},
 		{"rate limited", http.StatusForbidden, `{"message":"API rate limit exceeded"}`, "$GITHUB_TOKEN"},
 		{"throttled", http.StatusTooManyRequests, `{"message":"slow down"}`, "$GITHUB_TOKEN"},
+		{"quota names its wait", http.StatusTooManyRequests, `{"message":"slow down"}`, "retry after 42"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+				h := make(http.Header)
+				if tc.name == "quota names its wait" {
+					h.Set("Retry-After", "42")
+				}
 				return &http.Response{
 					StatusCode: tc.status,
 					Status:     fmt.Sprintf("%d %s", tc.status, http.StatusText(tc.status)),
 					Body:       io.NopCloser(strings.NewReader(tc.body)),
-					Header:     make(http.Header),
+					Header:     h,
 				}, nil
 			})
 			_, err := Check(context.Background(), "maci0/toktop")

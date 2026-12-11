@@ -323,7 +323,11 @@ func Check(ctx context.Context, repo string) (*Release, error) {
 		// change, and the fix is the one variable the update help screen
 		// already documents for it.
 		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
-			return nil, fmt.Errorf("github returned %s for %s%s (anonymous rate limit; set $%s or $%s to authenticate)", core.HTTPStatus(resp.Status), latest, bearer.RequestSuffix(bearer.RequestID(resp.Request)), TokenEnv, TokenFallbackEnv)
+			wait := ""
+			if resp.Header.Get("Retry-After") != "" {
+				wait = "; retry after " + resp.Header.Get("Retry-After")
+			}
+			return nil, fmt.Errorf("github returned %s for %s%s (anonymous rate limit%s; set $%s or $%s to authenticate)", core.HTTPStatus(resp.Status), latest, bearer.RequestSuffix(bearer.RequestID(resp.Request)), wait, TokenEnv, TokenFallbackEnv)
 		}
 		return nil, fmt.Errorf("github returned %s for %s%s", core.HTTPStatus(resp.Status), latest, bearer.RequestSuffix(bearer.RequestID(resp.Request)))
 	}

@@ -132,6 +132,13 @@ func DrainReaderAndCloseCtx(head io.Reader, body io.ReadCloser, limit int64, ctx
 func StatusError(url string, resp *http.Response) error {
 	b, rerr := io.ReadAll(io.LimitReader(resp.Body, 4*core.SnippetCap))
 	msg := fmt.Sprintf("%s: http %s", url, core.HTTPStatus(resp.Status))
+	// A 429 or 503 names the wait in Retry-After, the one number a retrying
+	// caller acts on; spelling it here matches the probe's backoff, the
+	// self-update quota hint and the site Worker's forwarded header, so
+	// every surface that meets a throttled engine says the same thing.
+	if (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable) && resp.Header.Get("Retry-After") != "" {
+		msg += " (retry after " + resp.Header.Get("Retry-After") + ")"
+	}
 	msg += RequestSuffix(CorrelationID(resp))
 	if s := core.Snippet(b); s != "" {
 		msg += ": " + s

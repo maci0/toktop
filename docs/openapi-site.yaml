@@ -24,8 +24,11 @@ info:
     `<hash>` is the integrity hash of the page's one script. A client
     reads the same set off either operation, served or failed.
 
-    Any path that is not a capture, `/health`, or `/favicon.ico` answers
-    the page: a one-page site does not 404 on a typo. The page revalidates
+    No path honours `Range`: a ranged request is answered in full (200),
+    never 206, on the page, the icon and the captures alike, so a client
+    must not read a slice it did not ask the store for. Any path that is
+    not a capture, `/health`, or `/favicon.ico` answers the page: a
+    one-page site does not 404 on a typo. The page revalidates
     to a bodyless 304 on a matching `If-None-Match` and negotiates
     `Accept-Encoding` (identity, br, zstd, gzip); refusing every coding
     answers 406. Captures revalidate the same way against the store's own
@@ -244,6 +247,11 @@ paths:
               $ref: "#/components/headers/ContentLength"
             Server-Timing:
               $ref: "#/components/headers/ServerTiming"
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+                format: binary
         "304":
           description: The held icon is fresh; no body.
           headers:
@@ -499,6 +507,19 @@ components:
                 $ref: "#/components/headers/ContentLength"
               Server-Timing:
                 $ref: "#/components/headers/ServerTiming"
+            content:
+              image/png:
+                schema:
+                  type: string
+                  format: binary
+              image/avif:
+                schema:
+                  type: string
+                  format: binary
+              image/webp:
+                schema:
+                  type: string
+                  format: binary
           "304":
             description: The held copy is fresh; no body.
             headers:
