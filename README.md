@@ -1,4 +1,9 @@
-# toktop
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo-light.svg" alt="toktop" width="340">
+  </picture>
+</h1>
 
 `btop` for AI: a terminal dashboard for LLM inference engines and the agents
 hammering them.
