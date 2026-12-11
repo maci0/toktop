@@ -132,7 +132,13 @@ func (l *AgentIDLedger) Held(id string) bool {
 func (l *AgentIDLedger) forget(cutoff time.Time) {
 	for len(l.order) > 0 {
 		front := l.order[0]
-		if len(l.order) <= AgentIDLedgerMax && l.ids[front.id].Equal(front.at) && front.at.After(cutoff) {
+		// Sub, not After: the ledger stamps and the cutoff come off the
+		// same clock, which in production carries a monotonic reading,
+		// and After compares wall readings only. A forward clock step
+		// would hold ids past the horizon (a replay counted as fresh),
+		// and a backward step would retire them early (a replay counted
+		// twice); Sub is the elapsed distance on either clock.
+		if len(l.order) <= AgentIDLedgerMax && l.ids[front.id].Equal(front.at) && front.at.Sub(cutoff) > 0 {
 			return
 		}
 		l.order = l.order[1:]

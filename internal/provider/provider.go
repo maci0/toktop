@@ -246,7 +246,12 @@ func (c *versionCache) fetch(ctx context.Context, base string) string {
 	// stamp is the one the window has to be measured from, and overwriting it
 	// with an older one would age the entry by a whole extra refresh. Both
 	// probes read the same endpoints, so the value is the same either way.
-	if c.at.After(now) {
+	// Sub, not After: both stamps come off versionInstant, which in
+	// production carries a monotonic reading, and After compares wall
+	// readings only. A forward NTP step between the two probes would
+	// read the earlier stamp as the later one and keep its value for a
+	// whole extra refresh; Sub keeps the order the probes finished in.
+	if c.at.Sub(now) > 0 {
 		return c.val
 	}
 	c.at = now

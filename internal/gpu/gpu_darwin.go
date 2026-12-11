@@ -42,7 +42,14 @@ func init() {
 		// for the whole session. Unresolved probes retry on later samples,
 		// gated by identityRetry so a persistently failing host pays at
 		// most one spawn per window.
-		if idents == nil && !next.After(instant()) {
+		// Sub, not After: instant and next come off the same clock,
+		// which in production carries a monotonic reading, and After
+		// compares wall readings only. A forward NTP step would retry
+		// a persistently failing probe at once instead of after
+		// identityRetry, and a backward step would hold the miss for
+		// the size of the step; Sub is the elapsed distance. A zero
+		// next (no failure yet) is past by any reading.
+		if idents == nil && instant().Sub(next) >= 0 {
 			idents = appleGPUs(ctx)
 			if len(idents) == 0 {
 				next = instant().Add(identityRetry)

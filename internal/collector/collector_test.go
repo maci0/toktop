@@ -2324,6 +2324,60 @@ func TestProbeAllHonorsRetryAfter(t *testing.T) {
 	}
 }
 
+// The Retry-After hold is an elapsed wait on the collector clock, so a
+// backward step of that clock during the hold extends nothing: the gate
+// subtracts, and a reading stepped an hour back is still inside the hold
+// (no POST), while a reading stepped past it lets the next wave through.
+// Against the wall clock production reads, the subtraction is between the
+// monotonic parts, which a step does not move.
+func TestProbeBackoffSurvivesBackwardClockStep(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Retry-After", "30")
+		w.WriteHeader(http.StatusTooManyRequests)
+		io.WriteString(w, `{"error":"rate limited"}`)
+	}))
+	defer srv.Close()
+
+	oldGap := probeWaveGap.Load()
+	probeWaveGap.Store(int64(0))
+	defer func() { probeWaveGap.Store(oldGap) }()
+
+	var clockMu sync.Mutex
+	now := time.Unix(1_700_000_000, 0).UTC()
+	c := New([]provider.Provider{(&fakeProvider{label: "p", addr: srv.URL}).asProvider()}, time.Second)
+	c.SetNow(func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return now
+	})
+	t.Cleanup(func() { c.SetNow(nil) })
+	c.lastModel[srv.URL] = "m"
+
+	c.ProbeAll()
+	waitFor(t, func() bool { return hits.Load() == 1 }, "first 429 never reached the engine")
+	waitFor(t, func() bool {
+		c.probeMu.Lock()
+		defer c.probeMu.Unlock()
+		return len(c.probeInflight) == 0
+	}, "in-flight 429 never cleared")
+
+	setNow := func(at time.Time) {
+		clockMu.Lock()
+		now = at
+		clockMu.Unlock()
+	}
+	base := time.Unix(1_700_000_000, 0).UTC()
+	setNow(base.Add(-time.Hour))
+	c.ProbeAll()
+	waitStay(t, 50*time.Millisecond, func() bool { return hits.Load() == 1 },
+		"backward step let a POST through during Retry-After")
+	setNow(base.Add(time.Minute))
+	c.ProbeAll()
+	waitFor(t, func() bool { return hits.Load() == 2 }, "expired backoff never re-armed after the step")
+}
+
 func TestAgentCmp(t *testing.T) {
 	t0 := time.Unix(100, 0)
 	t1 := time.Unix(200, 0)

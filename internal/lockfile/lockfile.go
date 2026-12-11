@@ -209,7 +209,13 @@ func With(lock, owner string, p Policy, redact func(string) string, fn func() er
 				}
 			}
 		}
-		if now().After(deadline) {
+		// Sub, not After: the readings carry a monotonic clock, and After
+		// compares wall readings only, so a forward NTP step expires the
+		// wait at once and a backward step holds it for the size of the
+		// step. Sub of two monotonic-carrying readings is the elapsed
+		// time between them; on a virtual clock neither side carries one,
+		// and the difference is the timeline step the driver took.
+		if now().Sub(deadline) > 0 {
 			if breakErr != nil {
 				return fmt.Errorf("%s is locked by another toktop; the stale lock at %s could not be removed: %w",
 					redact(owner), redact(lock), redactPathErr(redact, breakErr))

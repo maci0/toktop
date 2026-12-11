@@ -239,7 +239,16 @@ func (c *Collector) probeWave(cadenced bool) {
 		if c.probeInflight[key] { // one generation per backend at a time
 			continue
 		}
-		if until, ok := c.probeBackoff[key]; ok && now.Before(until) {
+		// Sub, not Before: now and until both come off the collector
+		// clock, which in production is time.Now and carries a monotonic
+		// reading. Before compares wall readings only, so a forward NTP
+		// step would end the Retry-After hold at once (a second billed
+		// probe wave against a 429) and a backward step would hold it
+		// for the size of the step. Sub of two monotonic readings is
+		// the elapsed time; under a driver neither carries one and the
+		// difference is the timeline distance, which is what the gate
+		// means there too.
+		if until, ok := c.probeBackoff[key]; ok && now.Sub(until) < 0 {
 			continue // 429/503: wait out Retry-After before POSTing again
 		}
 		if cadenced {
