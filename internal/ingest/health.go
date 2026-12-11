@@ -81,7 +81,7 @@ func (s *Server) auditHealthUnwritten(r *http.Request, werr error) {
 	s.log.Log(r.Context(), slog.LevelWarn, "toktop: health answer not delivered to the prober",
 		"req", s.requestID(r),
 		"method", logcfg.Field(r.Method, 16),
-		"path", logcfg.Field(r.URL.Path, 64),
+		"path", logcfg.Field(foldSenderHome(r.URL.Path), 64),
 		"remote", logcfg.Remote(r.RemoteAddr),
 		"error", logcfg.RedactedField(werr.Error(), logcfg.FieldCap),
 	)
@@ -116,7 +116,7 @@ func (s *Server) auditHealth(r *http.Request, status, inFlight, slots int, d tim
 	s.log.Log(r.Context(), level, msg,
 		"req", s.requestID(r),
 		"method", logcfg.Field(r.Method, 16),
-		"path", logcfg.Field(r.URL.Path, 64),
+		"path", logcfg.Field(foldSenderHome(r.URL.Path), 64),
 		"remote", logcfg.Remote(r.RemoteAddr),
 		"status", status,
 		"in_flight", inFlight,
