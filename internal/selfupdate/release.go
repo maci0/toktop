@@ -44,25 +44,46 @@ import (
 // DefaultRepo is the GitHub repository releases are fetched from.
 const DefaultRepo = "maci0/toktop"
 
-// TokenEnv is the optional environment variable authenticating the GitHub
-// API calls `toktop update` makes, past the anonymous rate limit.
+// TokenEnv is the first optional environment variable authenticating the
+// GitHub API calls `toktop update` makes, past the anonymous rate limit.
 const TokenEnv = "GITHUB_TOKEN"
 
-// githubToken reads that variable. Surrounding whitespace is trimmed: a
-// trailing newline, which `export GITHUB_TOKEN=$(cat token)` leaves behind,
-// would be refused by net/http with an error naming the transport rather
-// than the variable, and a leading space (an editor's stray indent in the
-// file the wrapper cats) is the same misreading. This is one step wider
-// than sshPasswordEnv's trailing-newline-only rule, because a password may
-// genuinely begin or end with a space and a token never does. A line break
-// anywhere else cannot be sent as a header at all, so the variable is named
-// here.
+// TokenFallbackEnv is the second: the name `gh` itself reads. An operator
+// whose shell already exports GH_TOKEN for gh (the tool this release guard
+// and these docs run alongside) otherwise gets anonymous calls and a
+// rate-limit error advising a variable they believe they set — the same
+// silent fall-through warnBlankGitHubToken names for a blank value.
+const TokenFallbackEnv = "GH_TOKEN"
+
+// TokenEnvVars lists both token sources in precedence order: GITHUB_TOKEN
+// wins, then GH_TOKEN. Named beside the reader so --help, warnUnknownEnv's
+// near-miss set and the blank-token warning cannot drift from the names
+// githubToken actually consults.
+func TokenEnvVars() []string { return []string{TokenEnv, TokenFallbackEnv} }
+
+// githubToken reads the first non-blank of TokenEnvVars. Surrounding
+// whitespace is trimmed: a trailing newline, which
+// `export GITHUB_TOKEN=$(cat token)` leaves behind, would be refused by
+// net/http with an error naming the transport rather than the variable, and
+// a leading space (an editor's stray indent in the file the wrapper cats)
+// is the same misreading. This is one step wider than sshPasswordEnv's
+// trailing-newline-only rule, because a password may genuinely begin or end
+// with a space and a token never does. A blank value in the winning
+// variable skips to the next source, the rule resolveBearer applies to
+// bearer tokens; a line break anywhere else in the winning value cannot be
+// sent as a header at all, so that variable is named here.
 func githubToken() (string, error) {
-	tok := strings.TrimSpace(os.Getenv(TokenEnv))
-	if strings.ContainsAny(tok, "\r\n") {
-		return "", fmt.Errorf("$%s contains a line break; the token file must hold the token alone", TokenEnv)
+	for _, name := range TokenEnvVars() {
+		tok := strings.TrimSpace(os.Getenv(name))
+		if tok == "" {
+			continue
+		}
+		if strings.ContainsAny(tok, "\r\n") {
+			return "", fmt.Errorf("$%s contains a line break; the token file must hold the token alone", name)
+		}
+		return tok, nil
 	}
-	return tok, nil
+	return "", nil
 }
 
 // maxAssetBytes bounds a download. A release binary that large is a mistake or
@@ -300,7 +321,7 @@ func Check(ctx context.Context, repo string) (*Release, error) {
 		// change, and the fix is the one variable the update help screen
 		// already documents for it.
 		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
-			return nil, fmt.Errorf("github returned %s for %s (anonymous rate limit; set $GITHUB_TOKEN to authenticate)", core.HTTPStatus(resp.Status), latest)
+			return nil, fmt.Errorf("github returned %s for %s (anonymous rate limit; set $%s or $%s to authenticate)", core.HTTPStatus(resp.Status), latest, TokenEnv, TokenFallbackEnv)
 		}
 		return nil, fmt.Errorf("github returned %s for %s", core.HTTPStatus(resp.Status), latest)
 	}

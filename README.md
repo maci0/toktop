@@ -993,7 +993,7 @@ completed into a subcommand name.
 | `TOKTOP_COLUMNS` / `TOKTOP_LINES` | fixed frame size for `--once` output (screenshots, capture); must be 41-1024 / 21-512, and a set-but-invalid value aborts with exit code 2. One in force is reported on the startup line as `columns=` / `lines=`, so a capture is reproducible from the log. `--once --plain` renders no sized frame, so both are named as unused and never validated |
 | `TOKTOP_LOG_LEVEL` | audit log floor for every subsystem that writes one (ingest endpoint, engine collector, host-vitals sampler, ssh client, `--add` attach, agent watch): `debug`, `info` (default), `warn` (or `warning`), or `error`, case-insensitive; a set-but-invalid value aborts with exit code 2 |
 | `TOKTOP_SCREENSHOT_FONT` | used only by `scripts/screenshot.py` (path to a regular-weight `.ttf`); the `toktop` binary ignores it, and only the renderer reports a path it cannot open. Surrounding whitespace is trimmed, the rule the other variables follow, so `export TOKTOP_SCREENSHOT_FONT=$(cat font.path)` works |
-| `GITHUB_TOKEN` | optional; authenticates `toktop update`'s GitHub API calls past the anonymous rate limit. Surrounding whitespace (including a trailing newline from `$(cat file)`) is stripped; a line break anywhere else is refused by name, since it cannot be sent as a header, and a set-but-blank value is named before the request, since the rate-limit error it produces otherwise advises setting a variable that is already set |
+| `GITHUB_TOKEN` / `GH_TOKEN` | optional; authenticates `toktop update`'s GitHub API calls past the anonymous rate limit. `GITHUB_TOKEN` wins; `GH_TOKEN` (the name `gh` reads) is the fallback, so an export made for `gh` authenticates. Surrounding whitespace (including a trailing newline from `$(cat file)`) is stripped; a line break anywhere else is refused by name, since it cannot be sent as a header, and a set-but-blank value is named before the request (as ignored when the other variable supplies the token), since the rate-limit error otherwise advises setting a variable that is already set |
 | `GAUNTLET_HOME` | directory holding `agents.json` (default `~/.gauntlet`); a relative value is ignored and named at startup, matching the XDG rows, and so is an absolute one with no `agents.json` under it |
 | `XDG_DATA_HOME` | with `--opencode-db` (on by default with `--agents`): directory under which `opencode/opencode.db` is read (default `~/.local/share` on Linux/macOS, `%LOCALAPPDATA%` on Windows); a relative value resolves from each watched agent's working directory and is named at startup |
 | `OPENCODE_DB` | with `--opencode-db`: OpenCode's database path (default `opencode.db` under the data directory); relative paths are resolved under its data directory, `:memory:` cannot be read by toktop, and a set-but-empty or blank value reads as the default |
@@ -1024,8 +1024,9 @@ as a typo). A name outside that prefix is reported the same way when it is
 within two edits of one this build reads, naming the variable it was meant to
 be: `GAUNTLET_HOM` is a definitions file in a directory nobody reads, and
 `OMNIROUTE_API_KY` is a gateway queried with no token, both with nothing in
-the output until now. The names checked are the seven in the table above that
-an operator exports, plus the `TOKTOP_*` ones; a name closer to two of them
+the output until now. The names checked are the table's non-`TOKTOP_*` operator exports
+(GAUNTLET_HOME, KIMI_CODE_HOME, XDG_DATA_HOME, OPENCODE_DB, XDG_CONFIG_HOME,
+GITHUB_TOKEN, GH_TOKEN, SSH_AUTH_SOCK, OMNIROUTE_API_KEY), plus the `TOKTOP_*` ones; a name closer to two of them
 than to either alone is left alone rather than guessed at. `$TOKTOP_BEARER` / `$OMNIROUTE_API_KEY` without `--add` (or set to a
 blank value, which is named as ignored where another source supplies the
 token and as sending no token at all where none does),

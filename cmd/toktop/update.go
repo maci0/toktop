@@ -40,7 +40,8 @@ Flags:
 `)
 	buf.WriteString(flagDocs(fs))
 	fmt.Fprint(&buf, `
-$GITHUB_TOKEN authenticates GitHub API calls past the anonymous rate limit.
+$GITHUB_TOKEN (or $GH_TOKEN, the name gh reads) authenticates GitHub API
+calls past the anonymous rate limit; GITHUB_TOKEN wins when both are set.
 With --check, stdout is the release URL and nothing else, so
 'url=$(toktop update --check)' is a URL whether or not this build is
 already current; the comparison and the install progress go to stderr.
@@ -173,19 +174,33 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 	return outputStatus(err)
 }
 
-// warnBlankGitHubToken names a $GITHUB_TOKEN that is set but carries no token.
-// The generic rate-limit message it produces advises setting the very variable
-// the operator already set, so the misconfiguration is reported before the
-// request rather than inferred from an error that reads as a first-run one.
-// Checked here, where the variable is read: the top-level command never reads
-// it, so a dashboard run has nothing to say about it.
+// warnBlankGitHubToken names a GitHub token variable set but carrying no
+// token, where it is the one that would win. The generic rate-limit message
+// advises setting the very variable the operator already set, so the
+// misconfiguration is reported before the request. A blank GITHUB_TOKEN
+// that GH_TOKEN covers reads as ignored with the fallback named, the way
+// warnBlankBearer distinguishes the two cases. Checked here, where the
+// variables are read: the top-level command never reads them.
 func warnBlankGitHubToken() {
-	v, set := os.LookupEnv(selfupdate.TokenEnv)
-	if !set || strings.TrimSpace(v) != "" {
-		return
+	for i, name := range selfupdate.TokenEnvVars() {
+		v, set := os.LookupEnv(name)
+		if !set || strings.TrimSpace(v) != "" {
+			continue
+		}
+		covered := false
+		for _, later := range selfupdate.TokenEnvVars()[i+1:] {
+			if strings.TrimSpace(os.Getenv(later)) != "" {
+				covered = true
+				break
+			}
+		}
+		if covered {
+			fmt.Fprintf(os.Stderr, "toktop update: $%s is set but blank; it is ignored, and the token in force comes from $%s\n",
+				name, selfupdate.TokenEnvVars()[i+1])
+			continue
+		}
+		fmt.Fprintf(os.Stderr, "toktop update: $%s is set but blank; the GitHub API is queried unauthenticated\n", name)
 	}
-	fmt.Fprintf(os.Stderr, "toktop update: $%s is set but blank; the GitHub API is queried unauthenticated\n",
-		selfupdate.TokenEnv)
 }
 
 // reportRelease prints what the check found and reports whether an install

@@ -550,7 +550,8 @@ What is worth stealing, corrupting, or denying:
   `logActiveConfig` in cmd/toktop/config.go). Grants API access
   to gateways like OmniRoute.
 - **GitHub credential**: optional `GITHUB_TOKEN`, read from the environment
-  during `toktop update` and sent only to api.github.com
+  during `toktop update` (`GH_TOKEN`, the name `gh` reads, as fallback;
+  `GITHUB_TOKEN` wins), and sent only to api.github.com
   (internal/selfupdate/release.go). Rate-limit relief, not a secret
   with broad scope, but it leaves the host on every update check that sets it.
 - **SSH credentials**: private keys read from `--ssh-key`, the
@@ -908,7 +909,7 @@ Every externally reachable input, with its code location:
    `validateOnceEnv` in `runMain`, cmd/toktop/main.go; `warnIgnoredFrameEnv`,
    cmd/toktop/validate.go).
 3. **Environment variables**: secrets `OMNIROUTE_API_KEY`,
-   `TOKTOP_BEARER`, `TOKTOP_SSH_PASSWORD`, `GITHUB_TOKEN`; plus
+   `TOKTOP_BEARER`, `TOKTOP_SSH_PASSWORD`, `GITHUB_TOKEN`/`GH_TOKEN`; plus
    `SSH_AUTH_SOCK`, `TOKTOP_COLUMNS`/`TOKTOP_LINES`, `TOKTOP_LOG_LEVEL`
    (cmd/toktop/main.go; internal/remote/auth.go; internal/selfupdate;
    internal/logcfg: one floor for the ingest, ssh, engine-poll and `--add`

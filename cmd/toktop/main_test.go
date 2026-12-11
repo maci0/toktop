@@ -850,7 +850,6 @@ func TestUsageDocumentsEveryEnvVar(t *testing.T) {
 // where they live.
 func documentedEnvVars() []string {
 	names := []string{
-		selfupdate.TokenEnv,
 		remote.AgentSockEnv,
 		agentusage.GauntletHomeEnv,
 		agentusage.XDGDataHomeEnv,
@@ -861,6 +860,7 @@ func documentedEnvVars() []string {
 		screenshotFontEnv,
 		"NO_COLOR",
 	}
+	names = append(names, selfupdate.TokenEnvVars()...)
 	names = append(names, core.LocaleEnvVars()...)
 	names = append(names, bearerEnvVars[:]...)
 	for _, e := range frameEnvVars {
@@ -2887,7 +2887,6 @@ func TestKnownForeignEnvCoversEveryReader(t *testing.T) {
 		agentusage.XDGDataHomeEnv,
 		remote.XDGConfigHomeEnv,
 		remote.AgentSockEnv,
-		selfupdate.TokenEnv,
 	} {
 		if !slices.Contains(known, want) {
 			t.Errorf("nearMissNames() does not list $%s, which a reader uses", want)
@@ -2896,6 +2895,11 @@ func TestKnownForeignEnvCoversEveryReader(t *testing.T) {
 	// The non-TOKTOP_ bearer source is the first one a token is resolved
 	// from, so a misspelling of it falls through to the next with nothing
 	// naming the cause.
+	for _, want := range selfupdate.TokenEnvVars() {
+		if !slices.Contains(known, want) {
+			t.Errorf("nearMissNames() does not list $%s, which a reader uses", want)
+		}
+	}
 	for _, name := range bearerEnvVars {
 		if !strings.HasPrefix(name, "TOKTOP_") && !slices.Contains(known, name) {
 			t.Errorf("nearMissNames() does not list $%s, the bearer fallback a reader uses", name)
@@ -2985,10 +2989,11 @@ func TestWarnInsecureAdd(t *testing.T) {
 // as itself rather than as a first run that has never authenticated.
 func TestWarnBlankGitHubToken(t *testing.T) {
 	tests := []struct {
-		name  string
-		token string
-		set   bool
-		want  string
+		name     string
+		token    string
+		set      bool
+		fallback string
+		want     string
 	}{
 		{name: "unset is silent", set: false},
 		{name: "empty is named", set: true, token: "", want: "is set but blank"},
@@ -2996,21 +3001,27 @@ func TestWarnBlankGitHubToken(t *testing.T) {
 		{name: "trailing newline alone is named", set: true, token: "\n", want: "is set but blank"},
 		{name: "a token is silent", set: true, token: "ghp_x"},
 		{name: "a token with a stripped newline is silent", set: true, token: "ghp_x\n"},
+		{name: "gh token alone is silent", fallback: "ghp_y"},
+		{name: "blank github covered by gh is named as ignored", set: true, token: "", fallback: "ghp_y", want: "is ignored"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// os.Unsetenv has no restoring counterpart, so the unset case
 			// would take the caller's $GITHUB_TOKEN with it and every later
 			// test in the package would see it gone.
-			if prev, ok := os.LookupEnv(selfupdate.TokenEnv); ok {
-				t.Cleanup(func() { _ = os.Setenv(selfupdate.TokenEnv, prev) })
-			} else {
-				t.Cleanup(func() { _ = os.Unsetenv(selfupdate.TokenEnv) })
+			for _, name := range selfupdate.TokenEnvVars() {
+				if prev, ok := os.LookupEnv(name); ok {
+					t.Cleanup(func() { _ = os.Setenv(name, prev) })
+				} else {
+					t.Cleanup(func() { _ = os.Unsetenv(name) })
+				}
+				os.Unsetenv(name)
 			}
 			if tt.set {
 				t.Setenv(selfupdate.TokenEnv, tt.token)
-			} else {
-				os.Unsetenv(selfupdate.TokenEnv)
+			}
+			if tt.fallback != "" {
+				t.Setenv(selfupdate.TokenFallbackEnv, tt.fallback)
 			}
 			got := captureStderr(t, warnBlankGitHubToken)
 			if tt.want == "" {

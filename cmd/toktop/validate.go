@@ -728,13 +728,14 @@ func knownForeignEnv() []string {
 		agentusage.OpenCodeDBEnv,
 		remote.XDGConfigHomeEnv,
 		remote.AgentSockEnv,
-		selfupdate.TokenEnv,
-		// The display locale (LC_NUMERIC, LC_COLLATE, LC_ALL, LANG) is
-		// deliberately absent: at ten, ten, six and four characters the
-		// last two never reach the near-miss pass (nearMissMinLen), and
-		// the whole set is a name every shell legitimately exports, so a
-		// near-miss warning naming one would fire on every run.
 	}
+	// Both GitHub token spellings: GITHUB_TOKEN, and GH_TOKEN which gh
+	// reads, so an export made for gh is not read as a typo of the first.
+	// The display locale (LC_NUMERIC, LC_COLLATE, LC_ALL, LANG) stays
+	// absent: at ten, ten, six and four characters the last two never
+	// reach the near-miss pass (nearMissMinLen), and the whole set is a
+	// name every shell legitimately exports.
+	names = append(names, selfupdate.TokenEnvVars()...)
 	// The bearer chain's other name is OMNIROUTE_API_KEY: the program reads
 	// it, it is the first source a token is resolved from, and a misspelling
 	// of it falls through to the next source with nothing naming the cause.
