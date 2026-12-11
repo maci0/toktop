@@ -37,11 +37,50 @@ import (
 // same-path With calls from one goroutine would self-deadlock; no caller
 // nests (lockInstall and lockStore each wrap distinct paths, and their
 // sections never call With on the same path).
-var inProcessLocks sync.Map // path -> *sync.Mutex
+//
+// Entries are reference-counted and deleted when the last user lets go, so
+// the table holds a path only while a With on it is running or queued. The
+// previous never-deleted map kept one mutex per path the process ever saw
+// for its whole life: production names two fixed paths, but any caller
+// minting a fresh path per operation (and every test tempdir) grew it
+// without bound.
+type inProcessEntry struct {
+	mu   sync.Mutex
+	refs int // guarded by inProcessLocksMu
+}
 
-func inProcessMutex(lock string) *sync.Mutex {
-	m, _ := inProcessLocks.LoadOrStore(lock, new(sync.Mutex))
-	return m.(*sync.Mutex)
+var (
+	inProcessLocksMu sync.Mutex
+	inProcessLocks   = map[string]*inProcessEntry{} // path -> entry
+)
+
+// acquireInProcess takes the per-path mutex for lock and returns the release
+// that hands the reference back. The entry is removed from the table when its
+// last reference goes, and a later acquire for the same path mints a fresh
+// entry: that is safe because removal happens only with no holder and no
+// waiter left to exclude.
+func acquireInProcess(lock string) (release func()) {
+	inProcessLocksMu.Lock()
+	e, ok := inProcessLocks[lock]
+	if !ok {
+		e = &inProcessEntry{}
+		inProcessLocks[lock] = e
+	}
+	e.refs++
+	inProcessLocksMu.Unlock()
+	e.mu.Lock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			e.mu.Unlock()
+			inProcessLocksMu.Lock()
+			e.refs--
+			if e.refs == 0 {
+				delete(inProcessLocks, lock)
+			}
+			inProcessLocksMu.Unlock()
+		})
+	}
 }
 
 // Policy is the timing one caller takes its lock under. The constants differ
@@ -114,9 +153,8 @@ func With(lock, owner string, p Policy, redact func(string) string, fn func() er
 	// Serialize same-process callers on this path first (see inProcessLocks):
 	// the file lock's stale break cannot tell a live peer goroutine from
 	// debris, because both name this pid.
-	mu := inProcessMutex(lock)
-	mu.Lock()
-	defer mu.Unlock()
+	release := acquireInProcess(lock)
+	defer release()
 	now, sleep := p.clock()
 	deadline := now().Add(p.Wait)
 	// A claimAside crash leaves its private staging file beside the lock.

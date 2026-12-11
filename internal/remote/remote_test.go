@@ -626,25 +626,31 @@ func TestTOFUStoresDoNotBlockEachOther(t *testing.T) {
 	}
 }
 
-// storeMutex is keyed by path, so one store's critical section never blocks
+// storeEntryFor is keyed by path, so one store's critical section never blocks
 // another's. A single process-wide mutex would make every store wait behind
 // whichever one happened to be writing.
 func TestStoreMutexIsPerPath(t *testing.T) {
 	dir := t.TempDir()
-	a, b := storeMutex(filepath.Join(dir, "a")), storeMutex(filepath.Join(dir, "b"))
+	a, b := storeEntryFor(filepath.Join(dir, "a")), storeEntryFor(filepath.Join(dir, "b"))
 	if a == b {
 		t.Fatal("two store paths share one mutex")
 	}
-	if storeMutex(filepath.Join(dir, "a")) != a {
+	if storeEntryFor(filepath.Join(dir, "a")) != a {
 		t.Fatal("the same store path returned a different mutex")
 	}
+	// Drop the bare references the lookups above minted so nothing but this
+	// test's own acquires below holds entries for these paths.
+	storeMuTableMu.Lock()
+	delete(storeMuTable, filepath.Join(dir, "a"))
+	delete(storeMuTable, filepath.Join(dir, "b"))
+	storeMuTableMu.Unlock()
 
 	// Hold a's lock across the check, from a goroutine, so the critical
 	// section is released before the test returns even on a failure below.
 	held, release := make(chan struct{}), make(chan struct{})
 	go func() {
-		a.Lock()
-		defer a.Unlock()
+		unhold := acquireStoreMutex(filepath.Join(dir, "a"))
+		defer unhold()
 		close(held)
 		<-release
 	}()
@@ -652,8 +658,8 @@ func TestStoreMutexIsPerPath(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		b.Lock()
-		defer b.Unlock()
+		unhold := acquireStoreMutex(filepath.Join(dir, "b"))
+		defer unhold()
 		close(done)
 	}()
 	select {

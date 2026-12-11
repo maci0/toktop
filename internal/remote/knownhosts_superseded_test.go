@@ -154,9 +154,8 @@ func TestConnectWaitsForAWriteBeforeClearingTheSupersededCopy(t *testing.T) {
 	written := make(chan error, 1)
 	go func() {
 		written <- lockStore(path, func() error {
-			mu := storeMutex(path)
-			mu.Lock()
-			defer mu.Unlock()
+			releaseStore := acquireStoreMutex(path)
+			defer releaseStore()
 			close(held)
 			<-release
 			tmp := path + ".concurrent"

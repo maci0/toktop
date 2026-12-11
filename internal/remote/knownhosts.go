@@ -72,11 +72,73 @@ func HostKeyStorePath() string { return knownHostsPath() }
 // sleep would stall every concurrent handshake in the process, not just the
 // one for the contended host. Holding it briefly around a read, as the
 // trust-on-first-use probe does, costs no such wait.
-var storeMu sync.Map // path -> *sync.Mutex
+//
+// Entries are reference-counted and deleted when the last user lets go, so
+// the table holds a path only while a section on it is running or queued.
+// The previous never-deleted map kept one mutex per store path the process
+// ever saw: production names one fixed path, but any caller (and every test
+// tempdir) minting a fresh path per operation grew it without bound.
+//
+// The one caller that takes the mutex without acquireStoreMutex is a test
+// holding a store's lock to prove another section waits: it takes the raw
+// entry mutex (storeEntryFor) and no reference, so the entry stays live in
+// the table for exactly as long as that raw lock is held literally, and
+// production acquires racing it queue on the same entry. In production
+// every holder goes through acquireStoreMutex's reference; a bare
+// storeEntryFor entry with no reference is deleted only by a later
+// zero-reference sweep, never while its raw mutex is locked, because the
+// holder's own acquire incremented refs before it queued.
+type storeEntry struct {
+	mu   sync.Mutex
+	refs int // guarded by storeMuTableMu
+}
 
-func storeMutex(path string) *sync.Mutex {
-	m, _ := storeMu.LoadOrStore(path, new(sync.Mutex))
-	return m.(*sync.Mutex)
+var (
+	storeMuTableMu sync.Mutex
+	storeMuTable   = map[string]*storeEntry{} // path -> entry
+)
+
+// storeEntryFor returns the live entry for path, minting it if none is live.
+// Callers that lock it must hold a reference from acquireStoreMutex, except
+// the test described on storeMuTable, which locks the returned mutex raw.
+func storeEntryFor(path string) *storeEntry {
+	storeMuTableMu.Lock()
+	defer storeMuTableMu.Unlock()
+	e, ok := storeMuTable[path]
+	if !ok {
+		e = &storeEntry{}
+		storeMuTable[path] = e
+	}
+	return e
+}
+
+// acquireStoreMutex takes the per-path mutex for path and returns the release
+// that hands the reference back. The entry is removed from the table when its
+// last reference goes, and a later acquire for the same path mints a fresh
+// entry: that is safe because removal happens only with no holder and no
+// waiter left to exclude.
+func acquireStoreMutex(path string) (release func()) {
+	storeMuTableMu.Lock()
+	e, ok := storeMuTable[path]
+	if !ok {
+		e = &storeEntry{}
+		storeMuTable[path] = e
+	}
+	e.refs++
+	storeMuTableMu.Unlock()
+	e.mu.Lock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			e.mu.Unlock()
+			storeMuTableMu.Lock()
+			e.refs--
+			if e.refs == 0 {
+				delete(storeMuTable, path)
+			}
+			storeMuTableMu.Unlock()
+		})
+	}
 }
 
 // The mutex only serializes this process. Two toktop processes (a dashboard
@@ -138,11 +200,10 @@ func tofu() (ssh.HostKeyCallback, error) {
 	// waits for a rewrite in progress (a read and a rename) but never for
 	// another process's lock: the store is replaced by rename, so a reader
 	// sees either the old or the new file, never a partial one.
-	mu := storeMutex(path)
+	release := acquireStoreMutex(path)
 	var err error
 	func() {
-		mu.Lock()
-		defer mu.Unlock()
+		defer release()
 		_, err = readKnownHosts(path)
 	}()
 	if err != nil {
@@ -179,8 +240,8 @@ func tofu() (ssh.HostKeyCallback, error) {
 		// is taken inside it so this process's wait for a peer never blocks
 		// the file-lock wait of another host.
 		return lockStore(path, func() error {
-			mu.Lock()
-			defer mu.Unlock()
+			release := acquireStoreMutex(path)
+			defer release()
 			store, err := readKnownHosts(path)
 			if err != nil {
 				return err
@@ -745,9 +806,8 @@ func restoreStore(path string) {
 		if !interruptedWrite(path) {
 			return nil
 		}
-		mu := storeMutex(path)
-		mu.Lock()
-		defer mu.Unlock()
+		release := acquireStoreMutex(path)
+		defer release()
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			return nil
 		}
@@ -843,9 +903,8 @@ func settleOperatorRestore(path string) {
 	// at this moment is waited for rather than having the copy rewritten
 	// underneath it.
 	err := lockStore(path, func() error {
-		mu := storeMutex(path)
-		mu.Lock()
-		defer mu.Unlock()
+		release := acquireStoreMutex(path)
+		defer release()
 		b, err := os.ReadFile(path)
 		if err != nil {
 			return err
@@ -982,9 +1041,8 @@ func clearSupersededCopy(path string) {
 		if !supersededCopyRemovable(path) {
 			return nil
 		}
-		mu := storeMutex(path)
-		mu.Lock()
-		defer mu.Unlock()
+		release := acquireStoreMutex(path)
+		defer release()
 		if !supersededCopyRemovable(path) {
 			return nil
 		}
