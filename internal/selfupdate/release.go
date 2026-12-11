@@ -323,9 +323,9 @@ func Check(ctx context.Context, repo string) (*Release, error) {
 		// change, and the fix is the one variable the update help screen
 		// already documents for it.
 		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
-			return nil, fmt.Errorf("github returned %s for %s%s (anonymous rate limit; set $%s or $%s to authenticate)", core.HTTPStatus(resp.Status), latest, bearer.RequestSuffix(bearer.CorrelationID(resp)), TokenEnv, TokenFallbackEnv)
+			return nil, fmt.Errorf("github returned %s for %s%s (anonymous rate limit; set $%s or $%s to authenticate)", core.HTTPStatus(resp.Status), latest, bearer.RequestSuffix(bearer.RequestID(req)), TokenEnv, TokenFallbackEnv)
 		}
-		return nil, fmt.Errorf("github returned %s for %s%s", core.HTTPStatus(resp.Status), latest, bearer.RequestSuffix(bearer.CorrelationID(resp)))
+		return nil, fmt.Errorf("github returned %s for %s%s", core.HTTPStatus(resp.Status), latest, bearer.RequestSuffix(bearer.RequestID(req)))
 	}
 	var rel Release
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReleaseJSON)).Decode(&rel); err != nil {
@@ -395,7 +395,7 @@ func fetch(ctx context.Context, url string, w io.Writer, limit int64) (string, e
 	}
 	defer bearer.DrainAndClose(resp.Body)
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("%s returned %s%s", url, resp.Status, bearer.RequestSuffix(bearer.CorrelationID(resp)))
+		return "", fmt.Errorf("%s returned %s%s", url, resp.Status, bearer.RequestSuffix(bearer.RequestID(req)))
 	}
 	h := sha256.New()
 	// Read one past the cap, so a truncated body cannot be written or hashed

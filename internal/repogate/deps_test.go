@@ -451,13 +451,13 @@ func TestToolDirectivesAreDocumented(t *testing.T) {
 // in production names is a second public surface nobody reviews.
 var internalOnlyExports = map[string]string{
 	"internal/agentwatch.Watcher":          "returned by New; cmd steps it without naming the type",
-	"internal/bearer.CorrelationID":        "read by StatusError inside bearer; no production file outside bearer names it",
 	"internal/collector.Collector":         "returned by New; cmd holds it without naming the type",
 	"internal/core.AgentRateWindow":        "read by collector, ui and fuzz tests; production windows on the unexported spelling inside core",
 	"internal/core.CappedWriter":           "returned by NewCappedWriter; call sites hold it without naming the type",
 	"internal/core.FoldCase":               "used by agentusage (published) path folds; counted here because agentusage files do not earn internal exports",
 	"internal/core.LocaleEnvVars":          "read by cmd's env-name test beside the names this package parses",
 	"internal/core.MaxEventTokens":         "used by agentusage samples; counted here because agentusage files do not earn internal exports",
+	"internal/core.MaxSaneCtxMax":          "the ceiling SatCtxMax bounds to; production reads it through the SatCtxMax spelling inside core",
 	"internal/core.MaxSanePowerW":          "read by gpu and core tests; production clamps on SatPower inside core",
 	"internal/core.MaxSaneTokPS":           "the ceiling SatTokPS clamps to; production reads it through the Sat* spelling inside core",
 	"internal/core.MaxSaneTTFTms":          "the ceiling SatTTFTms clamps to; production reads it through the Sat* spelling inside core",
