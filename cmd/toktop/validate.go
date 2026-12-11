@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maci0/toktop/agentusage"
+	"github.com/maci0/toktop/internal/bearer"
 	"github.com/maci0/toktop/internal/collector"
 	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/logcfg"
@@ -304,7 +305,7 @@ func warnUnusedEnv(bearerFlag, demo, noIngest, agents bool, nAdd, nRemote int) {
 			reason = "with --demo"
 		}
 		for _, name := range bearerEnvVars {
-			if os.Getenv(name) != "" {
+			if bearer.Fold(os.Getenv(name)) != "" {
 				fmt.Fprintf(os.Stderr, "toktop: $%s has no effect %s\n", name, reason)
 			}
 		}
@@ -561,19 +562,22 @@ var bearerEnvVars = [...]string{"OMNIROUTE_API_KEY", "TOKTOP_BEARER"}
 // set. An explicit --bearer (including empty) wins so clearing the token does
 // not fall through to the environment; otherwise bearerEnvVars in order.
 //
-// Every source is trimmed of surrounding whitespace, which bearer.Set trims
-// anyway, so the token is not left with the line ending
+// Every source is folded with bearer.Fold, the whitespace-and-BOM trim
+// bearer.Set applies, so the token is not left with the line ending
 // `export TOKTOP_BEARER=$(cat key)` leaves behind. Untrimmed, a variable
 // holding only that newline is a non-empty string that wins the precedence
 // chain and then authenticates nothing: every --add endpoint answers 401 while
 // the startup line reads bearer=set. A value that is whitespace is a wrapper
-// that failed to read the file, not a token.
+// that failed to read the file, not a token. Folded rather than trimmed
+// because TrimSpace alone leaves a BOM: a BOM-only value then wins the
+// chain, Set folds it to empty, and the startup line still claims
+// bearer=set for a run that sends no token.
 func resolveBearer(flagVal string, flagSet bool) string {
 	if flagSet {
-		return strings.TrimSpace(flagVal)
+		return bearer.Fold(flagVal)
 	}
 	for _, name := range bearerEnvVars {
-		if v := strings.TrimSpace(os.Getenv(name)); v != "" {
+		if v := bearer.Fold(os.Getenv(name)); v != "" {
 			return v
 		}
 	}
@@ -600,7 +604,7 @@ func warnBlankBearer(nAdd int, demo, inForce bool) {
 	}
 	for _, name := range bearerEnvVars {
 		v, set := os.LookupEnv(name)
-		if !set || strings.TrimSpace(v) != "" {
+		if !set || bearer.Fold(v) != "" {
 			continue
 		}
 		if inForce {
@@ -631,7 +635,7 @@ func warnBearerFlag(flagSet bool, flagVal string) {
 		return
 	}
 	for _, name := range bearerEnvVars {
-		if strings.TrimSpace(os.Getenv(name)) == "" {
+		if bearer.Fold(os.Getenv(name)) == "" {
 			continue
 		}
 		fmt.Fprintf(os.Stderr, "toktop: empty --bearer overrides %s\n", names)

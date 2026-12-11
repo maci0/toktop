@@ -2667,6 +2667,18 @@ func TestResolveBearerTrimsBlankValues(t *testing.T) {
 	if got := resolveBearer("", false); got != "tok" {
 		t.Errorf("blank first env = %q, want the second source to win", got)
 	}
+	// bearer.Set folds a leading BOM TrimSpace leaves, so a BOM-only value
+	// is blank too: it must fall through rather than win the chain, claim
+	// bearer=set, and authenticate nothing.
+	t.Setenv("OMNIROUTE_API_KEY", "\ufeff")
+	if got := resolveBearer("", false); got != "tok" {
+		t.Errorf("BOM-only first env = %q, want the second source to win", got)
+	}
+	t.Setenv("OMNIROUTE_API_KEY", "\ufeffreal")
+	if got := resolveBearer("", false); got != "real" {
+		t.Errorf("BOM-prefixed env = %q, want real", got)
+	}
+	t.Setenv("OMNIROUTE_API_KEY", "\ufeff")
 	t.Setenv("TOKTOP_BEARER", "   ")
 	if got := resolveBearer("", false); got != "" {
 		t.Errorf("all blank = %q, want empty", got)
@@ -2704,6 +2716,7 @@ func TestWarnBlankBearer(t *testing.T) {
 		{name: "demo passes", setToktop: true, nAdd: 1, demo: true},
 		{name: "empty is named", setToktop: true, nAdd: 1, wantStderr: []string{"$TOKTOP_BEARER", "without a token"}},
 		{name: "whitespace is named", omni: " \n", setOmni: true, nAdd: 1, wantStderr: []string{"$OMNIROUTE_API_KEY", "without a token"}},
+		{name: "BOM-only is blank", omni: "\ufeff", setOmni: true, nAdd: 1, wantStderr: []string{"$OMNIROUTE_API_KEY", "without a token"}},
 		{name: "both blank are named", setOmni: true, nAdd: 1, setToktop: true, wantStderr: []string{"$OMNIROUTE_API_KEY", "TOKTOP_BEARER", "without a token"}},
 		// The two sources the resolver falls through to: the sibling variable
 		// and an explicit --bearer. Both leave the run authenticated, so
@@ -3001,6 +3014,7 @@ func TestWarnBlankGitHubToken(t *testing.T) {
 		{name: "empty is named", set: true, token: "", want: "is set but blank"},
 		{name: "whitespace is named", set: true, token: "  \t", want: "is set but blank"},
 		{name: "trailing newline alone is named", set: true, token: "\n", want: "is set but blank"},
+		{name: "BOM-only is blank", set: true, token: "\ufeff", want: "is set but blank"},
 		{name: "a token is silent", set: true, token: "ghp_x"},
 		{name: "a token with a stripped newline is silent", set: true, token: "ghp_x\n"},
 		{name: "gh token alone is silent", fallback: "ghp_y"},

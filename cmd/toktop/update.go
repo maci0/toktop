@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/maci0/toktop/internal/bearer"
 	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/selfupdate"
 )
@@ -184,12 +185,12 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 func warnBlankGitHubToken() {
 	for i, name := range selfupdate.TokenEnvVars() {
 		v, set := os.LookupEnv(name)
-		if !set || strings.TrimSpace(v) != "" {
+		if !set || bearer.Fold(v) != "" {
 			continue
 		}
 		covered := false
 		for _, later := range selfupdate.TokenEnvVars()[i+1:] {
-			if strings.TrimSpace(os.Getenv(later)) != "" {
+			if bearer.Fold(os.Getenv(later)) != "" {
 				covered = true
 				break
 			}

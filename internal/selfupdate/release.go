@@ -61,20 +61,20 @@ const TokenFallbackEnv = "GH_TOKEN"
 // githubToken actually consults.
 func TokenEnvVars() []string { return []string{TokenEnv, TokenFallbackEnv} }
 
-// githubToken reads the first non-blank of TokenEnvVars. Surrounding
-// whitespace is trimmed: a trailing newline, which
-// `export GITHUB_TOKEN=$(cat token)` leaves behind, would be refused by
-// net/http with an error naming the transport rather than the variable, and
-// a leading space (an editor's stray indent in the file the wrapper cats)
-// is the same misreading. This is one step wider than sshPasswordEnv's
-// trailing-newline-only rule, because a password may genuinely begin or end
-// with a space and a token never does. A blank value in the winning
-// variable skips to the next source, the rule resolveBearer applies to
-// bearer tokens; a line break anywhere else in the winning value cannot be
-// sent as a header at all, so that variable is named here.
+// githubToken reads the first non-blank of TokenEnvVars. Values fold with
+// bearer.Fold, the whitespace-and-BOM trim bearer.Set applies: a trailing
+// newline, which `export GITHUB_TOKEN=$(cat token)` leaves behind, would be
+// refused by net/http with an error naming the transport rather than the
+// variable, and a leading space (an editor's stray indent in the file the
+// wrapper cats) is the same misreading. This is one step wider than
+// sshPasswordEnv's trailing-newline-only rule, because a password may
+// genuinely begin or end with a space and a token never does. A blank value
+// in the winning variable skips to the next source, the rule resolveBearer
+// applies to bearer tokens; a line break anywhere else in the winning value
+// cannot be sent as a header at all, so that variable is named here.
 func githubToken() (string, error) {
 	for _, name := range TokenEnvVars() {
-		tok := strings.TrimSpace(os.Getenv(name))
+		tok := bearer.Fold(os.Getenv(name))
 		if tok == "" {
 			continue
 		}

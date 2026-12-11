@@ -11,6 +11,8 @@ func TestGitHubTokenTrimsSurroundingWhitespace(t *testing.T) {
 		{" tok ", "tok"},
 		{"\ttok\r\n", "tok"},
 		{"  \n", ""},
+		{"\ufefftok", "tok"},
+		{"\ufeff", ""},
 	} {
 		t.Setenv(TokenFallbackEnv, "")
 		t.Setenv(TokenEnv, tt.in)
@@ -25,6 +27,13 @@ func TestGitHubTokenTrimsSurroundingWhitespace(t *testing.T) {
 	t.Setenv(TokenEnv, "a\nb")
 	if _, err := githubToken(); err == nil {
 		t.Fatal("interior line break must be refused")
+	}
+	// A BOM-only value carries no token: it falls through to the fallback
+	// rather than winning as a credential net/http refuses.
+	t.Setenv(TokenFallbackEnv, "ghp_gh")
+	t.Setenv(TokenEnv, "\ufeff")
+	if got, err := githubToken(); err != nil || got != "ghp_gh" {
+		t.Fatalf("BOM-only GITHUB_TOKEN: got %q, %v; want ghp_gh", got, err)
 	}
 }
 

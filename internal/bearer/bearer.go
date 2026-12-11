@@ -53,6 +53,14 @@ func tokenText(token string) string {
 	return strings.TrimSpace(strings.TrimPrefix(token, "\ufeff"))
 }
 
+// Fold is tokenText exported for the readers that decide whether a token
+// source carries a token at all. A TrimSpace-only reader here disagrees
+// with Set about a BOM-only value: it reads non-blank, wins the precedence
+// chain or claims bearer=set, and Set then folds it to empty and sends
+// nothing. One fold, named beside the store it feeds, so the resolver and
+// the blank-variable warnings cannot drift from Set again.
+func Fold(token string) string { return tokenText(token) }
+
 func Usable(token string) bool {
 	return !strings.ContainsAny(tokenText(token), "\r\n")
 }
