@@ -674,6 +674,31 @@ func TestUsageMarkersCoverEveryKey(t *testing.T) {
 	}
 }
 
+// TestKeyKindsCoverEveryTableSpelling pins the consolidated index to the
+// per-category tables it is built from: walk consults only keyKinds, so a
+// spelling dropped from the index (or filed under the wrong counter) reads
+// as another field or as nothing, and no other test names the index.
+func TestKeyKindsCoverEveryTableSpelling(t *testing.T) {
+	for name, tc := range map[string]struct {
+		keys map[string]bool
+		kind keyKind
+	}{
+		"output": {outputKeys, keyOutput}, "thinking": {thinkingKeys, keyThinking},
+		"total": {totalKeys, keyTotal}, "input": {inputKeys, keyInput},
+		"cache": {cacheKeys, keyCache}, "cwd": {cwdKeys, keyCwd},
+		"payload": {payloadKeys, keyPayload},
+	} {
+		for k := range tc.keys {
+			if got := keyKinds[k]; got != tc.kind {
+				t.Errorf("%s key %q classified as %d, want %d", name, k, got, tc.kind)
+			}
+		}
+	}
+	if got := keyKinds["not_a_known_key"]; got != keyOther {
+		t.Errorf("unknown key classified as %d, want keyOther", got)
+	}
+}
+
 func TestMayCarryUsageFoldsCase(t *testing.T) {
 	// The scan has to see a key spelled in any case, since FoldASCII matches
 	// one, and must not fire on a record that carries nothing it recognizes.

@@ -46,82 +46,136 @@ func (u jsonUsage) Has() bool {
 	return values{output: u.Output, thinking: u.Thinking, total: u.Total, input: satAdd(u.Input, u.Cache)}.present()
 }
 
+// keyKind classifies one folded key. The counter and cwd spellings are
+// disjoint, and a payload key never names a counter, so one lookup per key
+// replaces the seven table probes walk used to make for every key of every
+// record (isNumberKey short-circuited five, assign re-probed the matching
+// one, and the cwd and payload probes ran beside them) — BenchmarkParseGeneric
+// profiled those hashes, not the decode, as the residual cost.
+type keyKind uint8
+
+const (
+	keyOther keyKind = iota
+	keyOutput
+	keyThinking
+	keyTotal
+	keyInput
+	keyCache
+	keyCwd
+	keyPayload
+)
+
 // Keys recognized as token counters, mapped onto the fields above. These are
 // the names used by the Anthropic, OpenAI, and Gemini shaped APIs, which every
 // supported agent's output follows in one dialect or another.
-var (
-	outputKeys = map[string]bool{
-		"output_tokens": true, "outputtokens": true, "completion_tokens": true,
-		"completiontokens": true, "candidatestokencount": true, "output": true,
-		"outputtokencount": true,
+var outputKeys = map[string]bool{
+	"output_tokens": true, "outputtokens": true, "completion_tokens": true,
+	"completiontokens": true, "candidatestokencount": true, "output": true,
+	"outputtokencount": true,
+}
+
+var thinkingKeys = map[string]bool{
+	"thinking_tokens": true, "thinkingtokens": true, "reasoning_tokens": true,
+	"reasoning_output_tokens": true, "thoughtstokencount": true,
+	"reasoningtokens": true, "reasoning": true, "thinking": true,
+	// Gemini's tokens.thoughts, the bare spelling of thoughtsTokenCount
+	// beside the counters it writes. A turn billed on thought tokens
+	// alone reads as no usage at all without it.
+	"thoughts": true,
+}
+
+var totalKeys = map[string]bool{
+	"total_tokens": true, "totaltokens": true, "totaltokencount": true,
+	// The bare spelling, which is what the Gemini CLI writes under
+	// "tokens" and what opencode writes in a message's data column. Left
+	// out, a definition pointed at one of those logs read a total it
+	// could not recognize and reported no context size at all.
+	"total": true,
+}
+
+var inputKeys = map[string]bool{
+	"input_tokens": true, "inputtokens": true, "prompt_tokens": true,
+	"prompttokens": true, "prompttokencount": true, "input": true,
+	// Kimi Code CLI's spelling of the uncached prompt share, so a
+	// definition pointed at one of its logs reads what the agent read.
+	"inputother": true,
+}
+
+// cacheKeys holds the cached shares of a prompt, in the spellings the
+// supported agents use. These add to inputKeys rather than joining it: a log
+// carrying only cache fields carries a billable prompt, and reading it
+// through inputKeys alone reported no prompt at all or, once the keys were
+// added there, the largest share instead of the sum.
+var cacheKeys = map[string]bool{
+	"cache_read_input_tokens": true, "cache_creation_input_tokens": true,
+	"cache_read_tokens": true, "cache_creation_tokens": true,
+	// Kimi Code CLI's own spelling of the same two shares.
+	"inputcacheread": true, "inputcachecreation": true,
+	// pi and the agents built on it (prime-agent, feynman, omp) spell the
+	// two billed cache shares cacheRead and cacheWrite. They are the
+	// bulk of a turn's prompt: input alone is the uncached remainder.
+	"cacheread": true, "cachewrite": true,
+	// dsh writes them as cacheReadTokens and cacheWriteTokens, and Grok
+	// as cachedReadTokens and cacheCreationTokens. Both report the
+	// uncached prompt beside these rather than inside it, so a definition
+	// pointed at one of those logs read the uncached remainder alone and
+	// under-reported the prompt by the bulk of a turn.
+	"cachereadtokens": true, "cachewritetokens": true,
+	"cachedreadtokens": true, "cachecreationtokens": true,
+}
+
+// cwdKeys holds fields naming the working directory a record belongs to.
+var cwdKeys = map[string]bool{
+	"cwd": true, "working_directory": true, "workingdirectory": true,
+	"workdir": true, "project_dir": true, "projectdir": true,
+}
+
+// payloadKeys holds keys holding user or tool text. Counters live beside
+// these fields, not inside them; descending would inspect prompts
+// and could pick a cwd or a number out of user content.
+var payloadKeys = map[string]bool{
+	"content": true, "parts": true, "delta": true,
+	"tool_result": true, "toolresult": true,
+	"tool_use": true, "tooluse": true,
+	"tool_calls": true, "toolcalls": true,
+	"arguments": true,
+	"prompt":    true, "messages": true, "choices": true,
+	"system": true, "text": true, "query": true,
+	"input_text": true, "inputtext": true,
+	"output_text": true, "outputtext": true,
+	"system_instruction": true, "systeminstruction": true,
+}
+
+// keyKinds is the one consulted index: every spelling above, folded once at
+// init, mapped to its kind. Building it from the per-category tables keeps
+// the tables the single list of spellings — TestUsageMarkersCoverEveryKey
+// reads them — while walk pays one hash per key. A spelling claimed by two
+// categories would silently take the later one, so init panics: the tables
+// above assert disjointness, and a future edit that breaks it fails at
+// startup rather than reading a counter into the wrong field.
+var keyKinds = func() map[string]keyKind {
+	tables := []struct {
+		kind keyKind
+		keys map[string]bool
+	}{
+		{keyOutput, outputKeys}, {keyThinking, thinkingKeys}, {keyTotal, totalKeys},
+		{keyInput, inputKeys}, {keyCache, cacheKeys}, {keyCwd, cwdKeys}, {keyPayload, payloadKeys},
 	}
-	thinkingKeys = map[string]bool{
-		"thinking_tokens": true, "thinkingtokens": true, "reasoning_tokens": true,
-		"reasoning_output_tokens": true, "thoughtstokencount": true,
-		"reasoningtokens": true, "reasoning": true, "thinking": true,
-		// Gemini's tokens.thoughts, the bare spelling of thoughtsTokenCount
-		// beside the counters it writes. A turn billed on thought tokens
-		// alone reads as no usage at all without it.
-		"thoughts": true,
+	total := 0
+	for _, t := range tables {
+		total += len(t.keys)
 	}
-	totalKeys = map[string]bool{
-		"total_tokens": true, "totaltokens": true, "totaltokencount": true,
-		// The bare spelling, which is what the Gemini CLI writes under
-		// "tokens" and what opencode writes in a message's data column. Left
-		// out, a definition pointed at one of those logs read a total it
-		// could not recognize and reported no context size at all.
-		"total": true,
+	m := make(map[string]keyKind, total)
+	for _, t := range tables {
+		for k := range t.keys {
+			if _, dup := m[k]; dup {
+				panic("agentusage: key " + k + " claimed by two walk categories")
+			}
+			m[k] = t.kind
+		}
 	}
-	inputKeys = map[string]bool{
-		"input_tokens": true, "inputtokens": true, "prompt_tokens": true,
-		"prompttokens": true, "prompttokencount": true, "input": true,
-		// Kimi Code CLI's spelling of the uncached prompt share, so a
-		// definition pointed at one of its logs reads what the agent read.
-		"inputother": true,
-	}
-	// The cached shares of a prompt, in the spellings the supported agents
-	// use. These add to inputKeys rather than joining it: a log carrying only
-	// cache fields carries a billable prompt, and reading it through
-	// inputKeys alone reported no prompt at all or, once the keys were added
-	// there, the largest share instead of the sum.
-	cacheKeys = map[string]bool{
-		"cache_read_input_tokens": true, "cache_creation_input_tokens": true,
-		"cache_read_tokens": true, "cache_creation_tokens": true,
-		// Kimi Code CLI's own spelling of the same two shares.
-		"inputcacheread": true, "inputcachecreation": true,
-		// pi and the agents built on it (prime-agent, feynman, omp) spell the
-		// two billed cache shares cacheRead and cacheWrite. They are the
-		// bulk of a turn's prompt: input alone is the uncached remainder.
-		"cacheread": true, "cachewrite": true,
-		// dsh writes them as cacheReadTokens and cacheWriteTokens, and Grok
-		// as cachedReadTokens and cacheCreationTokens. Both report the
-		// uncached prompt beside these rather than inside it, so a definition
-		// pointed at one of those logs read the uncached remainder alone and
-		// under-reported the prompt by the bulk of a turn.
-		"cachereadtokens": true, "cachewritetokens": true,
-		"cachedreadtokens": true, "cachecreationtokens": true,
-	}
-	// Fields naming the working directory a record belongs to.
-	cwdKeys = map[string]bool{
-		"cwd": true, "working_directory": true, "workingdirectory": true,
-		"workdir": true, "project_dir": true, "projectdir": true,
-	}
-	// Payload keys hold user or tool text. Counters live beside
-	// these fields, not inside them; descending would inspect prompts
-	// and could pick a cwd or a number out of user content.
-	payloadKeys = map[string]bool{
-		"content": true, "parts": true, "delta": true,
-		"tool_result": true, "toolresult": true,
-		"tool_use": true, "tooluse": true,
-		"tool_calls": true, "toolcalls": true,
-		"arguments": true,
-		"prompt":    true, "messages": true, "choices": true,
-		"system": true, "text": true, "query": true,
-		"input_text": true, "inputtext": true,
-		"output_text": true, "outputtext": true,
-		"system_instruction": true, "systeminstruction": true,
-	}
-)
+	return m
+}()
 
 // parseJSON reads one line of an agent's transcript. ok is false when the line
 // is not a JSON object at all, which is how a caller knows the line carries
@@ -277,20 +331,21 @@ func walk(node any, ev *jsonEvent, depth int) {
 			cwdValue string
 		)
 		for k, child := range v {
-			lower := core.FoldASCII(k)
+			kind := keyKinds[core.FoldASCII(k)]
 			if str, isString := child.(string); isString {
-				if str != "" && cwdKeys[lower] && (cwdKey == "" || k < cwdKey) {
+				if str != "" && kind == keyCwd && (cwdKey == "" || k < cwdKey) {
 					cwdKey, cwdValue = k, str
 				}
 				continue // other string fields are not content, not a counter
 			}
-			if isNumberKey(lower) {
-				assign(ev, lower, child)
+			switch kind {
+			case keyOutput, keyThinking, keyTotal, keyInput, keyCache:
+				assign(ev, kind, child)
 			}
 			switch child.(type) {
 			case nil, bool, json.Number: // no subtree to descend into
 			default:
-				if !payloadKeys[lower] {
+				if kind != keyPayload {
 					kids = append(kids, child)
 					kkids = append(kkids, k)
 				}
@@ -322,10 +377,6 @@ func walk(node any, ev *jsonEvent, depth int) {
 	}
 }
 
-func isNumberKey(lower string) bool {
-	return outputKeys[lower] || thinkingKeys[lower] || totalKeys[lower] || inputKeys[lower] || cacheKeys[lower]
-}
-
 // utf8BOM is the byte-order mark a transcript may open a record with. A
 // package-level slice so trimming it costs no allocation per line.
 var utf8BOM = []byte{0xef, 0xbb, 0xbf}
@@ -333,21 +384,21 @@ var utf8BOM = []byte{0xef, 0xbb, 0xbf}
 // assign records a counter. Every field but Cache keeps the largest value
 // seen on this line, because an agent repeats a total in a nested summary;
 // Cache is summed instead, for the reason its field carries.
-func assign(ev *jsonEvent, lower string, val any) {
+func assign(ev *jsonEvent, kind keyKind, val any) {
 	n, ok := asInt(val)
 	if !ok || n <= 0 {
 		return
 	}
-	switch {
-	case thinkingKeys[lower]:
+	switch kind {
+	case keyThinking:
 		ev.Usage.Thinking = max(ev.Usage.Thinking, n)
-	case outputKeys[lower]:
+	case keyOutput:
 		ev.Usage.Output = max(ev.Usage.Output, n)
-	case totalKeys[lower]:
+	case keyTotal:
 		ev.Usage.Total = max(ev.Usage.Total, n)
-	case inputKeys[lower]:
+	case keyInput:
 		ev.Usage.Input = max(ev.Usage.Input, n)
-	case cacheKeys[lower]:
+	case keyCache:
 		ev.Usage.Cache = satAdd(ev.Usage.Cache, n)
 	}
 }
