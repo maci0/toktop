@@ -6,9 +6,34 @@ package core
 import (
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
+
+// CanonicalPort renders a URL port spelling in its one numeric form,
+// dropping leading zeros: "080" and "80" name one port, and an identity
+// key (an endpoint, an origin) that kept the spelling held one engine
+// apart from itself. A port that is not a plain decimal number, or that
+// overflows an int, is returned unchanged: identity folds must not
+// invent a port a producer never wrote, and a caller that validates
+// ports rejects those spellings on its own path. Empty stays empty, so
+// the caller's default-port rule still applies.
+func CanonicalPort(port string) string {
+	if port == "" {
+		return port
+	}
+	for i := 0; i < len(port); i++ {
+		if port[i] < '0' || port[i] > '9' {
+			return port
+		}
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil {
+		return port
+	}
+	return strconv.Itoa(n)
+}
 
 // ContainsAny reports whether s contains any of subs. The engine and host
 // parsers match the same field-name vocabulary, so the helper lives here

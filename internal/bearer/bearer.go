@@ -171,7 +171,7 @@ func originOf(u *url.URL) string {
 	if u == nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return ""
 	}
-	port := u.Port()
+	port := core.CanonicalPort(u.Port())
 	if port == "" {
 		switch u.Scheme {
 		case "https":

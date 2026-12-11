@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"log/slog"
+	"net"
+	"net/url"
 	"os"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -13,6 +16,7 @@ import (
 	"github.com/maci0/toktop/internal/probe"
 	"github.com/maci0/toktop/internal/procs"
 	"github.com/maci0/toktop/internal/provider"
+	"golang.org/x/text/unicode/norm"
 )
 
 // One engine's entry in a snapshot, and the health state that entry is keyed
@@ -251,7 +255,7 @@ func (c *Collector) providerSnapshot(p provider.Provider, r result, now time.Tim
 // a URL) keys on its composed bytes as before.
 func providerKey(p provider.Provider) string {
 	if addr := p.Addr; addr != "" {
-		return core.EndpointKey(addr)
+		return endpointKey(addr)
 	}
 	// The label fallback composes too: it is the same identity key, and
 	// an NFD label from a macOS terminal beside its NFC twin would keep
@@ -263,7 +267,24 @@ func providerKey(p provider.Provider) string {
 // endpointKey is providerKey's endpoint half. The fold lives in core
 // (EndpointKey), shared with cmd/toktop's addKey, so the two spellings of
 // one engine cannot drift apart.
-func endpointKey(addr string) string { return core.EndpointKey(addr) }
+//
+// The port spelling is canonicalised (core.CanonicalPort) before that
+// delegation, because EndpointKey keeps u.Port()'s spelling: without it
+// "http://example.com:080/v1" kept a baseline apart from
+// "http://example.com/v1" for one engine naming one port.
+func endpointKey(addr string) string {
+	trimmed := strings.TrimRight(strings.TrimSpace(addr), "/")
+	u, err := url.Parse(norm.NFC.String(trimmed))
+	if err != nil || u.Host == "" {
+		return core.EndpointKey(addr)
+	}
+	port := core.CanonicalPort(u.Port())
+	if port == u.Port() {
+		return core.EndpointKey(addr)
+	}
+	u.Host = net.JoinHostPort(u.Hostname(), port)
+	return core.EndpointKey(u.String())
+}
 
 // changeKind is which boundary an engine crossed on the last poll. A poll can
 // cross two at once (an engine recovers and comes back slow), so a change

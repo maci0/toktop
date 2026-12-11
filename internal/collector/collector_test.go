@@ -2425,6 +2425,18 @@ func TestProviderKey(t *testing.T) {
 	if providerKey(defPort) != providerKey(noPort) {
 		t.Errorf("providerKey default port: %q vs %q, want one key", providerKey(defPort), providerKey(noPort))
 	}
+	// A leading-zero port is the same port: url.URL.Port returns the
+	// spelling, so ":080" kept a key apart from ":80" and from the
+	// implicit default, and one engine spelled each way summed twice.
+	zeroDef := provider.Provider{Label: "x", Addr: "http://example.com:080/v1"}
+	if providerKey(zeroDef) != providerKey(noPort) {
+		t.Errorf("providerKey leading-zero default port: %q vs %q, want one key", providerKey(zeroDef), providerKey(noPort))
+	}
+	zeroPort := provider.Provider{Label: "x", Addr: "http://example.com:011434"}
+	plainPort := provider.Provider{Label: "x", Addr: "http://example.com:11434"}
+	if providerKey(zeroPort) != providerKey(plainPort) {
+		t.Errorf("providerKey leading-zero port: %q vs %q, want one key", providerKey(zeroPort), providerKey(plainPort))
+	}
 }
 
 func TestUnloadedModelClearsCachedKVPct(t *testing.T) {

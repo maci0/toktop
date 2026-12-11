@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
+
+	"github.com/maci0/toktop/internal/core"
 )
 
 // FuzzCheckRedirect throws two operator-uncontrolled URLs at the redirect
@@ -156,7 +158,7 @@ func FuzzOriginOfIsStable(f *testing.F) {
 }
 
 func effectivePort(u *url.URL) string {
-	if p := u.Port(); p != "" {
+	if p := core.CanonicalPort(u.Port()); p != "" {
 		return p
 	}
 	if u.Scheme == "https" {

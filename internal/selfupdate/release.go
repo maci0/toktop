@@ -185,7 +185,7 @@ func githubDownloadHost(host string) bool {
 // admits it, so the allowlist answers for a service GitHub does not serve on
 // the name the operator trusts. An absent port is https's own.
 func httpsPort(u *url.URL) bool {
-	p := u.Port()
+	p := core.CanonicalPort(u.Port())
 	return p == "" || p == "443"
 }
 
