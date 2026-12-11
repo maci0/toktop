@@ -303,7 +303,10 @@ func noteRunFailure(name, path string, err error) {
 	audit().Warn("toktop: gpu vendor tool failed",
 		"tool", logcfg.Field(name, logcfg.FieldCap),
 		"path", logcfg.Field(path, logcfg.FieldCap),
-		"error", logcfg.Field(err.Error(), logcfg.FieldCap))
+		// RedactedField, matching the sibling outage lines: a vendor-tool
+		// error can quote a device path or peer address, and Field here
+		// left this line the one spelling its error unredacted.
+		"error", logcfg.RedactedField(err.Error(), logcfg.FieldCap))
 }
 
 // noteRunOK clears a recorded outage and says so, so a tool that comes back is

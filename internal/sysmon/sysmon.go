@@ -105,7 +105,11 @@ func noteSourceFailure(source string, err error) {
 	}
 	audit().Warn("toktop: host vitals source unreadable",
 		"source", logcfg.Field(source, logcfg.FieldCap),
-		"error", logcfg.Field(err.Error(), logcfg.FieldCap))
+		// RedactedField, not Field: a source error can quote a peer address
+		// (a sysctl/Win32 wrapper around a socket name), and every sibling
+		// outage line in the tree spells its error redacted. Field here
+		// left the one line inconsistent with the rest of the audit log.
+		"error", logcfg.RedactedField(err.Error(), logcfg.FieldCap))
 }
 
 // noteSourceOK closes an outage recorded by noteSourceFailure. A source that

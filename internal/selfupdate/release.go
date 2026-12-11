@@ -314,7 +314,7 @@ func Check(ctx context.Context, repo string) (*Release, error) {
 		if resp != nil {
 			bearer.DrainAndClose(resp.Body)
 		}
-		return nil, fmt.Errorf("%s: %w", latest, err)
+		return nil, fmt.Errorf("%s%s: %w", latest, bearer.RequestSuffix(bearer.RequestID(req)), err)
 	}
 	defer bearer.DrainAndClose(resp.Body)
 	if resp.StatusCode != http.StatusOK {
@@ -323,9 +323,9 @@ func Check(ctx context.Context, repo string) (*Release, error) {
 		// change, and the fix is the one variable the update help screen
 		// already documents for it.
 		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
-			return nil, fmt.Errorf("github returned %s for %s (anonymous rate limit; set $%s or $%s to authenticate)", core.HTTPStatus(resp.Status), latest, TokenEnv, TokenFallbackEnv)
+			return nil, fmt.Errorf("github returned %s for %s%s (anonymous rate limit; set $%s or $%s to authenticate)", core.HTTPStatus(resp.Status), latest, bearer.RequestSuffix(bearer.CorrelationID(resp)), TokenEnv, TokenFallbackEnv)
 		}
-		return nil, fmt.Errorf("github returned %s for %s", core.HTTPStatus(resp.Status), latest)
+		return nil, fmt.Errorf("github returned %s for %s%s", core.HTTPStatus(resp.Status), latest, bearer.RequestSuffix(bearer.CorrelationID(resp)))
 	}
 	var rel Release
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReleaseJSON)).Decode(&rel); err != nil {
@@ -391,11 +391,11 @@ func fetch(ctx context.Context, url string, w io.Writer, limit int64) (string, e
 		if resp != nil {
 			bearer.DrainAndClose(resp.Body)
 		}
-		return "", fmt.Errorf("%s: %w", url, err)
+		return "", fmt.Errorf("%s%s: %w", url, bearer.RequestSuffix(bearer.RequestID(req)), err)
 	}
 	defer bearer.DrainAndClose(resp.Body)
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("%s returned %s", url, resp.Status)
+		return "", fmt.Errorf("%s returned %s%s", url, resp.Status, bearer.RequestSuffix(bearer.CorrelationID(resp)))
 	}
 	h := sha256.New()
 	// Read one past the cap, so a truncated body cannot be written or hashed

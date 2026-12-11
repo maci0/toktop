@@ -153,6 +153,35 @@ func CorrelationID(resp *http.Response) string {
 	return resp.Request.Header.Get("X-Request-Id")
 }
 
+// RequestID is the X-Request-Id the request itself carries: the id
+// StampCorrelation set on it, readable before any response exists. It is
+// "" when nothing stamped the request. A transport failure (connection
+// refused, timeout, reset) answers with no response at all, and a wrapped
+// transport error's text never spells the stamped id, so the join key
+// minted to reach the engine side of the failure is lost exactly on the
+// failures an operator is most likely hunting: did the request reach the
+// engine, and what did it log under this id in the seconds before the
+// socket died? RequestID spells it, in the same "(request %s)" form
+// StatusError takes, so one join key reads the same whatever the failure
+// mode.
+func RequestID(req *http.Request) string {
+	if req == nil || req.Header == nil {
+		return ""
+	}
+	return req.Header.Get("X-Request-Id")
+}
+
+// RequestSuffix renders id as the "(request %s)" tail a failure line
+// carries, or "" when there is no id to spell. It is the one rendering
+// both the non-200 path (StatusError) and the transport path share, so
+// the correlation id reads identically in either failure mode.
+func RequestSuffix(id string) string {
+	if id == "" {
+		return ""
+	}
+	return fmt.Sprintf(" (request %s)", id)
+}
+
 func newCorrelationID() string {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {

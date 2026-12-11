@@ -439,7 +439,13 @@ func postJSONKeyed(ctx context.Context, url string, body []byte, idemKey string)
 		if resp != nil {
 			bearer.DrainAndClose(resp.Body)
 		}
-		return nil, fmt.Errorf("%s: %w", url, err)
+		// Spell the stamped correlation id, as the provider poll path does:
+		// a transport failure has no response for StatusError to read it
+		// back off, and a wrapped url.Error never spells it, so without
+		// this the probe sample's Err carries no join key into the
+		// engine's own log for the refused/timeout/reset failures an
+		// operator hunts by that id.
+		return nil, fmt.Errorf("%s%s: %w", url, bearer.RequestSuffix(bearer.RequestID(req)), err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		// The snippet in the message is read for the message only, and a body

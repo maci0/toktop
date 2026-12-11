@@ -91,7 +91,14 @@ func get(ctx context.Context, c *http.Client, url string) (*http.Response, error
 		if resp != nil {
 			bearer.DrainAndClose(resp.Body)
 		}
-		return nil, fmt.Errorf("%s: %w", url, err)
+		// A transport failure has no response for StatusError to read the
+		// stamped id back off resp.Request, and a wrapped url.Error never
+		// spells it either, so spell the request's own correlation id here:
+		// the engine-not-answering audit line that renders this error is
+		// the one place an operator can join a dead poll to the engine's
+		// own log, and a missing id left that join to timestamp guessing
+		// on exactly the connection-refused/timeout failures it hunts.
+		return nil, fmt.Errorf("%s%s: %w", url, bearer.RequestSuffix(bearer.RequestID(req)), err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		err := bearer.StatusError(url, resp)
