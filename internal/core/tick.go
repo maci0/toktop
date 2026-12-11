@@ -37,8 +37,16 @@ type wallPacer struct{}
 
 // New wraps time.NewTicker, whose one-slot channel is what makes a pass that
 // runs long fire the next tick straight away instead of shifting the whole
-// schedule by however long it took.
-func (wallPacer) New(d time.Duration) Ticker { return wallTicker{t: time.NewTicker(d)} }
+// schedule by however long it took. A non-positive duration is one second,
+// the substitution TickWith and every loop constructor make: time.NewTicker
+// panics on it, and a direct caller (demo's Run on a literal source) reaches
+// here without passing through either.
+func (wallPacer) New(d time.Duration) Ticker {
+	if d <= 0 {
+		d = time.Second
+	}
+	return wallTicker{t: time.NewTicker(d)}
+}
 
 type wallTicker struct{ t *time.Ticker }
 
@@ -152,7 +160,19 @@ func Tick(ctx context.Context, every time.Duration, warm, refresh func()) <-chan
 // TickWith is Tick on a supplied pacer. The pass order, the warm call and the
 // join channel are Tick's; only the timing source differs, so the same loop
 // body runs in production and under a driver.
+//
+// A nil pacer is the wall clock and a non-positive interval is one second,
+// the same substitutions every loop's own constructor makes: a zero-value
+// owner whose pace was never set (or a caller that forwards one unchecked)
+// must not panic inside the recovered goroutine on a nil interface call, or
+// on time.NewTicker with a non-positive duration, and die before warm runs.
 func TickWith(ctx context.Context, p Pacer, every time.Duration, warm, refresh func()) <-chan struct{} {
+	if p == nil {
+		p = WallPacer
+	}
+	if every <= 0 {
+		every = time.Second
+	}
 	done := make(chan struct{})
 	go func() {
 		// A panic in a pass kills the loop's goroutine, and with it every

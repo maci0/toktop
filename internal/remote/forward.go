@@ -149,10 +149,10 @@ func listenEphemeralAvoiding(rports []int, taken map[int]int) (net.Listener, err
 // each forward came back were not a function of anything the run recorded.
 // Two ports still land apart, since the port is half the mix's input.
 func acceptBackoff(wait time.Duration, rport, fails int) time.Duration {
-	lo := wait / 10
-	if lo <= 0 {
-		lo = 1
+	if wait <= 1 {
+		return 1
 	}
+	lo := wait / 10
 	key := uint64(uint32(rport))<<32 | uint64(uint32(fails))
 	return lo + time.Duration(mixJitter(key, uint64(wait-lo)+1))
 }
@@ -163,6 +163,9 @@ func acceptBackoff(wait time.Duration, rport, fails int) time.Duration {
 // definition, which is what makes the mix a fixed function of its input on
 // every platform.
 func mixJitter(key, span uint64) uint64 {
+	if span == 0 {
+		return 0
+	}
 	z := key + 0x9E3779B97F4A7C15
 	z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
 	z = (z ^ (z >> 27)) * 0x94D049BB133111EB

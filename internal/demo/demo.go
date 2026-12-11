@@ -250,6 +250,9 @@ func (s *Source) pacer() core.Pacer {
 	s.mu.Lock()
 	p := s.pace
 	s.mu.Unlock()
+	if p == nil {
+		return core.WallPacer
+	}
 	return p
 }
 

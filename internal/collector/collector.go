@@ -262,6 +262,9 @@ func (c *Collector) instant() time.Time {
 	c.clockMu.Lock()
 	fn := c.now
 	c.clockMu.Unlock()
+	if fn == nil {
+		return time.Now()
+	}
 	return fn()
 }
 
@@ -273,6 +276,9 @@ func (c *Collector) clock() (time.Time, time.Time) {
 	c.clockMu.Lock()
 	fn, started := c.now, c.started
 	c.clockMu.Unlock()
+	if fn == nil {
+		fn = time.Now
+	}
 	return fn(), started
 }
 
@@ -296,11 +302,16 @@ func (c *Collector) SetPacer(p core.Pacer) {
 }
 
 // pacer reads the timing source under the same lock now is, so a run cannot
-// stamp its frames from one timeline and pace them from another.
+// stamp its frames from one timeline and pace them from another. A collector
+// built as a literal (never through New) has no pacer set; it reads as the
+// wall clock here rather than nil, the way agentusage and remote do.
 func (c *Collector) pacer() core.Pacer {
 	c.clockMu.Lock()
 	p := c.pace
 	c.clockMu.Unlock()
+	if p == nil {
+		return core.WallPacer
+	}
 	return p
 }
 

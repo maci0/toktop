@@ -279,6 +279,9 @@ func (w *Watcher) pacer() core.Pacer {
 	w.clockMu.Lock()
 	p := w.pace
 	w.clockMu.Unlock()
+	if p == nil {
+		return core.WallPacer
+	}
 	return p
 }
 
