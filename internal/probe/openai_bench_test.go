@@ -74,12 +74,24 @@ func BenchmarkOpenAIStreamFramesReasoning(b *testing.B) {
 	// spends two units of it and half as many frames fill the budget. The
 	// stream is sized to that so the benchmark measures a whole generation
 	// rather than the overrun it would otherwise stop at.
+	//
+	// The proof is the hang-up the reasoning count forces. probeOpenAI
+	// reports content tokens only, while reasoning spends the same
+	// overBudget budget (tokens+reasoning): a frame carrying both spends
+	// two units, so after probeTokens/2 frames the budget is spent and
+	// the loop hangs up before decoding the extra frame this stream
+	// carries past the budget. The returned count is the observable —
+	// frames content tokens, not the +1 frame past the hang-up. A loop
+	// that drops the reasoning branch spends one unit per frame, reads
+	// the extra frame, and returns frames+1. A usage frame cannot
+	// supply this verdict either way: resolveTokens prefers a plausible
+	// reported count wholesale, so the number a usage frame hands back
+	// says nothing about which branches counted toward the hang-up.
 	const frames = probeTokens / 2
 	var sb strings.Builder
-	for i := range frames {
+	for i := range frames + 1 {
 		fmt.Fprintf(&sb, "data: {\"choices\":[{\"delta\":{\"content\":\"tok%d\",\"reasoning_content\":\"a longer reasoning run \"}}]}\n\n", i)
 	}
-	fmt.Fprintf(&sb, "data: {\"choices\":[],\"usage\":{\"completion_tokens\":%d}}\n\n", frames)
 	sb.WriteString("data: [DONE]\n\n")
 	url := benchOpenAIStream(b, sb.String())
 
@@ -90,9 +102,8 @@ func BenchmarkOpenAIStreamFramesReasoning(b *testing.B) {
 		if err != nil {
 			b.Fatalf("probe stream: %v", err)
 		}
-		// usage wins over the delta count for a stream this short.
 		if n != frames {
-			b.Fatalf("tokens = %d, want %d", n, frames)
+			b.Fatalf("tokens = %d, want %d: the loop did not hang up at the content+reasoning budget (a dropped reasoning count reads the frame past it)", n, frames)
 		}
 		sink += n + int(ttft)
 	}
