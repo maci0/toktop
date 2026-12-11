@@ -80,7 +80,11 @@ func ParseTarget(raw string) (Target, error) {
 		}
 		if cfg != nil {
 			if t.User == "" {
-				t.User = cfg.User
+				// Composed here too, for the same reason parseURLTarget
+				// composes a URL user: a config written by a macOS editor
+				// spells an accented account decomposed, and the dedup key
+				// and the ssh argv read this field.
+				t.User = norm.NFC.String(cfg.User)
 			}
 			if t.Port == 0 {
 				t.Port = cfg.Port
@@ -112,9 +116,12 @@ func ParseTarget(raw string) (Target, error) {
 // onto a second set of local listeners, and lists that host's engines a second
 // time under different local addresses: the UI keys rates by endpoint, so the
 // header and chart totals would add one engine's tokens to themselves. Host
-// case is folded for the same reason the host-key store folds it; the user and
-// port are compared as written, so two accounts or two ports on one host stay
-// two targets.
+// case is folded for the same reason the host-key store folds it. The user is
+// NFC-composed at ingestion (in parseURLTarget and the config merge), so one
+// account spelled in two normalization forms stays one target; it is not
+// case-folded, because accounts are case-sensitive where hosts are not, and
+// the port is compared as written, so two accounts or two ports on one host
+// stay two targets.
 func ParseTargets(raws []string) (targets, duplicates []Target, err error) {
 	seen := make(map[string]bool, len(raws))
 	for _, raw := range raws {
@@ -142,6 +149,18 @@ func parseURLTarget(raw string) (Target, error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
+		// url.Parse rejects raw non-ASCII bytes in userinfo ("invalid
+		// userinfo") while accepting them in the host, so a target typed
+		// ssh://josé@box fails where ssh://user@café.example parses. The
+		// field validator below permits a non-ASCII user, so spell the
+		// bytes percent-encoded and parse again: Username() then hands
+		// back the spelling the operator typed. A target that still does
+		// not parse keeps the shape-only error below.
+		if esc := escapeRawUserinfo(raw); esc != raw {
+			u, err = url.Parse(esc)
+		}
+	}
+	if err != nil {
 		// url.Parse may echo userinfo, which is the password when one was
 		// embedded; do not wrap that text into our error. The shape is named
 		// instead, which is what the reader needs to fix the argument.
@@ -157,7 +176,16 @@ func parseURLTarget(raw string) (Target, error) {
 	}
 	t := Target{Host: u.Hostname()}
 	if u.User != nil {
-		t.User = u.User.Username()
+		// Composed at ingestion, the way foldHost composes the host and
+		// CanonicalAgent composes an agent name: the operator's terminal
+		// hands over the NFD spelling of an accented account ("cafe" +
+		// U+0301 on macOS) beside accounts spelled NFC, and the dedup key
+		// plus the ssh argv both read this field, so without the
+		// composition ssh://cafe%CC%81@box and ssh://caf%C3%A9@box are two
+		// targets (two connections, tokens summed twice) naming one
+		// account. Composition only: no case fold, because accounts are
+		// case-sensitive where hosts are not.
+		t.User = norm.NFC.String(u.User.Username())
 	}
 	if p := u.Port(); p != "" {
 		t.Port, err = strconv.Atoi(p)
@@ -179,6 +207,47 @@ func (t Target) UserHost() string {
 		return t.Host
 	}
 	return t.User + "@" + t.Host
+}
+
+// escapeRawUserinfo percent-encodes the non-ASCII bytes of raw's userinfo
+// (see parseURLTarget for why). Only bytes at or above 0x80 are encoded;
+// ASCII, '%' included, passes through untouched.
+func escapeRawUserinfo(raw string) string {
+	rest := raw[len("ssh://"):]
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	at := strings.LastIndexByte(rest[:end], '@')
+	if at <= 0 {
+		return raw
+	}
+	info := rest[:at]
+	needs := false
+	for i := 0; i < len(info); i++ {
+		if info[i] >= 0x80 {
+			needs = true
+			break
+		}
+	}
+	if !needs {
+		return raw
+	}
+	const hexdigits = "0123456789ABCDEF"
+	var b strings.Builder
+	b.Grow(len(raw) + 6)
+	b.WriteString(raw[:len("ssh://")])
+	for i := 0; i < len(info); i++ {
+		if c := info[i]; c >= 0x80 {
+			b.WriteByte('%')
+			b.WriteByte(hexdigits[c>>4])
+			b.WriteByte(hexdigits[c&0x0f])
+		} else {
+			b.WriteByte(info[i])
+		}
+	}
+	b.WriteString(raw[len("ssh://")+at:])
+	return b.String()
 }
 
 // LogHost is UserHost without the account name, for an audit line. The line

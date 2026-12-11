@@ -257,3 +257,49 @@ func TestParseSSHConfigMatchesAccentedPatternInEitherForm(t *testing.T) {
 		})
 	}
 }
+
+// The user is composed at ingestion the way the host is folded, so one
+// account spelled NFC and NFD (percent-encoded either way, or typed raw)
+// is one target; the account name itself is not case-folded, because
+// accounts are case-sensitive where hosts are not.
+func TestParseTargetsCollapsesUserNormalizationVariants(t *testing.T) {
+	got, dupes, err := ParseTargets([]string{
+		"ssh://caf%C3%A9@box:2222",
+		"ssh://cafe%CC%81@box:2222",
+	})
+	if err != nil {
+		t.Fatalf("ParseTargets(user variants) = %v, want nil", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("ParseTargets(user variants) = %+v, want one target", got)
+	}
+	if len(dupes) != 1 {
+		t.Fatalf("ParseTargets(user variants) duplicates = %+v, want the NFD spelling dropped", dupes)
+	}
+	if got[0].User != "café" {
+		t.Fatalf("target user = %q, want the composed NFC spelling", got[0].User)
+	}
+	got, dupes, err = ParseTargets([]string{"ssh://User@box:2222", "ssh://user@box:2222"})
+	if err != nil {
+		t.Fatalf("ParseTargets(user case) = %v, want nil", err)
+	}
+	if len(got) != 2 || len(dupes) != 0 {
+		t.Fatalf("ParseTargets(user case) = %+v / %+v, want two targets (accounts stay case-sensitive)", got, dupes)
+	}
+}
+
+// url.Parse rejects raw non-ASCII userinfo while accepting it in the host,
+// so ssh://josé@box was refused as unparseable where the field validator
+// permits the account. The raw spelling parses to the same account the
+// percent-encoded one names.
+func TestParseTargetAcceptsRawNonASCIIUser(t *testing.T) {
+	for _, raw := range []string{"ssh://café@box:2222", "ssh://café@box:2222"} {
+		got, err := ParseTarget(raw)
+		if err != nil {
+			t.Fatalf("ParseTarget(%q) = %v, want nil", raw, err)
+		}
+		if got.User != "café" || got.Host != "box" || got.Port != 2222 {
+			t.Fatalf("ParseTarget(%q) = %+v, want composed user on box:2222", raw, got)
+		}
+	}
+}
