@@ -695,3 +695,22 @@ func TestParseNvidiaSMISaturatesAbsurdPower(t *testing.T) {
 		t.Errorf("PowerW = %v, want saturated at %v", devs[0].PowerW, float64(core.MaxSanePowerW))
 	}
 }
+
+// A negative device index is corrupt vendor text: no driver numbers its
+// devices from -1, and a negative index sorts first and renders as a
+// device that does not exist. The sysfs walk refuses it by construction
+// (card[0-9]*); the CLI parsers refuse the row instead.
+func TestParseNegativeIndexRefused(t *testing.T) {
+	devs := ParseNvidiaSMI([]byte("-1, Bad, 55, 1024, 24576, 42, 250, 1\n0, Good, 55, 1024, 24576, 42, 250, 1\n"))
+	if len(devs) != 1 || devs[0].Index != 0 {
+		t.Fatalf("nvidia devs = %+v, want only the index-0 row", devs)
+	}
+	rocm := ParseRocmSMI([]byte(`{"card-1":{"Temperature (Sensor edge)":"55"},"card0":{"Temperature (Sensor edge)":"60"}}`))
+	if len(rocm) != 1 || rocm[0].Index != 0 {
+		t.Fatalf("rocm devs = %+v, want only card0", rocm)
+	}
+	xpu := parseXpuDiscovery([]byte(`[{"device_id":-1,"device_name":"Bad"},{"device_id":0,"device_name":"Good"}]`))
+	if len(xpu) != 1 || xpu[0].ID != 0 {
+		t.Fatalf("xpu devs = %+v, want only device 0", xpu)
+	}
+}

@@ -39,7 +39,11 @@ func EndpointKey(addr string) string {
 		return composed
 	}
 	host := FoldASCII(norm.NFC.String(strings.TrimSuffix(u.Hostname(), ".")))
-	port := u.Port()
+	// CanonicalPort drops leading zeros, so "080" is the explicit default
+	// port below and "011434" is 11434: the one numeric form, folded here
+	// so a direct caller of this shared fold agrees with the wrappers
+	// that canonicalised before delegating.
+	port := CanonicalPort(u.Port())
 	if port == "" || (u.Scheme == "http" && port == "80") || (u.Scheme == "https" && port == "443") {
 		port = ""
 	}

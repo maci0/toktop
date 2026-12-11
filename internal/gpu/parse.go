@@ -49,7 +49,7 @@ func ParseNvidiaSMI(b []byte) []core.GPUDevice {
 			continue
 		}
 		index, err := strconv.Atoi(strings.TrimSpace(f[0]))
-		if err != nil {
+		if err != nil || index < 0 {
 			continue
 		}
 		name := strings.Join(f[1:len(f)-fixedTail], ",")
@@ -112,10 +112,13 @@ func ParseRocmSMI(b []byte) []core.GPUDevice {
 		index := 0
 		if _, rest, ok := strings.Cut(card, "card"); ok {
 			if fields := strings.Fields(rest); len(fields) > 0 {
-				if n, err := strconv.Atoi(fields[0]); err == nil {
+				if n, err := strconv.Atoi(fields[0]); err == nil && n >= 0 {
 					index = n
 				}
 			}
+		}
+		if strings.HasPrefix(card, "card-") {
+			continue // a negative index names no device; see ParseNvidiaSMI
 		}
 		d := core.GPUDevice{Vendor: core.VendorAMD, Index: index}
 		fields := raw[card]
@@ -180,6 +183,9 @@ func parseXpuDiscovery(b []byte) []xpuDevice {
 	}
 	order := make([]xpuDevice, 0, len(list))
 	for _, d := range list {
+		if d.DeviceID < 0 {
+			continue
+		}
 		order = append(order, xpuDevice{ID: d.DeviceID, Name: core.ModelName(d.DeviceName)})
 	}
 	return order

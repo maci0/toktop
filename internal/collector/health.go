@@ -4,10 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"log/slog"
-	"net"
-	"net/url"
 	"os"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -16,7 +13,6 @@ import (
 	"github.com/maci0/toktop/internal/probe"
 	"github.com/maci0/toktop/internal/procs"
 	"github.com/maci0/toktop/internal/provider"
-	"golang.org/x/text/unicode/norm"
 )
 
 // One engine's entry in a snapshot, and the health state that entry is keyed
@@ -264,26 +260,12 @@ func providerKey(p provider.Provider) string {
 	return core.CanonicalAgent(p.Label)
 }
 
-// endpointKey is providerKey's endpoint half. The fold lives in core
-// (EndpointKey), shared with cmd/toktop's addKey, so the two spellings of
-// one engine cannot drift apart.
-//
-// The port spelling is canonicalised (core.CanonicalPort) before that
-// delegation, because EndpointKey keeps u.Port()'s spelling: without it
-// "http://example.com:080/v1" kept a baseline apart from
-// "http://example.com/v1" for one engine naming one port.
+// endpointKey is providerKey's endpoint half: core.EndpointKey, the one
+// fold shared with cmd/toktop's addKey, so the two spellings of one engine
+// cannot drift apart. EndpointKey canonicalises the port spelling itself
+// ("080" is the default port, "011434" is 11434).
 func endpointKey(addr string) string {
-	trimmed := strings.TrimRight(strings.TrimSpace(addr), "/")
-	u, err := url.Parse(norm.NFC.String(trimmed))
-	if err != nil || u.Host == "" {
-		return core.EndpointKey(addr)
-	}
-	port := core.CanonicalPort(u.Port())
-	if port == u.Port() {
-		return core.EndpointKey(addr)
-	}
-	u.Host = net.JoinHostPort(u.Hostname(), port)
-	return core.EndpointKey(u.String())
+	return core.EndpointKey(addr)
 }
 
 // changeKind is which boundary an engine crossed on the last poll. A poll can

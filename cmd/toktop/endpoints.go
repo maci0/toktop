@@ -93,27 +93,12 @@ func parseAdd(v string, target *[]string) error {
 // one fold the collector keys polls by, so a duplicate named here and the
 // poll keyed there cannot disagree about which spelling refused it, and a
 // duplicate check and the poll key cannot drift apart. EndpointKey trims
-// surrounding space and trailing slashes itself, so an unparsable stored
-// value still keys on its trimmed bytes and a duplicate of it is caught.
-//
-// The port spelling is canonicalised (core.CanonicalPort) before that
-// delegation, because EndpointKey keeps u.Port()'s spelling: without it
-// "http://example.com:080/v1" slipped this check as a second endpoint
-// while "http://example.com/v1" was already named. A value that does not
-// parse as a URL with a host falls through to EndpointKey, which keys it
-// on its composed, slash-trimmed bytes, so a duplicate of it is caught.
+// surrounding space and trailing slashes itself and canonicalises the port
+// spelling ("080" is the default port, "011434" is 11434), so an
+// unparsable stored value still keys on its trimmed bytes and a duplicate
+// of it is caught.
 func addKey(v string) string {
-	trimmed := strings.TrimRight(strings.TrimSpace(v), "/")
-	u, err := url.Parse(norm.NFC.String(trimmed))
-	if err != nil || u.Host == "" {
-		return core.EndpointKey(v)
-	}
-	port := core.CanonicalPort(u.Port())
-	if port == u.Port() {
-		return core.EndpointKey(v)
-	}
-	u.Host = net.JoinHostPort(u.Hostname(), port)
-	return core.EndpointKey(u.String())
+	return core.EndpointKey(v)
 }
 
 // validateAddURL rejects values that cannot be polled as an OpenAI-compatible

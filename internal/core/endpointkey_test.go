@@ -38,6 +38,9 @@ func TestEndpointKey(t *testing.T) {
 		{"https://example.com:443/v1", "https://EXAMPLE.com/v1/"},
 		{"http://caf\u00e9.example:11434", "http://cafe\u0301.example:11434"},
 		{"http://[2001:db8::1]:11434/", "http://[2001:DB8::1]:11434"},
+		{"http://example.com:080/v1", "http://example.com/v1"},
+		{"https://example.com:0443/v1", "https://example.com/v1"},
+		{"http://example.com:011434/v1", "http://example.com:11434/v1"},
 	}
 	for _, c := range same {
 		if EndpointKey(c[0]) != EndpointKey(c[1]) {
