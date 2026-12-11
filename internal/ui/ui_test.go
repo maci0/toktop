@@ -1547,7 +1547,10 @@ func TestFmtDurMinuteRollover(t *testing.T) {
 		-2 * time.Hour:                            "0s",
 	}
 	for d, want := range cases {
-		if got := fmtDur(d); got != want {
+		// Digits follow the numeric locale (fmtInt/pad2Int): under LANG=ar
+		// "42s" renders ٤٢s and the padded field ١h٠٢m, so the expectation
+		// maps through localeDigits rather than pinning Latin digits.
+		if got, want := fmtDur(d), localeDigits(want); got != want {
 			t.Errorf("fmtDur(%v) = %q, want %q", d, got, want)
 		}
 	}

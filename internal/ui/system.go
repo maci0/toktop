@@ -5,7 +5,6 @@ package ui
 import (
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -252,7 +251,11 @@ func hostSegments(sy *core.SysSample, lim hostSegmentLimits, plain bool) []strin
 // gpuSegment renders one compact accelerator readout: temp util vram watts.
 func gpuSegment(g core.GPUDevice) string {
 	var b strings.Builder
-	b.WriteString(dim(shortVendor(g.Vendor) + strconv.Itoa(g.Index) + " "))
+	// The index goes through fmtInt, not Itoa: it sits beside fmtTempC and
+	// fmtPct readings in the same segment, and an Arabic-Indic locale would
+	// otherwise show Latin "nv0 ٦٦°" — the mix header.go's comment forbids
+	// for its counts.
+	b.WriteString(dim(shortVendor(g.Vendor) + fmtInt(int64(g.Index)) + " "))
 	if g.MilliC > 0 {
 		tb := tempBand(float64(g.MilliC) / 1000)
 		b.WriteString(wrap(boldFgRun(tb.color()), tb.markPrefix()+fmtTempC(g.MilliC)) + " ")

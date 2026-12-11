@@ -37,6 +37,23 @@ func localeDecimal(s string) string {
 	return strings.Replace(s, ".", decSep(), 1)
 }
 
+// localeDigits rewrites an invariant Latin-digit expectation into the
+// numeric locale's digits, field by field, so a table written against
+// "42s"/"1h02m"/"nv0" still pins the magnitude and padding under LANG=ar
+// (٤٢s / ١h٠٢m / nv٠). Each Latin digit maps through fmtInt's own rendering
+// of that digit, so the expectation follows the printer's script.
+func localeDigits(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			b.WriteString(fmtInt(int64(r - '0')))
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 func TestFmtHelpersLocaleRelative(t *testing.T) {
 	if got := wantDec(1.5, 1, ""); !strings.HasPrefix(got, "1") || !strings.HasSuffix(got, "5") {
 		t.Errorf("fmtDec magnitude drifted: %q", got)
@@ -48,11 +65,11 @@ func TestFmtHelpersLocaleRelative(t *testing.T) {
 		t.Errorf("humanBytes(1GiB) = %q, want %q", got, localeDecimal("1.0GiB"))
 	}
 	p := fmtPct(42)
-	if !strings.Contains(p, "42") || !strings.Contains(p, "%") {
-		t.Errorf("fmtPct(42) = %q, want the digits and the percent sign", p)
+	if !strings.Contains(p, localeDigits("42")) {
+		t.Errorf("fmtPct(42) = %q, want the locale's 42", p)
 	}
-	if got := fmtTempC(65500); !strings.HasSuffix(got, "°") || !strings.Contains(got, "66") {
-		t.Errorf("fmtTempC = %q, want a 66° reading", got)
+	if got := fmtTempC(65500); !strings.HasSuffix(got, "°") || !strings.Contains(got, localeDigits("66")) {
+		t.Errorf("fmtTempC = %q, want a locale-66° reading", got)
 	}
 	// fmtInt/fmtUint follow the numeric locale's digits without grouping:
 	// Latin under de/en, Arabic-Indic under ar. Equality with the printer

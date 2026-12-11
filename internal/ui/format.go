@@ -141,6 +141,22 @@ func fmtUint(v uint64) string {
 	return numPrinter.Sprintf("%v", number.Decimal(v, number.NoSeparator(), number.MinFractionDigits(0), number.MaxFractionDigits(0)))
 }
 
+// pad2Int renders v (0..59) as a two-cell field in the numeric locale:
+// fmtInt, zero-padded on the left with the locale's own zero digit. A
+// Latin "0" prefix via %02d would wedge a Latin glyph inside Arabic-Indic
+// digits ("٥m0٣s"); the pad is the locale fact, the count is fmtInt's.
+func pad2Int(v int64) string {
+	s := fmtInt(v)
+	if widthOf(s) >= 2 {
+		return s
+	}
+	zero := fmtInt(0)
+	for i := 0; i < 2-widthOf(s); i++ {
+		s = zero + s
+	}
+	return s
+}
+
 func primaryModel(p core.ProviderSnapshot) string {
 	if len(p.Models) > 0 {
 		return p.Models[0].Name
@@ -289,8 +305,16 @@ func fmtDur(d time.Duration) string {
 		d = 0
 	}
 	d = d.Truncate(time.Second)
+	// Every field goes through fmtInt, not d.String() or %d: durations sit
+	// beside the header counts and rates in the same row ("session …",
+	// "idle …"), and under an Arabic-Indic numeric locale those render
+	// Arabic digits while a Latin duration would mix scripts in one scan —
+	// the same rule fmtInt's comment gives for counts beside fmtDec output.
+	// The trailing field keeps its two-cell zero padding ("1h02m"), rendered
+	// by padding the localized digits, so an Arabic-Indic zero pads in its
+	// own script rather than as a Latin "0" wedged inside Arabic digits.
 	if d < time.Minute {
-		return d.String()
+		return fmtInt(int64(d/time.Second)) + "s"
 	}
 	// Past an hour, minutes-only strings ("75m30s") make the reader do the
 	// hours math; uptimes and agent idle spans routinely cross that mark.
@@ -298,9 +322,9 @@ func fmtDur(d time.Duration) string {
 	// seconds, which host uptime can approach; the hour/minute breakdown
 	// would then print garbage.
 	if d < time.Hour {
-		return fmt.Sprintf("%dm%02ds", d/time.Minute, int64(d/time.Second)%60)
+		return fmtInt(int64(d/time.Minute)) + "m" + pad2Int(int64(d/time.Second)%60) + "s"
 	}
-	return fmt.Sprintf("%dh%02dm", int64(d/time.Hour), int64(d/time.Minute)%60)
+	return fmtInt(int64(d/time.Hour)) + "h" + pad2Int(int64(d/time.Minute)%60) + "m"
 }
 
 // humanBytes renders a byte count. The KiB tier exists because a sub-MiB
