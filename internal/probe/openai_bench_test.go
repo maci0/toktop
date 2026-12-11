@@ -51,15 +51,18 @@ func BenchmarkOpenAIStreamFrames(b *testing.B) {
 	url := benchOpenAIStream(b, sb.String())
 
 	b.ReportAllocs()
+	var sink int
 	for b.Loop() {
-		n, _, err := probeOpenAI(context.Background(), Request{Base: url, Model: "m"}, openAISample(), "")
+		n, ttft, err := probeOpenAI(context.Background(), Request{Base: url, Model: "m"}, openAISample(), "")
 		if err != nil {
 			b.Fatalf("probe stream: %v", err)
 		}
 		if n != probeTokens {
 			b.Fatalf("tokens = %d, want %d", n, probeTokens)
 		}
+		sink += n + int(ttft)
 	}
+	_ = sink
 }
 
 // BenchmarkOpenAIStreamFramesReasoning measures the same loop on frames
@@ -81,8 +84,9 @@ func BenchmarkOpenAIStreamFramesReasoning(b *testing.B) {
 	url := benchOpenAIStream(b, sb.String())
 
 	b.ReportAllocs()
+	var sink int
 	for b.Loop() {
-		n, _, err := probeOpenAI(context.Background(), Request{Base: url, Model: "m"}, openAISample(), "")
+		n, ttft, err := probeOpenAI(context.Background(), Request{Base: url, Model: "m"}, openAISample(), "")
 		if err != nil {
 			b.Fatalf("probe stream: %v", err)
 		}
@@ -90,5 +94,7 @@ func BenchmarkOpenAIStreamFramesReasoning(b *testing.B) {
 		if n != frames {
 			b.Fatalf("tokens = %d, want %d", n, frames)
 		}
+		sink += n + int(ttft)
 	}
+	_ = sink
 }

@@ -248,15 +248,23 @@ func BenchmarkScrapeProm(b *testing.B) {
 			var sink float64
 			for b.Loop() {
 				fam := parseProm(text)
-				if len(fam) == 0 {
-					b.Fatalf("parseProm parsed no families from %d-model exposition", models)
+				// parseProm folds labels away, so every model folds
+				// into the same 10 families; a parser that stopped
+				// after the first model's lines would still set
+				// HasKV below on the same map, so the summed totals
+				// under classify are the proof it read them all.
+				if want := 10; len(fam) != want {
+					b.Fatalf("parseProm parsed %d families from %d-model exposition, want %d", len(fam), models, want)
 				}
 				m := &Metrics{}
 				classify(fam, m)
-				// models=1 wraps its token totals to 0 (i*2500 at i=0);
-				// HasKV is the work proof at every size.
-				if !m.HasKV {
-					b.Fatalf("classify did no work: HasKV=%v OutTotal=%v", m.HasKV, m.OutTotal)
+				// The folded totals sum every model's counters
+				// (prompt i*1000, generation i*2500); HasKV proves
+				// classify walked the families at every size.
+				wantIn := float64(models * (models - 1) / 2 * 1000)
+				wantOut := float64(models * (models - 1) / 2 * 2500)
+				if !m.HasKV || m.InTotal != wantIn || m.OutTotal != wantOut {
+					b.Fatalf("classify did no work: HasKV=%v In=%v Out=%v, want HasKV with %v/%v", m.HasKV, m.InTotal, m.OutTotal, wantIn, wantOut)
 				}
 				sink += m.OutTotal + m.InTotal + m.KVPct
 			}

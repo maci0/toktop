@@ -895,15 +895,24 @@ endef
 # test runners have no pipefail; the recipe shell is the host's, and a
 # `go test` failure must still fail the run rather than read as a short
 # count), and a zero count prints 0 rather than failing grep, so the
-# refusal names the shortfall instead of grep's exit status.
+# refusal names the shortfall instead of grep's exit status. A run whose
+# pattern matches no benchmark at all (PKG with none, BENCH unset) is
+# refused the same way: expected and got both read 0, and the `-lt` check
+# alone would pass it as a full run.
 #
 # Both sqlite tag halves run when TESTTAGS is unset and PKG is ./agentusage,
 # matching test-pkg: the sqlite-only benchmarks (crush_bench_test.go) exist in
 # one half only, and a bench that silently skipped them reads as a full run.
+# A BENCH pattern that matches only in the tagged half must not be refused
+# by the untagged half's short-count check before that half runs: the first
+# half's check is skipped when it listed nothing (the refusal moves to the
+# tagged half, whose expected count is the pattern's), and the tagged half
+# refuses a zero-case run of its own.
 .PHONY: bench
 bench: ## run benchmarks in the shipped (optimized, no -race) mode: [PKG=./...] [BENCH=Name] [BENCHTIME=1s] [BENCHMEM=1]
 	@if [ "$(RACE)" = "0" ]; then echo "make bench: RACE=0 selects nothing here; benchmarks always run uninstrumented (optimized), so drop RACE" >&2; exit 1; fi
 	@listed=$$($(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -list "$(or $(BENCH),.)" "$(or $(PKG),./...)" 2>/dev/null | grep -c '^Benchmark' || true); \
+	untagged_listed=$$listed; \
 	if [ -z "$(TESTTAGS)" ] && [ "$$listed" = "0" ]; then listed=$$($(GO) test -mod=readonly $(GOTAGS) -list "$(or $(BENCH),.)" "$(PKG)" 2>/dev/null | grep -c '^Benchmark' || true); fi; \
 	if [ -n "$(BENCH)" ] && [ "$$listed" = "0" ]; then \
 		echo "make bench: no benchmark in $(or $(PKG),./...) matches BENCH=$(BENCH); the run would report success without measuring anything" >&2; \
@@ -916,7 +925,12 @@ bench: ## run benchmarks in the shipped (optimized, no -race) mode: [PKG=./...] 
 	if [ -z "$$expected" ] || [ "$$expected" = "0" ]; then expected=$$listed; fi; \
 	printf '%s\n' "$$out"; \
 	got=$$(printf '%s\n' "$$out" | awk '/^Benchmark.*ns\/op/{n=$$1; sub(/-[0-9]+$$/,"",n); if(index(n,"/")){split(n,a,"/"); par[a[1]]=1; subs++} else plain[n]=1} END{c=subs; for(p in plain) if(!(p in par)) c++; print c+0}' || true); \
-	if [ "$$got" -lt "$$expected" ]; then \
+	if [ "$$expected" = "0" ] && [ -z "$(BOTH_HALVES)" ]; then \
+		echo "make bench: no benchmark in $(or $(PKG),./...) matches BENCH=$(or $(BENCH),.); the run measured nothing and go test still exits 0" >&2; \
+		echo "  list them with: $(GO) test -mod=readonly -tags \"$(strip $(TESTTAGS) $(ZONE_TAG))\" -list 'Benchmark.*' $(or $(PKG),./...)" >&2; \
+		exit 1; \
+	fi; \
+	if [ "$$got" -lt "$$expected" ] && ! { [ "$$untagged_listed" = "0" ] && [ -n "$(BOTH_HALVES)" ]; }; then \
 		echo "make bench: printed $$got Benchmark result lines for $$expected cases ($$listed listed benchmarks plus their sub-benchmarks, counted by a 1x run); a benchmark that skipped itself or printed no line for a counted case reads as a full run from go test's exit alone" >&2; \
 		exit 1; \
 	fi
@@ -928,7 +942,12 @@ bench: ## run benchmarks in the shipped (optimized, no -race) mode: [PKG=./...] 
 		if [ -z "$$tagged_expected" ] || [ "$$tagged_expected" = "0" ]; then tagged_expected=$$($(GO) test -mod=readonly $(GOTAGS) -list "$(or $(BENCH),.)" "$(PKG)" 2>/dev/null | grep -c '^Benchmark' || true); fi; \
 		printf '%s\n' "$$out"; \
 		tagged=$$(printf '%s\n' "$$out" | awk '/^Benchmark.*ns\/op/{n=$$1; sub(/-[0-9]+$$/,"",n); if(index(n,"/")){split(n,a,"/"); par[a[1]]=1; subs++} else plain[n]=1} END{c=subs; for(p in plain) if(!(p in par)) c++; print c+0}' || true); \
-		if [ "$$tagged" -lt "$$tagged_expected" ]; then \
+		if [ "$$tagged_expected" = "0" ]; then \
+			echo "make bench: the tagged half has no benchmark matching BENCH=$(or $(BENCH),.) in $(PKG); the run measured nothing and go test still exits 0" >&2; \
+			echo "  list them with: $(GO) test -mod=readonly $(GOTAGS) -list 'Benchmark.*' $(PKG)" >&2; \
+			exit 1; \
+		fi; \
+		if [ "$$tagged" -lt "$$tagged_expected" ] && ! { [ "$$untagged_listed" = "0" ] && [ "$$expected" = "0" ]; }; then \
 			echo "make bench: the tagged half printed $$tagged Benchmark result lines for $$tagged_expected cases (listed benchmarks plus their sub-benchmarks, counted by a 1x run); a case that printed no line for a counted case reads as a full run from go test's exit alone" >&2; \
 			exit 1; \
 		fi; \
@@ -1446,7 +1465,11 @@ check-test-flags: ## fail if a Makefile go test line lost the zone tag, glued a 
 # `go test` line are the same shape: a profile taken in a race or asan build
 # names instrumented frames the shipped binary does not have. No such line
 # exists today; the guard is here so the first one lands in the mode
-# `make bench` uses or not at all.
+# `make bench` uses or not at all. A profile line outside `make bench` is a
+# stray the same way a `-bench` line is: nothing checks it against the
+# shipped build or counts the cases it covered, so it is refused below
+# rather than left to the instrumented-build check alone (which a plain
+# uninstrumented profile line would pass).
 #
 # The flag spellings cover both forms the go command accepts: `-bench Name`
 # and `-bench=Name` (likewise `-race=true`, `-cpuprofile=x`, `-race_flag`,
@@ -1462,9 +1485,9 @@ check-benchmark-modes: ## fail if a benchmark/profile command in the Makefile or
 		echo "  take the figure with 'make bench' (optimized, no -race), which is the only bench line this tree allows" >&2; \
 		exit 1; \
 	fi
-	@stray=$$(awk '/^[[:space:]]*#/ || /awk/ { next } /^bench:/ { inbench=1; next } /^[a-zA-Z_-]+:/ { inbench=0 } (index($$0, "go test") || index($$0, "$$(GO) test")) && $$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ && !inbench { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
+	@stray=$$(awk '/^[[:space:]]*#/ || /awk/ { next } /^bench:/ { inbench=1; next } /^[a-zA-Z_-]+:/ { inbench=0 } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-blockprofile") || index($$0, "-mutexprofile") || index($$0, "-trace")) && !inbench { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
 	if [ -n "$$stray" ]; then \
-		echo "make check-benchmark-modes: these -bench lines take figures outside 'make bench', so nothing checks the regexp matched a benchmark before the run measured nothing:" >&2; \
+		echo "make check-benchmark-modes: these -bench/profile lines take figures outside 'make bench', so nothing checks the regexp matched a benchmark before the run measured nothing (or the profile against the shipped build):" >&2; \
 		echo "$$stray" >&2; \
 		exit 1; \
 	fi

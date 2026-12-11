@@ -118,18 +118,60 @@ func TestSamplerLinuxLongCmdlineIsBounded(t *testing.T) {
 // BenchmarkListLinux measures one whole /proc sweep on the host running the
 // benchmark, which is the sweep every poll pays for and the reason the walk
 // reuses its buffers: the process count and the width of a browser's argv
-// are what set the cost, and neither is visible from a fixture.
+// are what set the cost, and neither is visible from a fixture. It runs
+// against a synthetic tree, not the host's /proc: what retires here is the
+// walk, so the work must not shrink with whatever the host happens to run.
+// A sweep that stopped opening cmdlines would read fast and empty against
+// the live table exactly as it would here, so the count below is the proof
+// the walk still visits every entry: one process-shaped entry is planted
+// per iteration-shape, and every planted name but the engine is skipped
+// after its cmdline is read, which is why the retentions, not the reads,
+// are what the check can see.
 func BenchmarkListLinux(b *testing.B) {
+	root := b.TempDir()
+	// One entry per probe of the walk: an engine (retained, with its stat
+	// read), a plain process (cmdline read, then skipped), a kernel
+	// thread (no cmdline, skipped), and a non-process file.
+	procs := [][2]string{
+		{"123/cmdline", "ollama\x00serve\x00--port\x0011434\x00"},
+		{"123/stat", "123 (ollama) S 1 1 0 0 -1 0 0 0 0 0 100 50 0 0 0 0 1 0 0 0 512"},
+		{"789/cmdline", "/usr/bin/firefox\x00"},
+		{"456/stat", "456 (kworker/0:1) S 2 0 0 0"},
+	}
+	for _, p := range procs {
+		path := filepath.Join(root, p[0])
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			b.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(p[1]), 0o644); err != nil {
+			b.Fatal(err)
+		}
+	}
+	oldRoot := procRoot
+	procRoot = root
+	b.Cleanup(func() { procRoot = oldRoot })
+
 	b.ReportAllocs()
+	raws, err := listLinux()
+	if err != nil {
+		b.Fatal(err)
+	}
+	// The one retained entry must be the planted engine; anything else
+	// means the walk visited a different tree (or none) than the one
+	// planted above, and the loop below would time that instead.
+	if len(raws) != 1 || raws[0].pid != 123 || raws[0].engine != "ollama" {
+		b.Fatalf("listLinux over the planted tree = %+v, want the one ollama entry", raws)
+	}
 	var sink int
 	for b.Loop() {
-		// raws holds only engine processes, so an engine-less host
-		// legitimately returns none; the sweep still walked /proc.
 		raws, err := listLinux()
 		if err != nil {
 			b.Fatal(err)
 		}
-		sink += len(raws)
+		if len(raws) != 1 || raws[0].pid != 123 {
+			b.Fatalf("listLinux retained %d entries, want the planted ollama", len(raws))
+		}
+		sink += len(raws[0].args)
 	}
 	_ = sink
 }
