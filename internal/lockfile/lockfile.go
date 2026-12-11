@@ -145,13 +145,18 @@ func With(lock, owner string, p Policy, redact func(string) string, fn func() er
 				// install are both read-modify-writes. A lock whose token has
 				// moved on belongs to someone else and is left alone; the
 				// peer breaks it on its own stale policy.
-				if !lockIs(lock, token) {
-					return
-				}
-				if rerr := os.Remove(lock); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+				//
+				// The token check and the removal are one rename-claim
+				// (removeIfStillLockedTo), not a read followed by a remove:
+				// a break landing between a token read and its os.Remove
+				// handed the name to a peer whose fresh lock the remove then
+				// deleted — the same two-holders outcome through the release
+				// path, in the window the token check was meant to close.
+				removed, rerr := removeIfStillLockedTo(lock, token)
+				if rerr != nil {
 					err = errors.Join(err, fmt.Errorf("cannot release the lock at %s: %w",
 						redact(lock), redactPathErr(redact, rerr)))
-				} else if rerr == nil {
+				} else if removed {
 					// Flushing the unlink keeps a crash from resurrecting
 					// this lock beside a store whose write already landed:
 					// the resurrected file is then a stale lock the next
@@ -199,7 +204,21 @@ func With(lock, owner string, p Policy, redact func(string) string, fn func() er
 		// answers false for it, which leaves the age rule in charge exactly
 		// as it was.
 		if info, serr := os.Stat(lock); serr == nil && !info.ModTime().After(now()) && core.Age(now(), info.ModTime()) > p.Stale && !holderAlive(lock) {
-			if breakErr = os.Remove(lock); breakErr == nil {
+			// The break removes the file that was judged stale, claimed by
+			// the same rename-aside as the release: an unconditional
+			// os.Remove here deleted a peer's fresh lock when the holder's
+			// own release (or another breaker's) landed between the stat
+			// above and the remove, putting this caller in the section
+			// beside the peer that had just taken it. Identity is the
+			// judged file itself: the claim renames whichever inode the
+			// name points at now and removes it only while its mtime is
+			// still the stale one read above — a rebound name carries a
+			// fresh mtime and the claimed file is put back.
+			removed, rerr := removeIfStale(lock, info.ModTime())
+			if rerr != nil {
+				breakErr = rerr
+			} else if removed {
+				breakErr = nil
 				// An unflushed break resurrects beside the acquisition
 				// that replaced it, so two holders stand at once: flush
 				// the unlink beside this lock before taking it again.
@@ -242,21 +261,6 @@ func newToken() string {
 // nextToken numbers the acquisitions within one process, so two With calls
 // from the same process carry different tokens.
 var nextToken atomic.Uint64
-
-// lockIs reports whether the lock file at path still carries token, which is
-// how a holder tells its own lock from the one a stale break handed to a peer.
-//
-// A file that cannot be read answers false. That is the safe direction: the
-// release then leaves it alone, and the holder reports nothing while the
-// lock ages out and the next caller breaks it, rather than the release
-// unlinking a lock whose owner it cannot identify.
-func lockIs(path, token string) bool {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	return string(b) == token
-}
 
 // holderAlive reports whether the lock at path names a holder that is still
 // running on this host. The token's pid is the only name the file carries;
