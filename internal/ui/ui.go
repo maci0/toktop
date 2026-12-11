@@ -708,12 +708,26 @@ func (m Model) draw() string {
 	// agents view each read a different slice of it and the retained feed is
 	// long enough that walking it per consumer shows up in a frame.
 	if !m.ready {
+		// The first frame has no footer yet, so say how to leave and where
+		// the keys live: a reader who landed here on a slow first scrape
+		// otherwise has no visible way out but guessing q. Graded like
+		// minimalHint so a narrow pane still ends on a whole instruction.
+		hint := ""
+		if m.w > 0 {
+			for _, f := range []string{" · q quit · ? help", " · q quit", ""} {
+				if widthOf("top is warming up…")+widthOf(f) <= m.w {
+					hint = f
+					break
+				}
+			}
+		}
+		plain := "toktop is warming up…" + hint
 		if m.cfg.Plain {
-			return "\n  toktop is warming up…"
+			return "\n  " + plain
 		}
 		// Same glyph the probe panel uses for work in progress: the status
 		// vocabulary stays monochrome terminal glyphs, no color emoji.
-		return "\n  " + styleWarn.Render("● toktop is warming up…")
+		return "\n  " + styleWarn.Render("● "+plain)
 	}
 	// Account the agent feed once, before any consumer reads it.
 	m.account()

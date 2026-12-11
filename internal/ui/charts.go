@@ -113,6 +113,12 @@ func (m Model) throughputTitle(w int, peak float64) string {
 		mode = dim(" · uniform ")
 	}
 	tail := mode + styleInfo.Render("[t]")
+	if !m.canTimescale() {
+		// t has nothing to act on here (no chart data yet): canTimescale is
+		// the footer/help gate, so the title must not advertise a key the
+		// footer just hid. A press still answers with a notice.
+		tail = mode
+	}
 	if peak > 0 {
 		p := dim(" · peak ▲") + wrap(valueFgRun(cText), fmtRate(peak)) + dim(" tok/s")
 		if widthOf(title)+widthOf(p)+widthOf(tail) <= w {

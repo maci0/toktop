@@ -240,7 +240,7 @@ func (m Model) renderHelp() string {
 	if m.helpNote != "" {
 		muteLine = m.helpNote
 	}
-	b.WriteString(styleWarn.Render(shorten(muteLine, helpMuteWidth(m.w))) + "\n")
+	b.WriteString(styleWarn.Render(helpWordCut(muteLine, helpMuteWidth(m.w))) + "\n")
 	// A pane too short for the whole list is scrolled, not clipped: dropping
 	// the tail from the bottom left the flag list unreachable with no key that
 	// could reach it (WCAG 2.1.1).
@@ -252,7 +252,7 @@ func (m Model) renderHelp() string {
 		b.WriteString(key + dim(r[1]) + "\n")
 	}
 	if above, below := first, len(rows)-first-len(shown); above > 0 || below > 0 {
-		b.WriteString(styleInfo.Render(helpScrollLabel(above, below)) + "\n")
+		b.WriteString(styleInfo.Render(helpScrollLabelW(above, below, helpDescWidth(m.w)+helpKeyCol+1)) + "\n")
 	}
 	box := helpStyle.Render(strings.TrimSuffix(b.String(), "\n"))
 	// A pane that advertises "?" may be narrower than this box. Centering a
@@ -300,25 +300,73 @@ func helpMuteWidth(w int) int {
 	return max(w-8, 1)
 }
 
+// helpKeyCol is the cells the key column spends in renderHelp (padTo 12).
+const helpKeyCol = 12
+
+// helpDescWidth is the description width inside the box at pane width w:
+// border (2) + padding (2x2) excluded, then the key column and its gap.
+func helpDescWidth(w int) int {
+	return max(w-6-helpKeyCol-1, 1)
+}
+
+// helpShortDesc grades descriptions longest-first, the rule minimalHint
+// follows: the first whole form that fits wins, so a narrow box ends on a
+// word the reader can act on rather than half of one. The last form is a
+// prefix of the ones above it.
+func helpShortDesc(forms []string, w int) string {
+	for _, f := range forms {
+		if widthOf(f) <= w {
+			return f
+		}
+	}
+	return helpWordCut(forms[len(forms)-1], w)
+}
+
+// helpWordCut cuts at a word boundary so a pane too narrow for even the
+// shortest form never shows half a word when a space was in reach.
+func helpWordCut(s string, w int) string {
+	if widthOf(s) <= w {
+		return s
+	}
+	if w <= 1 {
+		return shorten(s, w)
+	}
+	cut := strings.TrimSuffix(shorten(s, w), "…")
+	if i := strings.LastIndex(cut, " "); i > 0 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ") + "…"
+}
+
 // helpScrollLabel says what up and down will reach, so the reader knows the
 // list continues rather than guessing from a row that stops mid-list. "end"
 // rides along because the rows below are usually the flags, and on a pane with
 // a two-row window a one-line key is the difference between one press and one
 // press per row.
 func helpScrollLabel(above, below int) string {
+	return helpScrollLabelW(above, below, 1<<30)
+}
+
+// helpScrollLabelW grades the scroll indicator to the box width: a narrow
+// pane keeps the count and the scroll key, dropping home/end first.
+func helpScrollLabelW(above, below, w int) string {
+	var forms []string
 	switch {
-	// The scroll affordance names the keys that move the list, so a reader
-	// who has only ever used enter/esc to leave a box knows the rows below
-	// are reachable, not a second screen to quit into (WCAG 2.1.1).
 	case above > 0 && below > 0:
-		return fmt.Sprintf("↑ %d above · ↓ %d more · ↑↓←→ · home/end", above, below)
+		forms = []string{fmt.Sprintf("↑ %d above · ↓ %d more · ↑↓←→ · home/end", above, below), fmt.Sprintf("↑ %d · ↓ %d more", above, below), "↑↓ scroll"}
 	case above > 0:
-		return fmt.Sprintf("↑ %d above · ↑↓←→ · home/end", above)
+		forms = []string{fmt.Sprintf("↑ %d above · ↑↓←→ · home/end", above), fmt.Sprintf("↑ %d above", above), "↑ scroll"}
 	case below > 0:
-		return fmt.Sprintf("↓ %d more · ↑↓←→ · home/end", below)
+		forms = []string{fmt.Sprintf("↓ %d more · ↑↓←→ · home/end", below), fmt.Sprintf("↓ %d more", below), "↓ scroll"}
 	default:
 		return ""
 	}
+	for _, f := range forms {
+		if widthOf(f) <= w {
+			return f
+		}
+	}
+	return helpWordCut(forms[0], w)
 }
 
 // helpRows is the in-app key reference. It lists the same keys the footer
@@ -336,7 +384,7 @@ func (m Model) helpRows() [][2]string {
 		// close the box lead, so a pane too short for the whole list drops the
 		// row at the bottom rather than the way out of it.
 		rows := [][2]string{
-			{"q / ctrl+c", "close help, then quit"},
+			{"q / ctrl+c", helpShortDesc([]string{"close help, then quit", "close help", "close"}, helpDescWidth(m.w))},
 			// esc is the one key whose job differs between this screen and the
 			// dashboard behind it, and the compact pane is where naming both
 			// matters most: a reader who shrank the pane or raised the font
@@ -344,13 +392,13 @@ func (m Model) helpRows() [][2]string {
 			// only place inside the product that still tells them what esc
 			// does once the box is closed. The spelling is the short one, at
 			// the width the rows above already hold.
-			{"esc", "close, or quit here"},
+			{"esc", helpShortDesc([]string{"close, or quit here", "close / quit", "close"}, helpDescWidth(m.w))},
 			// space leads the scrollable tail: on a pane this short the first
 			// window is three rows, and a rows-below row ahead of it would
 			// push the pause key off the first screen a reader sees.
-			{"space", "pause / resume"},
-			{"? / h", "close help"},
-			{"↑↓ ←→", "scroll this list"},
+			{"space", helpShortDesc([]string{"pause / resume"}, helpDescWidth(m.w))},
+			{"? / h", helpShortDesc([]string{"close help", "close"}, helpDescWidth(m.w))},
+			{"↑↓ ←→", helpShortDesc([]string{"scroll this list", "scroll list", "scroll"}, helpDescWidth(m.w))},
 		}
 		// p belongs here too: the compact strip renders the probe outcome
 		// (renderMinimal prints probeReadout), so the key has a visible effect
@@ -358,7 +406,7 @@ func (m Model) helpRows() [][2]string {
 		// not on screen. t and a stay out, because the strip draws no chart
 		// and no panels to swap; they answer the press with a notice instead.
 		if m.canProbe() {
-			rows = append(rows, [2]string{"p", "probe every engine"})
+			rows = append(rows, [2]string{"p", helpShortDesc([]string{"probe every engine"}, helpDescWidth(m.w))})
 		}
 		return rows
 	}
@@ -537,12 +585,17 @@ func (m Model) compactNotice(w int) string {
 	if _, ok := strings.CutPrefix(m.notice, "a: enlarge window, there"); ok {
 		forms = append(forms, "a: enlarge window")
 	}
+	// An unbound key on a pane that cannot carry the whole sentence keeps
+	// the way out ("press ?") over the reason it arrived at it.
+	if strings.HasSuffix(m.notice, "press ? for keys") {
+		forms = append(forms, strings.TrimSuffix(m.notice, "not bound here; press ? for keys")+"press ? for keys")
+	}
 	for _, f := range forms {
 		if widthOf(f) <= w {
 			return f
 		}
 	}
-	return shorten(forms[len(forms)-1], w)
+	return helpWordCut(forms[len(forms)-1], w)
 }
 
 // renderMinimal is the degraded view for panes too small for the dashboard:

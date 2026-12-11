@@ -1186,12 +1186,19 @@ func TestSystemStripOverflowNamesTheWayOut(t *testing.T) {
 // current one plus a clearly delimited key, not a run-together "←t".
 func TestThroughputTitleAdvertisesTimescaleToggle(t *testing.T) {
 	m := New(Config{Version: "t"}, nil)
+	m.snap = core.Snapshot{Providers: []core.ProviderSnapshot{{Label: "x", OK: true}}}
 	if got := strip(m.throughputTitle(80, 0)); !strings.Contains(got, "compressed") || !strings.Contains(got, "[t]") {
 		t.Errorf("compressed title = %q, want mode word plus [t] switch", got)
 	}
 	m.chartCompressed = false
 	if got := strip(m.throughputTitle(80, 0)); !strings.Contains(got, "uniform") || !strings.Contains(got, "[t]") {
 		t.Errorf("uniform title = %q, want mode word plus [t] switch", got)
+	}
+	// With nothing to plot, t is gated off in the footer/help (canTimescale):
+	// the title must not advertise [t] there either.
+	m.snap = core.Snapshot{}
+	if got := strip(m.throughputTitle(80, 0)); strings.Contains(got, "[t]") {
+		t.Errorf("title with no throughput = %q, want no [t] switch", got)
 	}
 }
 
