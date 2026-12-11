@@ -2,6 +2,7 @@ package remote
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"strconv"
@@ -50,6 +51,8 @@ type Stats struct {
 	// failedSince is when the current run of failures started, so the recovery
 	// line can say how long the host was dark.
 	failedSince time.Time
+	// running is a Run is live: see errRunInProgress. Guarded by mu.
+	running bool
 }
 
 // SetNow overrides the clock used to stamp and age remote samples. Safe to
@@ -161,10 +164,28 @@ true`
 // or negative period would otherwise make time.NewTicker panic.
 const DefaultPollEvery = 5 * time.Second
 
+// errRunInProgress is what a second concurrent Run is refused with. A Stats
+// is built for one run: its freshness stamp belongs to that one.
+var errRunInProgress = errors.New("remote: stats already running")
+
 // Run polls until ctx is done or the connection it samples dies: past a drop
 // every poll fails, so continuing would only burn a round trip apiece on a
 // corpse for the rest of the process.
-func (s *Stats) Run(ctx context.Context, every time.Duration) {
+//
+// A second Run while the first is live is refused with errRunInProgress and
+// polls nothing. Two loops over one Stats run the remote's vitals script
+// twice as often and race the one freshness stamp, so Merge ages a sample
+// against whichever loop refreshed it last and the outage latch counts one
+// failure line per loop. This is the claim internal/collector's Run takes,
+// for the same reason and over the same kind of state.
+//
+// The claim is released when the loop returns, so a restart after a finished
+// run is unaffected: what is refused is a second live loop, not a second run.
+func (s *Stats) Run(ctx context.Context, every time.Duration) error {
+	if !s.claimRun() {
+		return errRunInProgress
+	}
+	defer s.releaseRun()
 	if every <= 0 {
 		every = DefaultPollEvery
 	}
@@ -178,13 +199,33 @@ func (s *Stats) Run(ctx context.Context, every time.Duration) {
 	for {
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case <-lost:
-			return
+			return nil
 		case <-t.C():
 			s.poll(ctx)
 		}
 	}
+}
+
+// claimRun takes the single live-run claim, reporting false when another Run
+// already holds it and having changed nothing.
+func (s *Stats) claimRun() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running {
+		return false
+	}
+	s.running = true
+	return true
+}
+
+// releaseRun hands the claim back, so a run started after the previous one
+// returned is not read as a second live loop.
+func (s *Stats) releaseRun() {
+	s.mu.Lock()
+	s.running = false
+	s.mu.Unlock()
 }
 
 // SetPacer replaces what paces Run. Production leaves it on core.WallPacer.

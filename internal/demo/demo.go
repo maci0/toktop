@@ -6,6 +6,7 @@ package demo
 
 import (
 	"context"
+	"errors"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -53,6 +54,8 @@ type Source struct {
 	probeRng *rand.Rand
 	seed     int64
 	mu       sync.Mutex
+	// running is a Run is live: see errRunInProgress. Guarded by mu.
+	running bool
 
 	start time.Time
 	now   time.Time // last simulated instant; zero until the first frame
@@ -201,12 +204,31 @@ var notes = []string{
 	"final answer composed",
 }
 
+// errRunInProgress is what a second concurrent Run is refused with. A
+// source is built for one run: its seeded timeline belongs to that one.
+var errRunInProgress = errors.New("demo: already running")
+
 // Run blocks until ctx is done. The ticker paces the passes; each
 // frame's simulated instant starts at the first clock read (shared with
 // ProbeAll/RecordAgent/Now) and then advances by interval, so ticker jitter,
 // coalesced ticks, and a probe that wins the race with the first frame
 // cannot pull timestamps off the seeded trajectory.
-func (s *Source) Run(ctx context.Context, ch chan<- core.Snapshot) {
+//
+// A second Run while the first is live is refused with errRunInProgress and
+// starts nothing. Two loops over one source advance the one seeded timeline
+// twice as fast: each frame is drawn from the shared rng streams, so the
+// replay a seed exists to reproduce becomes a function of how the two
+// goroutines interleaved, and every instant carries two frames' history.
+// This is the claim internal/collector's and internal/agentwatch's Run take,
+// for the same reason and over the same kind of state.
+//
+// The claim is released when the loop returns, so a restart after a finished
+// run is unaffected: what is refused is a second live loop, not a second run.
+func (s *Source) Run(ctx context.Context, ch chan<- core.Snapshot) error {
+	if !s.claimRun() {
+		return errRunInProgress
+	}
+	defer s.releaseRun()
 	tick := s.pacer().New(s.interval)
 	defer tick.Stop()
 	now := s.Now()
@@ -215,15 +237,35 @@ func (s *Source) Run(ctx context.Context, ch chan<- core.Snapshot) {
 		select { // a stalled consumer must not pin the goroutine past cancel
 		case ch <- snap:
 		case <-ctx.Done():
-			return
+			return nil
 		}
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case <-tick.C():
 			now = now.Add(s.interval)
 		}
 	}
+}
+
+// claimRun takes the single live-run claim, reporting false when another Run
+// already holds it and having changed nothing.
+func (s *Source) claimRun() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running {
+		return false
+	}
+	s.running = true
+	return true
+}
+
+// releaseRun hands the claim back, so a run started after the previous one
+// returned is not read as a second live loop.
+func (s *Source) releaseRun() {
+	s.mu.Lock()
+	s.running = false
+	s.mu.Unlock()
 }
 
 // SetPacer replaces what paces the run loop. Production leaves it on

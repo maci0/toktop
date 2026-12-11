@@ -231,6 +231,11 @@ func attachRemote(ctx context.Context, tgt remote.Target) ([]provider.Provider, 
 			"reason", "no recognized engine API")
 	}
 	stats := &remote.Stats{Client: cli}
-	go stats.Run(ctx, remote.DefaultPollEvery)
+	go func() {
+		if err := stats.Run(ctx, remote.DefaultPollEvery); err != nil {
+			attachLog().Error("toktop: remote stats polling stopped",
+				"error", logcfg.RedactedField(err.Error(), logcfg.FieldCap))
+		}
+	}()
 	return providers, stats, nil
 }

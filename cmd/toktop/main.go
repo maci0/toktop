@@ -414,7 +414,11 @@ func runMain() int {
 		if f.probeSecs > 0 {
 			demoSrc.ProbeEvery(time.Duration(f.probeSecs) * time.Second)
 		}
-		go demoSrc.Run(ctx, ch)
+		go func() {
+			if err := demoSrc.Run(ctx, ch); err != nil {
+				reportFailure(feedErr, slog.LevelError, "demo stopped", err)
+			}
+		}()
 		prober = demoSrc.ProbeAll
 		recorder = demoSrc
 
