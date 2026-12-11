@@ -116,7 +116,7 @@
 
 ```
 git clone https://github.com/maci0/toktop && cd toktop
-make prereqs     # check GNU Make, go, a C compiler, bun, uv, shellcheck, zsh, fish and the screenshot font against the pins above
+make prereqs     # check GNU Make, go, a C compiler, bun, uv, shellcheck, zsh, fish, GNU tar and the screenshot font against the pins above
 make test        # all tests, race detector, shuffled order
 make demo        # build and run against a simulated fleet
 ```
@@ -305,7 +305,7 @@ in day-to-day work:
 |---|---|
 | `make build` | host binary with version stamping |
 | `make check-compile` | compile-only edit-loop check: builds the binary and every test binary (both sqlite tag halves) to a throwaway file in `dist/` and removes it, installing nothing, so a running binary is never overwritten: `[PKG=./internal/ui] [RACE=0]` |
-| `make prereqs` | check GNU Make (>= 3.82), go, a C compiler, bun, uv, shellcheck, zsh, fish and the screenshot font against the pins, naming every gap at once |
+| `make prereqs` | check GNU Make (>= 3.82), go, a C compiler, bun, uv, shellcheck, zsh, fish, GNU tar (accepts `--sort`/`--mtime`/`--mode=0644`) and the screenshot font against the pins, naming every gap at once |
 | `make demo` / `make run` | build, then launch |
 | `make test` | all tests, `-race -shuffle=on` (same flags as CI); `RACE=0` skips `-race` |
 | `make test-asan` | all tests again under `-asan` (both sqlite tag halves); the go command refuses `-race -asan` together, so this is a second run and not a flag on `make test`. Allocation-budget tests (`TestStaticFrameAllocBudget` and kin) skip themselves there with the reason named, because an instrumented allocator makes an exact allocation count meaningless; `make test-alloc` asserts them on the shipped allocator (the default `make test` is `-race`, which skips them too). Linux CI and `make ci` run it; it needs a C compiler and does not enter the edit-test loop |

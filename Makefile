@@ -671,6 +671,12 @@ export SOURCE_DATE_EPOCH ?= $(shell env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX
 # bsdtar cannot express it. Where the system tar is bsdtar (macOS) GNU tar
 # is often installed as gtar, so prefer that name when it exists.
 # --mode=0644: checksums.txt mode otherwise follows the builder's umask.
+# This spelling is for the published checksums archive only, whose single
+# member is a regular file. It must not pack the source tree for
+# repro-check staging: GNU tar applies --mode to directory entries too,
+# so 0644 leaves every staged directory without its execute bit, the
+# extraction cannot descend into them (or, as the owner, read the files
+# below them), and the rm -rf that opens the next run cannot remove them.
 # --pax-option: drop atime/ctime PAX headers GNU tar may emit.
 TAR       := $(shell command -v gtar >/dev/null 2>&1 && echo gtar || echo tar)
 TAR_REPRO := --sort=name --mtime="@$(SOURCE_DATE_EPOCH)" --owner=0 --group=0 --numeric-owner --mode=0644 --pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime
@@ -815,6 +821,25 @@ prereqs: ## check every tool the merge gates need, naming all gaps at once
 		fi; \
 	else \
 		gap "$(FISH) is not on PATH (make check-shell parses the fish completion script)"; \
+	fi; \
+	if command -v $(TAR) >/dev/null 2>&1; then \
+		tar_probe=$$(mktemp -d) || exit 1; \
+		trap 'rm -rf "$$tar_probe"' EXIT; \
+		printf 'probe\n' > "$$tar_probe/probe.txt"; \
+		if $(TAR) --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner --mode=0644 -cf "$$tar_probe/probe.tar" -C "$$tar_probe" probe.txt 2>/dev/null; then \
+			mode_line=$$($(TAR) -tvf "$$tar_probe/probe.tar" 2>/dev/null | head -1); \
+			if printf '%s' "$$mode_line" | grep -q '^-rw-r--r--'; then \
+				ok "GNU tar ($(TAR)) accepts --sort/--mtime/--mode for reproducible archives"; \
+			else \
+				gap "$(TAR) does not normalize modes to 0644 (saw $$mode_line); deterministic packaging needs GNU tar --sort=name --mtime --mode=0644 (install it as gtar on macOS)"; \
+			fi; \
+		else \
+			gap "$(TAR) rejects --sort/--mtime/--mode: deterministic packaging needs GNU tar (install it as gtar on macOS)"; \
+		fi; \
+		rm -rf "$$tar_probe"; \
+		trap - EXIT; \
+	else \
+		gap "$(TAR) is not on PATH (make checksums and repro-check stage archives with it)"; \
 	fi; \
 	shot_py=""; \
 	for cand in dist/scripts-env/bin/python dist/scripts-env/Scripts/python.exe; do \
@@ -3073,6 +3098,8 @@ buildinfo: test-dist ## record the toolchain, commit, and flags behind dist/ int
 		echo "cgo_enabled: $(CGO_ENABLED)"; \
 		echo "gomodproxy: $(GOPROXY)"; \
 		echo "gosumdb: $(GOSUMDB)"; \
+		echo "govulncheck_tool: $(GOVULNCHECK)"; \
+		echo "tar: $(TAR)"; \
 		echo "sbom_tool: $(SBOM_TOOL)"; \
 		echo "goamd64: $(GOAMD64)"; \
 		echo "goarm64: $(GOARM64)"; \
@@ -3182,7 +3209,7 @@ repro-check: ## build every release platform twice, from two different source pa
 	@$(CHECK_VERSION)
 	@rm -rf $(DIST)/repro
 	@mkdir -p $(DIST)/repro/src-b
-	@$(TAR) $(TAR_REPRO) --exclude=./$(DIST) --exclude=./.git --exclude=./.scratch --exclude=./.gauntlet -cf - . | \
+	@$(TAR) --exclude=./$(DIST) --exclude=./.git --exclude=./.scratch --exclude=./.gauntlet -cf - . | \
 		$(TAR) -C $(DIST)/repro/src-b -xf -
 	@test -f $(DIST)/repro/src-b/go.mod || { \
 		echo "make: repro-check could not stage a source copy under $(DIST)/repro/src-b" >&2; \
