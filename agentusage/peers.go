@@ -12,10 +12,16 @@ import (
 // field per line prefixed with its type letter. Connection lines carry both
 // ends as "n127.0.0.1:52154->127.0.0.1:11434"; listening sockets and UDP
 // endpoints have no "->" remote or none that parses, and are skipped.
+//
+// The line ending's '\r' is stripped before parsing: lsof here emits '\n',
+// but a CRLF-wrapped capture would otherwise leave it on the remote end,
+// ParseAddrPort would reject every connection, and ConnectedTo would answer
+// "not the same engine" for an agent that is. Mirrors parseLsofCwd.
 func parseLsofPeers(out string) []netip.AddrPort {
 	seen := map[netip.AddrPort]bool{}
 	var peers []netip.AddrPort
 	for line := range strings.SplitSeq(out, "\n") {
+		line = strings.TrimRight(line, "\r")
 		if len(line) < 2 || line[0] != 'n' {
 			continue // process headers and non-name fields
 		}

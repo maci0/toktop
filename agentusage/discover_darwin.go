@@ -90,10 +90,5 @@ func cwdOf(pid int) string {
 	if err != nil {
 		return ""
 	}
-	for line := range strings.SplitSeq(string(out), "\n") {
-		if path, ok := strings.CutPrefix(line, "n"); ok && len(path) > 0 {
-			return path
-		}
-	}
-	return ""
+	return parseLsofCwd(string(out))
 }

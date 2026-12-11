@@ -45,6 +45,29 @@ func TestParseLsofPeers(t *testing.T) {
 	}
 }
 
+func TestParseLsofPeersCRLF(t *testing.T) {
+	crlf := "p4242\r\nn127.0.0.1:52154->127.0.0.1:11434\r\n"
+	got := parseLsofPeers(crlf)
+	if len(got) != 1 || got[0].String() != "127.0.0.1:11434" {
+		t.Errorf("CRLF peers = %v, want [127.0.0.1:11434]", got)
+	}
+}
+
+func TestParseLsofCwd(t *testing.T) {
+	if got := parseLsofCwd("pcwd\nfcwd\nn/Users/dev/proj\n"); got != "/Users/dev/proj" {
+		t.Errorf("cwd = %q, want %q", got, "/Users/dev/proj")
+	}
+	if got := parseLsofCwd("p1\r\nfcwd\r\nn/Users/dev/proj\r\n"); got != "/Users/dev/proj" {
+		t.Errorf("CRLF cwd = %q, want %q (a trailing CR makes dirKey miss the transcript's directory)", got, "/Users/dev/proj")
+	}
+	if got := parseLsofCwd("p1\nfcwd\n"); got != "" {
+		t.Errorf("no name field gave %q, want empty", got)
+	}
+	if got := parseLsofCwd("n\n"); got != "" {
+		t.Errorf("empty name field gave %q, want empty", got)
+	}
+}
+
 func TestSameEndpointTreatsLoopbackSpellingsAsOne(t *testing.T) {
 	v4 := netip.MustParseAddrPort("127.0.0.1:11434")
 	v6 := netip.MustParseAddrPort("[::1]:11434")

@@ -9,7 +9,9 @@
   toolchain on the first build, but that first run needs network access.
   `make prereqs` says which of the two states the machine is in.
   CI installs the same version via `go-version-file: go.mod`.
-- GNU Make and bash (`SHELL := /bin/bash` in the Makefile). Make 3.82 or
+- GNU Make and bash (`SHELL := bash` in the Makefile, resolved through
+  PATH rather than the literal `/bin/bash`, which a NixOS or chroot host
+  may not have). Make 3.82 or
   newer: `.SHELLFLAGS` carries `errexit` and `pipefail` into every recipe, and
   the stock macOS make is 3.81, where that variable is an unknown name and
   the recipes run without either, so a gate whose first command fails
