@@ -611,8 +611,7 @@ func runVersionMode(out io.Writer, args []string, callerMode string) int {
 			if len(args) > 1 {
 				return rejectExtraMode(mode, "toktop version", args[1])
 			}
-			_, err := fmt.Fprintln(out, "toktop", version)
-			return outputStatus(err)
+			return versionStatus(out)
 		}
 		if isHelpArg(args[0]) {
 			if len(args) > 1 {
@@ -630,8 +629,7 @@ func runVersionMode(out io.Writer, args []string, callerMode string) int {
 		}
 		return rejectExtraMode(mode, "toktop version", args[0])
 	}
-	_, err := fmt.Fprintln(out, "toktop", version)
-	return outputStatus(err)
+	return versionStatus(out)
 }
 
 // interpretArgs classifies leftovers after flag.Parse. help/version/completion

@@ -117,8 +117,7 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 	case "help":
 		return outputStatus(updateUsage(out, fs))
 	case "version":
-		_, err := fmt.Fprintln(out, "toktop", version)
-		return outputStatus(err)
+		return versionStatus(out)
 	}
 	if parseErr != nil {
 		// Reported here rather than by the package, so the message and the
@@ -138,8 +137,7 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 		return outputStatus(updateUsage(out, fs))
 	}
 	if opts.showVer {
-		_, err := fmt.Fprintln(out, "toktop", version)
-		return outputStatus(err)
+		return versionStatus(out)
 	}
 
 	if err := selfupdate.ValidateRepo(opts.repo); err != nil {

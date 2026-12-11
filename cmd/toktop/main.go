@@ -862,6 +862,31 @@ func runOnce(ctx context.Context, out io.Writer, cfg ui.Config, ch <-chan core.S
 	return outputStatus(err)
 }
 
+// settleStoreOnVersion runs the host-key store's integrity pass on a run that
+// answers only its version, so the restore the runbook ends with
+// (`toktop --version    # any run reaches the store's startup pass`) actually
+// settles: a store an interrupted write left missing is put back from its
+// copy, and an operator's own cp is finished (marks spent, copy brought
+// current). The dashboard path already calls [remote.CheckStore] once; the
+// version exits never reached it, so the documented one-command recovery
+// silently did nothing and left the marks in place for the next deletion to
+// resurrect a rejected key. Help, completion and schema stay store-free:
+// they promise no config is read, and no runbook step ends with them. A
+// healthy store pays one stat per file and writes nothing, so a version
+// answer stays quiet on stderr.
+func settleStoreOnVersion() {
+	remote.CheckStore()
+}
+
+// versionStatus prints the version line after settling the store, keeping
+// the settle on every spelling of a version answer (top-level, subcommand,
+// and update's) rather than only the spelling a reader happens to type.
+func versionStatus(out io.Writer) int {
+	settleStoreOnVersion()
+	_, err := fmt.Fprintln(out, "toktop", version)
+	return outputStatus(err)
+}
+
 func outputStatus(err error) int {
 	if err == nil || isBrokenPipe(err) {
 		return 0
