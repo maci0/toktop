@@ -545,12 +545,27 @@ components:
             $ref: "#/components/responses/MethodNotAllowed"
           "500":
             $ref: "#/components/responses/InternalError"
+          "502":
+            description: |
+              The asset store answered a non-error status (another 2xx, a
+              3xx) the Worker rewrites to 502, since only 200 and 304 are
+              documented for a capture. The body is the same
+              `asset store error` line the error statuses below carry.
+            headers:
+              Cache-Control:
+                $ref: "#/components/headers/NoStore"
+              Content-Length:
+                $ref: "#/components/headers/ContentLength"
+              Server-Timing:
+                $ref: "#/components/headers/ServerTiming"
+            content:
+              text/plain:
+                schema:
+                  $ref: "#/components/schemas/Reason"
           default:
             description: |
-              The asset store answered another status. An error status is
-              kept; any other status (another 2xx, a 3xx) is rewritten to
-              502, since only 200 and 304 are documented for a capture.
-              Either way the body is rewritten to `asset store error`. A
+              The asset store answered another error status, kept as-is.
+              The body is rewritten to `asset store error`. A
               429 or 503 answer forwards the store's `Retry-After`, when
               the store gave one, so a retry waits what the store asked.
             headers:
@@ -629,6 +644,17 @@ components:
             $ref: "#/components/responses/MethodNotAllowedHead"
           "500":
             $ref: "#/components/responses/InternalErrorHead"
+          "502":
+            description: |
+              The asset store answered a non-error status the Worker
+              rewrites to 502; the GET's answer without a body.
+            headers:
+              Cache-Control:
+                $ref: "#/components/headers/NoStore"
+              Content-Length:
+                $ref: "#/components/headers/ContentLength"
+              Server-Timing:
+                $ref: "#/components/headers/ServerTiming"
           default:
             description: The asset store errored; the GET's answer without a body.
             headers:

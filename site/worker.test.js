@@ -2717,9 +2717,14 @@ test("the site OpenAPI declares every served path and its statuses", () => {
   expect(health).toContain("#/components/headers/NoStore");
   expect(health.match(/#\/components\/headers\/NoStore/g).length).toBeGreaterThanOrEqual(4);
   // The capture default forwards the store wait on 429/503, and a non-200/304
-  // success or redirect is rewritten to 502 rather than passed through.
+  // success or redirect is rewritten to 502 rather than passed through. The
+  // 502 is declared beside the default on both capture operations, the way
+  // the ingest spec declares every status its handlers give: a generated
+  // client that only knows the default cannot tell a rewritten success
+  // wearing 502 from a store outage wearing the store's own status.
   expect(spec).toContain("rewritten to");
   expect(spec).toContain("Retry-After");
+  expect(spec).toContain('"502":');
   const shared = spec.slice(spec.indexOf("MethodNotAllowed:"));
   expect(shared).toContain("#/components/headers/NoStore");
   expect(shared).toContain("const: Accept-Encoding");

@@ -222,7 +222,11 @@ paths:
         "408":
           description: |
             The stream stalled mid-body. The reason names which bound broke:
-            no bytes for a minute, or the ten minute lifetime.
+            no bytes for a minute, or the ten minute lifetime. Like the
+            `400` above, a stall after some events decoded appends how many
+            earlier events were recorded (or received and recorded) and how
+            to recover: resend the remaining events, or replay the whole
+            request when an `Idempotency-Key` was sent.
           headers:
             X-Request-Id:
               $ref: "#/components/headers/RequestId"
@@ -235,7 +239,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Reason"
         "413":
-          description: The body passed the 1 MiB cap. Trim it rather than re-encoding it.
+          description: |
+            The body passed the 1 MiB cap. Trim it rather than re-encoding
+            it. A stream that crossed the cap after some events decoded
+            appends the same partial-acceptance line the `400` documents:
+            how many earlier events were recorded (or received and
+            recorded) and how to recover, resending the remaining events
+            or replaying the whole request under its `Idempotency-Key`.
           headers:
             X-Request-Id:
               $ref: "#/components/headers/RequestId"
