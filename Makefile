@@ -996,7 +996,10 @@ test-asan: ## run all tests under the address sanitizer (needs cgo; not combinab
 # that reinstates per-cell or per-process churn passes both runs unseen.
 # This target is the only merge-gate run that asserts the numbers, so it
 # names the budget tests (five positive budgets plus the zero-allocation
-# cases) explicitly and refuses an explicit RACE=1 on
+# cases, which assert 0 objects and therefore hold under -race too; they
+# are listed here anyway so a retag or rename that drops one out of the
+# -run regexp refuses here rather than passing on the race run alone)
+# explicitly and refuses an explicit RACE=1 on
 # its own line (the bare invocation carries RACE=1 only from the global
 # default, which selects nothing here either and is therefore accepted):
 # a mode flag that selected nothing here would read as a budget verdict
@@ -1007,13 +1010,13 @@ test-asan: ## run all tests under the address sanitizer (needs cgo; not combinab
 # answerable to one another. The `-v` output is counted and compared with
 # the names listed first, so a renamed or retagged budget test cannot drop
 # out of a `-run` regexp and read as a pass with nothing asserted.
-ALLOC_BUDGET_TESTS := TestStaticFrameAllocBudget|TestSummarizeAllocBudget|TestRedactAnyUserHomeCopiesOnceForAMatch|TestFoldScratchReuseStopsAllocatingPerProcess|TestReadSensorsCheaperThanAReadFilePerSensor|TestSpacesDoesNotAllocateWithinTheTable|TestFoldASCIINoAllocWhenFolded|TestFoldCaseNoAllocWhenFolded|TestBaseNameEqDoesNotAllocate|TestDshZstdWindowOfNewlinesCostsNoAllocations
+ALLOC_BUDGET_TESTS := TestStaticFrameAllocBudget|TestSummarizeAllocBudget|TestRedactAnyUserHomeCopiesOnceForAMatch|TestRedactAnyUserHomeNoCopyWithoutAHome|TestFoldScratchReuseStopsAllocatingPerProcess|TestReadSensorsCheaperThanAReadFilePerSensor|TestSpacesDoesNotAllocateWithinTheTable|TestFoldASCIINoAllocWhenFolded|TestFoldCaseNoAllocWhenFolded|TestTrimASCIIWSNoAllocWhenUnpadded|TestBaseNameEqDoesNotAllocate|TestDshZstdWindowOfNewlinesCostsNoAllocations
 ALLOC_BUDGET_PKGS := ./internal/ui/ ./internal/core/ ./internal/procs/ ./internal/sysmon/ ./agentusage/
 .PHONY: test-alloc
 test-alloc: ## run the allocation-budget tests on the shipped (uninstrumented) allocator
 	@if [ "$(RACE)" = "1" ] && [ -n "$(RACE_FROM_CMDLINE)" ]; then echo "make test-alloc: RACE=1 selects nothing here; the budgets assert on the uninstrumented allocator, so drop RACE (the -race run skips them)" >&2; exit 1; fi
 	@if [ -n "$(GOFLAGS_FROM_CMDLINE)" ]; then echo "make test-alloc: GOFLAGS on the make command line selects the build here and would move the counts off the shipped optimizer/allocator; drop GOFLAGS (the Makefile clears it so no ambient value reaches the budgets either)" >&2; exit 1; fi
-	@for name in TestStaticFrameAllocBudget TestSummarizeAllocBudget TestRedactAnyUserHomeCopiesOnceForAMatch TestFoldScratchReuseStopsAllocatingPerProcess TestReadSensorsCheaperThanAReadFilePerSensor TestSpacesDoesNotAllocateWithinTheTable TestFoldASCIINoAllocWhenFolded TestFoldCaseNoAllocWhenFolded TestBaseNameEqDoesNotAllocate TestDshZstdWindowOfNewlinesCostsNoAllocations; do \
+	@for name in $$(printf '%s' '$(ALLOC_BUDGET_TESTS)' | tr '|' ' '); do \
 		grep -rq "func $$name(t \*testing\.T)" internal/ agentusage/ || { echo "make test-alloc: $$name is named here but no such test exists in internal/ or agentusage/; a renamed budget test would drop out of the -run regexp and read as a pass with nothing asserted" >&2; exit 1; }; \
 	done; \
 	listed=$$(CGO_ENABLED=0 $(GO) test -mod=readonly -tags "$(ZONE_TAG)" -list '$(ALLOC_BUDGET_TESTS)' $(ALLOC_BUDGET_PKGS) 2>/dev/null | grep -cE '^Test' || true); \
@@ -1878,7 +1881,13 @@ check-test-flags: ## fail if a Makefile go test line lost the zone tag, glued a 
 # `-cpuprofile` kin), which run the same benchmark with the same figure:
 # `--bench=. -race=true` and `-test.bench=. --race` both passed this guard
 # and measured an instrumented loop, so each pattern allows a second dash
-# and the optional `test.` prefix.
+# and the optional `test.` prefix. The shell strips quotes before go
+# sees the flag, so `"-bench=."` and `'-bench=.'` measure exactly like
+# the unquoted spellings; the pattern therefore keys on a non-name
+# character before the dash (quote, space, `=` of a preceding assignment)
+# rather than whitespace or line start, while still refusing to match
+# the `-bench` inside a longer flag name (`-benchtime`, `-benchmem`
+# alone measure nothing and stay allowed outside `make bench`).
 #
 # `-gcflags` with `-N` (disable optimizations) or `-l` (disable inlining)
 # in a bench/profile line is the same wrong-mode figure without any
@@ -1902,14 +1911,14 @@ check-benchmark-modes: ## fail if a benchmark/profile command in the Makefile or
 		echo "make check-benchmark-modes: no workflow files matched .github/workflows/*.yml or *.yaml; the workflow half of this guard would compare nothing and pass, so refuse rather than read it as clean" >&2; \
 		exit 1; \
 	fi
-	@bad=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)|(^|[[:space:]])--bench([[:space:]=]|$$)|(^|[[:space:]])-test\.bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "--cpuprofile") || index($$0, "-test.cpuprofile") || index($$0, "-memprofile") || index($$0, "--memprofile") || index($$0, "-test.memprofile") || index($$0, "-blockprofile") || index($$0, "--blockprofile") || index($$0, "-test.blockprofile") || index($$0, "-mutexprofile") || index($$0, "--mutexprofile") || index($$0, "-test.mutexprofile") || index($$0, "-trace") || index($$0, "--trace") || index($$0, "-test.trace")) && (index($$0, "-race") || index($$0, "--race") || index($$0, "-asan") || index($$0, "--asan") || index($$0, "race_flag") || index($$0, "-gcflags") || index($$0, "--gcflags") || $$0 ~ /(^|[[:space:]])-msan([[:space:]=]|$$)|(^|[[:space:]])--msan([[:space:]=]|$$)/) { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
+	@bad=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[^/A-Za-z0-9_.-])-bench([^A-Za-z0-9_]|$$)|(^|[^/A-Za-z0-9_.-])--bench([^A-Za-z0-9_]|$$)|(^|[^/A-Za-z0-9_.-])-test\.bench([^A-Za-z0-9_]|$$)/ || index($$0, "-cpuprofile") || index($$0, "--cpuprofile") || index($$0, "-test.cpuprofile") || index($$0, "-memprofile") || index($$0, "--memprofile") || index($$0, "-test.memprofile") || index($$0, "-blockprofile") || index($$0, "--blockprofile") || index($$0, "-test.blockprofile") || index($$0, "-mutexprofile") || index($$0, "--mutexprofile") || index($$0, "-test.mutexprofile") || index($$0, "-trace") || index($$0, "--trace") || index($$0, "-test.trace")) && (index($$0, "-race") || index($$0, "--race") || index($$0, "-asan") || index($$0, "--asan") || index($$0, "race_flag") || index($$0, "-gcflags") || index($$0, "--gcflags") || $$0 ~ /(^|[[:space:]])-msan([[:space:]=]|$$)|(^|[[:space:]])--msan([[:space:]=]|$$)/) { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
 	if [ -n "$$bad" ]; then \
 		echo "make check-benchmark-modes: these commands take a timing or profile figure in an instrumented or unoptimized build (-race/-asan/-msan, or -gcflags disabling optimization/inlining), so the figure reads against optimized runs as if it were the code slowing down:" >&2; \
 		echo "$$bad" >&2; \
 		echo "  take the figure with 'make bench' (optimized, no -race, no -gcflags), which is the only bench line this tree allows" >&2; \
 		exit 1; \
 	fi
-	@stray=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } /^bench:/ { inbench=1; next } inbench && /^[a-zA-Z_][a-zA-Z0-9_.-]*:/ && $$0 !~ /^\t/ { inbench=0 } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)|(^|[[:space:]])--bench([[:space:]=]|$$)|(^|[[:space:]])-test\.bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "--cpuprofile") || index($$0, "-test.cpuprofile") || index($$0, "-memprofile") || index($$0, "--memprofile") || index($$0, "-test.memprofile") || index($$0, "-blockprofile") || index($$0, "--blockprofile") || index($$0, "-test.blockprofile") || index($$0, "-mutexprofile") || index($$0, "--mutexprofile") || index($$0, "-test.mutexprofile") || index($$0, "-trace") || index($$0, "--trace") || index($$0, "-test.trace")) && !inbench { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
+	@stray=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } /^bench:/ { inbench=1; next } inbench && /^[a-zA-Z_][a-zA-Z0-9_.-]*:/ && $$0 !~ /^\t/ { inbench=0 } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[^/A-Za-z0-9_.-])-bench([^A-Za-z0-9_]|$$)|(^|[^/A-Za-z0-9_.-])--bench([^A-Za-z0-9_]|$$)|(^|[^/A-Za-z0-9_.-])-test\.bench([^A-Za-z0-9_]|$$)/ || index($$0, "-cpuprofile") || index($$0, "--cpuprofile") || index($$0, "-test.cpuprofile") || index($$0, "-memprofile") || index($$0, "--memprofile") || index($$0, "-test.memprofile") || index($$0, "-blockprofile") || index($$0, "--blockprofile") || index($$0, "-test.blockprofile") || index($$0, "-mutexprofile") || index($$0, "--mutexprofile") || index($$0, "-test.mutexprofile") || index($$0, "-trace") || index($$0, "--trace") || index($$0, "-test.trace")) && !inbench { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
 	if [ -n "$$stray" ]; then \
 		echo "make check-benchmark-modes: these -bench/profile lines take figures outside 'make bench', so nothing checks the regexp matched a benchmark before the run measured nothing (or the profile against the shipped build):" >&2; \
 		echo "$$stray" >&2; \
