@@ -60,8 +60,14 @@ func readRootedCapped(dir, name string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if cerr := f.Close(); cerr != nil && err == nil {
+		// A Close on a network or FUSE mount is where a delayed read error
+		// surfaces; returning the bytes anyway would present a possibly
+		// truncated read as a complete one, which the callers audit and
+		// retry on the next poll when it is reported instead.
+		err = cerr
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -605,8 +605,15 @@ func readCapped(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxDefinitionsBytes+1))
+	if cerr := f.Close(); cerr != nil && err == nil {
+		// A Close on a network or FUSE mount is where a delayed read error
+		// surfaces; handing back possibly truncated bytes would let them
+		// decode as (or fail as) a definitions file they are not the whole
+		// of, where reporting the close keeps "unreadable" distinct from
+		// "absent" the way the open error above does.
+		err = cerr
+	}
 	if err != nil {
 		return nil, err
 	}

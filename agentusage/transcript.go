@@ -93,7 +93,17 @@ func (w *Watcher) readNew(path string) {
 		w.auditRead(path, err)
 		return // unstamped: the next poll retries instead of treating this as done
 	}
-	defer f.Close()
+	// Audited like seedBaseline's close: a store on a network or FUSE mount
+	// surfaces a delayed read error at Close, and discarding it here left
+	// the one transcript path a Close failure could hide in unnamed while
+	// the baseline path beside it named it. The bytes already read stand:
+	// the offset commits above stand too, and the latch clears on the next
+	// committed read.
+	defer func() {
+		if cerr := f.Close(); cerr != nil {
+			w.auditRead(path, cerr)
+		}
+	}()
 	off := w.offsets[path]
 	if fi.Size() == off {
 		w.stamps[path] = stamp
@@ -151,7 +161,13 @@ func (w *Watcher) readSnapshot(path string, size int64, stamp fileStamp) {
 		w.auditRead(path, err)
 		return
 	}
-	defer f.Close()
+	// Close audited like the record path's and seedBaseline's, for the same
+	// delayed-error reason; the parsed value already stands.
+	defer func() {
+		if cerr := f.Close(); cerr != nil {
+			w.auditRead(path, cerr)
+		}
+	}()
 	v, ok, err := w.snapshotValue(f)
 	if !ok {
 		if err == nil {
@@ -397,7 +413,14 @@ func (w *Watcher) owns(path string) (mine, decided bool) {
 		w.auditOwns(path, err)
 		return false, false // transient: retry next poll
 	}
-	defer f.Close()
+	// Close audited like seedBaseline's, for the same delayed-error reason.
+	// A verdict already reached above stands; the latch is cleared when a
+	// later read commits (readNew deletes ownsFailed on the way through).
+	defer func() {
+		if cerr := f.Close(); cerr != nil {
+			w.auditOwns(path, cerr)
+		}
+	}()
 	if isDshZstd(path) {
 		return w.ownsZstd(path, f)
 	}
