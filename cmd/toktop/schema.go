@@ -370,6 +370,7 @@ func schemaSelfFields() []schemaField {
 		{Name: "clispec", Type: "string"},
 		{Name: "name", Type: "string"},
 		{Name: "version", Type: "string"},
+		{Name: "description", Type: "string"},
 		{Name: "output", Type: "object"},
 		{Name: "global_args", Type: "array", Items: &schemaTypeNode{Type: "object"}},
 		{Name: "commands", Type: "array", Items: &schemaTypeNode{Type: "object"}},
