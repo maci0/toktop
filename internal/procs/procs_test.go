@@ -91,7 +91,7 @@ func TestMatchEngine(t *testing.T) {
 		{"vllm", []string{"vllm", "serve", "--port", "8001"}, "vllm", 8000, true},
 		{"python3", []string{"python3", "-m", "sglang.launch_server"}, "sglang", 30000, true},
 		{"sglang", []string{"sglang", "serve", "--port", "30001"}, "sglang", 30000, true},
-		{"tritonserver", []string{"/opt/tritonserver/bin/tritonserver"}, "triton", 8000, true},
+		{"tritonserver", []string{"/opt/tritonserver/bin/tritonserver"}, "trt-llm", 8000, true}, // core.KindTRTLLM; Triton is its host
 		{"koboldcpp.py", []string{"python3", "koboldcpp.py", "--port", "5001"}, "koboldcpp", 5001, true},
 		{"jan", []string{"/opt/Jan/jan"}, "jan", 1337, true},
 		{"LM Studio Helper", []string{"/opt/LM Studio Helper"}, "lmstudio", 1234, true},
@@ -868,5 +868,44 @@ func TestSnapshotClampsPsCPUPercent(t *testing.T) {
 	}
 	if got[0].CPUPct != 100*1024 {
 		t.Fatalf("CPUPct = %v, want the ClampPct ceiling, not the raw ps value", got[0].CPUPct)
+	}
+}
+
+// Every matcher engine id is either a core provider Kind or a named local
+// variant (tabbyapi, oobabooga, gpt4all, jan, ramalama) with no core Kind:
+// variants are matched locally but never become a ProviderSnapshot.Kind,
+// which only identify() mints. A matcher id outside both sets is a third
+// spelling of an engine the core model already names (the old triton split
+// from KindTRTLLM), and the split stays invisible because no consumer
+// switches on the matched engine id. KindOpenAI and KindOmniRoute have no
+// matcher by design: OpenAI is the generic fallback identify() mints, and
+// OmniRoute is a gateway reached over the network, not a local process.
+func TestEngineMatchersCoverCoreKinds(t *testing.T) {
+	localVariants := map[string]bool{
+		"tabbyapi": true, "oobabooga": true, "gpt4all": true, "jan": true, "ramalama": true,
+	}
+	matched := map[string]bool{}
+	for _, m := range engineMatchers {
+		matched[m.engine] = true
+		if !localVariants[m.engine] {
+			switch m.engine {
+			case core.KindOllama, core.KindVLLM, core.KindLlamaCPP, core.KindSGLang,
+				core.KindTRTLLM, core.KindMLX, core.KindLMStudio, core.KindKoboldCPP,
+				core.KindLocalAI, core.KindTGI, core.KindLiteLLM, core.KindGPUStack,
+				core.KindLemonade:
+			default:
+				t.Errorf("engineMatcher %q is neither a core Kind nor a named local variant", m.engine)
+			}
+		}
+	}
+	for _, k := range []string{
+		core.KindOllama, core.KindVLLM, core.KindLlamaCPP, core.KindSGLang,
+		core.KindTRTLLM, core.KindMLX, core.KindLMStudio, core.KindKoboldCPP,
+		core.KindLocalAI, core.KindTGI, core.KindLiteLLM, core.KindGPUStack,
+		core.KindLemonade,
+	} {
+		if !matched[k] {
+			t.Errorf("core Kind %q has no engineMatcher; a local %s process goes unnamed", k, k)
+		}
 	}
 }

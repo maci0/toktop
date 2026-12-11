@@ -698,7 +698,7 @@ var engineMatchers = []engineMatcher{
 		return c.anyArgContains(needSglangLaunch, needSglangSrt) ||
 			baseNameEq(c.args, "sglang")
 	}},
-	{"triton", 8000, func(c *cmdline) bool { return c.name == "tritonserver" }},
+	{"trt-llm", 8000, func(c *cmdline) bool { return c.name == "tritonserver" }}, // Triton host, core.KindTRTLLM
 	{"tgi", 8080, func(c *cmdline) bool {
 		return c.has(needTextGenLauncher)
 	}},
