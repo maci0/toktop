@@ -48,7 +48,14 @@ func TestOpenAPIVersionNamesTheReleaseItDescribes(t *testing.T) {
 
 	releases := changelogReleases(t)
 	if len(releases) == 0 {
-		t.Skip("CHANGELOG.md carries no dated release section to compare against")
+		// No dated section in a real changelog is a broken gate input, not
+		// coverage: an undated heading would empty this list and skip both
+		// OpenAPI version tests while the documents stood still. Only a tree
+		// with no CHANGELOG.md at all cannot be read this way — but
+		// changelogReleases already fails on a missing file, so an empty
+		// list here means every section is undated and must fail, matching
+		// TestChangelogIntegrity's refusal of the same shape.
+		t.Fatalf("CHANGELOG.md carries no dated release section to compare against; date the newest release section (## [x.y.z] - YYYY-MM-DD) so info.version can be held to it")
 	}
 	newest := releases[0].version
 
@@ -137,7 +144,7 @@ func TestOpenAPISiteVersionNamesTheReleaseItDescribes(t *testing.T) {
 	}
 	releases := changelogReleases(t)
 	if len(releases) == 0 {
-		t.Skip("CHANGELOG.md carries no dated release section to compare against")
+		t.Fatalf("CHANGELOG.md carries no dated release section to compare against; date the newest release section (## [x.y.z] - YYYY-MM-DD) so info.version can be held to it")
 	}
 	newest := releases[0].version
 	if docVersion.less(newest) {

@@ -344,10 +344,20 @@ var nonConsumerTypes = map[string]bool{
 // is owed for. The rule is the commit subject's own type, falling back to
 // owing an entry for anything it does not name: a subject spelled without a
 // type is more likely a change a user meets than a change to the tree.
-func owedToChangelog(ref string) []string {
+//
+// An unreadable log inside a real checkout fails the caller rather than
+// reading as "nothing owed": gitRuns reports false for a shallow clone and
+// for any other git failure, and returning nil there let
+// TestChangelogRecordsWorkSinceLastRelease pass having compared nothing.
+// Only a tree with no git at all keeps the empty answer, and it names why.
+func owedToChangelog(t *testing.T, ref string) []string {
+	t.Helper()
 	lines, ok := gitRuns("log", "--format=%s", ref+"..HEAD")
 	if !ok {
-		return nil
+		if exec.Command("git", "-C", moduleRoot, "rev-parse", "--git-dir").Run() == nil {
+			t.Fatalf("git log %s..HEAD is unavailable, so which commits since %s owe a CHANGELOG.md entry cannot be judged (shallow=%v); unshallow the clone (git fetch --unshallow --tags) rather than passing on nothing owed", ref, ref, isShallowRepository(t))
+		}
+		t.Skipf("no git checkout: git log %s..HEAD is unavailable, so nothing can be owed here", ref)
 	}
 	var owed []string
 	for _, subject := range lines {
@@ -405,7 +415,14 @@ func unreleasedEntries(changelog string) int {
 // slips by too; the check is a merge gate, not a proof.
 func TestChangelogRecordsWorkSinceLastRelease(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
-		t.Skipf("git unavailable")
+		// A host without git cannot run any history gate; in a tree that
+		// carries one (CHANGELOG.md present) that is a missing prerequisite,
+		// not coverage. Only a source export with no changelog to read keeps
+		// its named skip.
+		if _, statErr := os.Stat(filepath.Join(moduleRoot, "CHANGELOG.md")); statErr == nil {
+			t.Fatalf("git unavailable (%v), so whether CHANGELOG.md owes an entry for the work since the last release cannot be judged; install git rather than skipping the comparison here", err)
+		}
+		t.Skipf("no git checkout: git unavailable (%v) and no CHANGELOG.md to read", err)
 	}
 	lines, ok := gitRuns("describe", "--tags", "--abbrev=0", "HEAD")
 	if !ok || len(lines) == 0 {
@@ -424,7 +441,7 @@ func TestChangelogRecordsWorkSinceLastRelease(t *testing.T) {
 		return
 	}
 
-	owed := owedToChangelog(tag)
+	owed := owedToChangelog(t, tag)
 	if len(owed) == 0 {
 		return
 	}

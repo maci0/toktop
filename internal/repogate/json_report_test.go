@@ -77,14 +77,23 @@ func TestJSONReportSchemaCoversRemovedFields(t *testing.T) {
 		if isShallowRepository(t) {
 			t.Fatalf("shallow checkout: %s does not carry %s (%v); unshallow the clone (git fetch --unshallow --tags)", baseTag, jsonReportFile, err)
 		}
-		t.Skipf("%s does not carry %s: %v", baseTag, jsonReportFile, err)
+		// A git checkout whose named tag does not carry the file cannot be
+		// compared against, so skipping reads as coverage over nothing. Only
+		// a tree with no git at all (a source export) keeps its named skip.
+		if exec.Command("git", "-C", moduleRoot, "rev-parse", "--git-dir").Run() == nil {
+			t.Fatalf("%s does not carry %s (%v), so the report schema cannot be compared against %s; restore the file at that tag or name why it is absent", baseTag, jsonReportFile, err, baseTag)
+		}
+		t.Skipf("no git checkout: %s does not carry %s: %v", baseTag, jsonReportFile, err)
 	}
 	baseSchema, ok := jsonReportSchemaRevision(t, base)
 	if !ok {
 		if isShallowRepository(t) {
 			t.Fatalf("shallow checkout: %s declares no %s constant to compare against; unshallow the clone (git fetch --unshallow --tags)", baseTag, jsonReportSchema)
 		}
-		t.Skipf("%s declares no %s constant to compare against", baseTag, jsonReportSchema)
+		if exec.Command("git", "-C", moduleRoot, "rev-parse", "--git-dir").Run() == nil {
+			t.Fatalf("%s declares no %s constant to compare against, so the report schema cannot be compared against %s; restore the constant or name why it is absent", baseTag, jsonReportSchema, baseTag)
+		}
+		t.Skipf("no git checkout: %s declares no %s constant to compare against", baseTag, jsonReportSchema)
 	}
 
 	headKeys := publishedReportKeys(t, head)

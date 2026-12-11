@@ -337,17 +337,35 @@ jobs:
         # Makefile GOVULNCHECK is the only version string; `go run @version`
         # so PATH does not have to carry a go-install.
         run: make govulncheck
+      # Each long test step prints its wall-clock seconds, so a slow step is
+      # visible in the kept log without re-running anything: before this the
+      # gate recorded no start/end for any step, so a step that grew had
+      # nothing to be compared against. The timer only prints; the test's
+      # exit status is the verdict. `end` is read on its own line so the
+      # echo does not mask a failing `date`.
       - name: test
         # Race tests need cgo; do not inherit the workflow CGO_ENABLED=0.
         env:
           CGO_ENABLED: "1"
-        run: go test -mod=readonly -tags timetzdata -race -shuffle=on -count=1 ./...
+        run: |
+          start=$(date +%s)
+          go test -mod=readonly -tags timetzdata -race -shuffle=on -count=1 ./...
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml test job: step 'test' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
       # The sqlite tag links a database driver for crush and opencode, so
       # both halves of that gate have their own tests and both must pass.
       - name: test (sqlite build)
         env:
           CGO_ENABLED: "1"
-        run: go test -mod=readonly -tags "sqlite timetzdata" -race -shuffle=on -count=1 ./agentusage/... ./internal/agentwatch/...
+        run: |
+          start=$(date +%s)
+          go test -mod=readonly -tags "sqlite timetzdata" -race -shuffle=on -count=1 ./agentusage/... ./internal/agentwatch/...
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml test job: step 'test (sqlite build)' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
       # The repogate screenshot tests render through scripts/screenshot.py,
       # which needs pyte/wcwidth/pillow from scripts/requirements.txt. That
       # closure rides scripts/requirements-dev.txt into the scripts-env this
@@ -429,7 +447,13 @@ jobs:
       - name: allocation budgets (uninstrumented allocator)
         env:
           CGO_ENABLED: "0"
-        run: make test-alloc RACE=0
+        run: |
+          start=$(date +%s)
+          make test-alloc RACE=0
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml test job: step 'allocation budgets' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
       # The address sanitizer, the same second run of `make test-asan`. It
       # cannot share a command line with -race, so it is a step of its own
       # rather than a flag on the two above, and it wants cgo for the
@@ -441,7 +465,13 @@ jobs:
         if: runner.os == 'Linux'
         env:
           CGO_ENABLED: "1"
-        run: make test-asan
+        run: |
+          start=$(date +%s)
+          make test-asan
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml test job: step 'test (address sanitizer)' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
 
   # The site worker and the screenshot script ship in this repo, so they gate
   # here too: their tests and checks ran nowhere before.

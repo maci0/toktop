@@ -57,4 +57,48 @@ func TestGateRefusesSilentSkips(t *testing.T) {
 			t.Errorf("%s no longer refuses an unreadable history naming %q; a bare skip would pass a leg that compared nothing", f, want)
 		}
 	}
+	// The remaining silent-skip shapes: a report file or constant missing at
+	// the named tag, an undated changelog (no dated section for the OpenAPI
+	// tests to compare against), a missing git binary, and an unreadable
+	// `git log` reading as nothing owed. Each exited 0 in a real checkout
+	// before it was refused; pin the refusal and the no-git gate on the
+	// remaining named skip.
+	for f, want := range map[string]string{
+		"json_report_test.go": "does not carry %s (%v), so the report schema cannot be compared",
+		"openapi_test.go":     "carries no dated release section to compare against; date the newest",
+		"changelog_test.go":   "git unavailable (%v), so whether CHANGELOG.md owes an entry",
+	} {
+		raw, err := os.ReadFile(filepath.Join(moduleRoot, "internal", "repogate", f))
+		if err != nil {
+			t.Fatalf("read %s: %v", f, err)
+		}
+		body := string(raw)
+		if strings.Contains(body, `t.Skip("CHANGELOG.md carries no dated release section`) ||
+			strings.Contains(body, `t.Skipf("git unavailable")`) ||
+			strings.Contains(body, `t.Skipf("%s does not carry %s: %v"`) ||
+			strings.Contains(body, `t.Skipf("%s declares no %s constant to compare against"`) {
+			t.Errorf("%s still skips bare on an unreadable input; a real checkout must fail naming the cause, and only a tree with no git at all may skip", f)
+		}
+		if !strings.Contains(body, want) {
+			t.Errorf("%s no longer refuses naming %q; the silent skip it replaced would pass a leg that compared nothing", f, want)
+		}
+		if !strings.Contains(body, "no git checkout:") {
+			t.Errorf("%s no longer gates its remaining skip on there being no git checkout; a named source-export skip must say so", f)
+		}
+	}
+	// owedToChangelog's unreadable-log answer must fail in a real checkout
+	// rather than return the empty list the caller reads as nothing owed.
+	{
+		raw, err := os.ReadFile(filepath.Join(moduleRoot, "internal", "repogate", "changelog_test.go"))
+		if err != nil {
+			t.Fatalf("read changelog_test.go: %v", err)
+		}
+		body := string(raw)
+		if !strings.Contains(body, "git log %s..HEAD is unavailable, so which commits since %s owe") {
+			t.Errorf("changelog_test.go no longer refuses an unreadable git log naming the range; returning nothing owed there passes a leg that compared nothing")
+		}
+		if strings.Contains(body, "if !ok {\n\t\treturn nil") {
+			t.Errorf("changelog_test.go still returns nothing owed on an unreadable git log; a real checkout must fail instead")
+		}
+	}
 }
