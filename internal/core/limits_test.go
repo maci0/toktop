@@ -327,3 +327,32 @@ func TestSatPowerBoundsVendorReadings(t *testing.T) {
 		}
 	}
 }
+
+// SatTokPS and SatTTFTms are the vendor-boundary clamps for engine
+// throughput and TTFT means with no documented range: a finite 1e300 gauge
+// saturates at the ceiling (so it never reaches the renderings or the
+// JSON report unbounded), while NaN/negative/+Inf collapse to no reading.
+// The provider classify tests pin the saturation through classify; this
+// pins the helpers' own contract at the exact ceiling, one past it, and
+// the non-finite collapses, so a change to a ceiling constant or a dropped
+// IsInf guard fails here even if a call site masks it.
+func TestSatTokPSAndSatTTFTmsBounds(t *testing.T) {
+	for _, tc := range []struct{ in, want float64 }{
+		{0, 0}, {42.5, 42.5}, {MaxSaneTokPS, MaxSaneTokPS},
+		{MaxSaneTokPS + 1, MaxSaneTokPS}, {1e300, MaxSaneTokPS},
+		{-5, 0}, {math.NaN(), 0}, {math.Inf(1), 0}, {math.Inf(-1), 0},
+	} {
+		if got := SatTokPS(tc.in); got != tc.want {
+			t.Errorf("SatTokPS(%v) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+	for _, tc := range []struct{ in, want float64 }{
+		{0, 0}, {250, 250}, {MaxSaneTTFTms, MaxSaneTTFTms},
+		{MaxSaneTTFTms + 1, MaxSaneTTFTms}, {1e300, MaxSaneTTFTms},
+		{-5, 0}, {math.NaN(), 0}, {math.Inf(1), 0}, {math.Inf(-1), 0},
+	} {
+		if got := SatTTFTms(tc.in); got != tc.want {
+			t.Errorf("SatTTFTms(%v) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}

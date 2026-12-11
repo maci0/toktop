@@ -81,11 +81,11 @@ func TestOriginPinsAndReportsTheTimelineStart(t *testing.T) {
 // A cached snapshot is handed back by value, so its slices and its Sys map
 // must be detached: a caller mutating a returned frame (a renderer sorting
 // histories, a reporter annotating drivers) must not rewrite the cached
-// copy the next replay at the same instant serves. cloneDrivers is the map
-// leg of that detach and the nil case is its other half.
+// copy the next replay at the same instant serves. The Drivers map is the
+// map leg of that detach and the nil case is its other half.
 func TestCloneSnapshotDetachesSysDrivers(t *testing.T) {
-	if got := cloneDrivers(nil); got != nil {
-		t.Fatalf("cloneDrivers(nil) = %v, want nil", got)
+	if got := cloneSnapshot(core.Snapshot{Sys: &core.SysSample{}}); got.Sys == nil || got.Sys.Drivers != nil {
+		t.Fatalf("cloneSnapshot(nil Drivers) = %+v, want Sys with nil Drivers", got.Sys)
 	}
 	snap := core.Snapshot{Sys: &core.SysSample{Drivers: map[string]string{"nvidia": "575.57"}}}
 	out := cloneSnapshot(snap)
