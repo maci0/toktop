@@ -281,7 +281,11 @@ func (c *Collector) probeWave(cadenced bool) {
 			// Recover and audit it like the TickWith and watcher loops,
 			// with the same target fields auditProbe carries, so the
 			// operator can tell which dependency failed. The inflight
-			// delete and probeWG.Done below still run on the way out.
+			// delete and probeWG.Done below still run on the way out. Done
+			// is registered first so it runs last (defers are LIFO): Run's
+			// probeWG.Wait then joins this audit write instead of returning
+			// while the panic line is still being written.
+			defer c.probeWG.Done()
 			defer func() {
 				if recov := recover(); recov != nil {
 					if recov == http.ErrAbortHandler {
@@ -295,7 +299,6 @@ func (c *Collector) probeWave(cadenced bool) {
 						"stack", core.ClampField(core.RedactHome(string(debug.Stack())), 2048))
 				}
 			}()
-			defer c.probeWG.Done()
 			defer func() {
 				c.probeMu.Lock()
 				delete(c.probeInflight, t.key)

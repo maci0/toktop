@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,19 +20,41 @@ import (
 	"github.com/maci0/toktop/internal/provider"
 )
 
-// captureAudit points the package logger at a buffer and restores it after,
-// so the lines an operator would find in a journal can be asserted.
-func captureAudit(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	var buf bytes.Buffer
-	auditLog.Set(func() *slog.Logger {
-		return slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	})
-	t.Cleanup(func() { auditLog.Set(nil) })
-	return &buf
+// syncBuffer is the bytes.Buffer the audit logger writes through, with the
+// lock a plain one lacks. Probe goroutines keep logging after ProbeAll
+// returns (a panicking wave audits from a defers after its inflight entry
+// clears) while the test is already reading the lines, so an
+// unsynchronized buffer is a data race the detector rightly reports.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
 }
 
-func countLines(buf *bytes.Buffer, sub string) int {
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+// captureAudit points the package logger at a buffer and restores it after,
+// so the lines an operator would find in a journal can be asserted.
+func captureAudit(t *testing.T) *syncBuffer {
+	t.Helper()
+	buf := &syncBuffer{}
+	auditLog.Set(func() *slog.Logger {
+		return slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	})
+	t.Cleanup(func() { auditLog.Set(nil) })
+	return buf
+}
+
+func countLines(buf *syncBuffer, sub string) int {
 	n := 0
 	for _, l := range strings.Split(buf.String(), "\n") {
 		if strings.Contains(l, sub) {

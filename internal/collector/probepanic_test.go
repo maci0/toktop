@@ -44,12 +44,17 @@ func TestProbePanicIsAudited(t *testing.T) {
 	})
 	t.Cleanup(func() { c.SetNow(nil) })
 
+	// Join the wave goroutines themselves, not just their inflight entries:
+	// the entries clear in a defer that runs before the panic-audit defer,
+	// so polling them alone reads the log while the panic line is unwritten.
 	clear := func() {
-		waitFor(t, func() bool {
-			c.probeMu.Lock()
-			defer c.probeMu.Unlock()
-			return len(c.probeInflight) == 0
-		}, "probe never cleared inflight")
+		done := make(chan struct{})
+		go func() { c.probeWG.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("probe never cleared inflight")
+		}
 	}
 
 	c.ProbeAll()
