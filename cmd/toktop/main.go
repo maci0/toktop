@@ -63,6 +63,7 @@ func runMain() int {
 		return exitUsage
 	}
 	forceOnce := false
+	helpOrigin := ""
 	if len(args) > 0 {
 		// Subcommands taken before flag parsing so their own flags
 		// (`update --check`) are not rejected by the top-level FlagSet, and so
@@ -86,8 +87,10 @@ func runMain() int {
 			return runSchema(os.Stdout, args[1:], leading.mode)
 		case "snapshot":
 			forceOnce = true
+			helpOrigin = "snapshot"
 			args = args[1:]
 		case "dashboard":
+			helpOrigin = "dashboard"
 			args = args[1:]
 		}
 	}
@@ -135,7 +138,7 @@ func runMain() int {
 	// `toktop help update`, and `toktop --version extra` is a usage error
 	// like `toktop version extra`.
 	if f.showHelp {
-		return runHelpMode(os.Stdout, topFS.Args(), format)
+		return runHelpOrigin(os.Stdout, topFS.Args(), format, helpOrigin)
 	}
 	if f.showVer {
 		return runVersionMode(os.Stdout, topFS.Args(), format)
@@ -170,10 +173,13 @@ func runMain() int {
 	// the choice either: '--json=false' visits "json" with a false value,
 	// so the effective last value decides, and a false one warns about
 	// nothing.
-	jsonFlag := absorbedSpec.json || f.jsonOut
-	if resolvedFormat(format) == "json" {
-		f.jsonOut = true
-	}
+	// absorbedSpec is this run's scan fold, so its json half is the last
+	// --json this caller wrote. f.jsonOut also reads a previous
+	// in-process run's resolved auto (see mergeOutput), so it must not
+	// count as this caller's flag here either; resolvedFormat below is
+	// what sets jsonOut for the snapshot itself.
+	jsonFlag := absorbedSpec.json
+	f.jsonOut = resolvedFormat(format) == "json"
 	if jsonFlag {
 		explicit["json"] = true
 	} else {
@@ -942,7 +948,7 @@ func runOnce(ctx context.Context, out io.Writer, cfg ui.Config, ch <-chan core.S
 		// Indented on a terminal, one line when piped. JSONFrame itself stays
 		// indented for in-process callers.
 		_, err = fmt.Fprintln(out, compactJSONIfPiped(report))
-		return outputStatus(err)
+		return outputStatusMode(err, "json")
 	}
 	var frame string
 	if plain {
@@ -973,15 +979,28 @@ func settleStoreOnVersion() {
 // versionStatus prints the version line after settling the store, keeping
 // the settle on every spelling of a version answer (top-level, subcommand,
 // and update's) rather than only the spelling a reader happens to type.
-func versionStatus(out io.Writer) int {
+func versionStatus(out io.Writer) int { return versionStatusMode(out, "text") }
+
+func versionStatusMode(out io.Writer, mode string) int {
 	settleStoreOnVersion()
 	_, err := fmt.Fprintln(out, "toktop", version)
-	return outputStatus(err)
+	return outputStatusMode(err, mode)
 }
 
-func outputStatus(err error) int {
+func outputStatus(err error) int { return outputStatusMode(err, "text") }
+
+// outputStatusMode is outputStatus in the caller's format: a failed write
+// is an error like any other, so in JSON mode it appends the error
+// envelope as the last line of stderr instead of bare prose a JSON
+// consumer reading stderr would have to guess at. Kind "failure" matches
+// the marshal-failure envelope in writeJSONDoc and runOnce.
+func outputStatusMode(err error, mode string) int {
 	if err == nil || isBrokenPipe(err) {
 		return 0
+	}
+	if isJSONFormat(mode) {
+		reportError("json", "failure", "write stdout: "+err.Error(), "")
+		return exitFailure
 	}
 	fmt.Fprintf(os.Stderr, "toktop: write stdout: %s\n", core.SanitizeText(err.Error()))
 	return 1

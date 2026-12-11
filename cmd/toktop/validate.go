@@ -726,8 +726,10 @@ var frameEnvVars = [...]struct {
 }
 
 // frameEnv reads one TOKTOP_COLUMNS / TOKTOP_LINES override. Unset or empty
-// means default (set is false). Surrounding whitespace is ignored so a value
-// copied with a trailing newline still parses, matching TOKTOP_LOG_LEVEL.
+// means default (set is false). Surrounding ASCII whitespace is ignored so
+// a value copied with a trailing newline still parses, matching
+// TOKTOP_LOG_LEVEL (logcfg.ParseLogLevel trims ASCII only): a Unicode
+// space at an edge is not padding, and Atoi refuses the value loudly.
 func frameEnv(name string, least, most int) (n int, set bool, err error) {
 	// ASCII trims only, like every other numeric reader in the tree: a
 	// Unicode space (U+2003) before the digits must refuse, not silently

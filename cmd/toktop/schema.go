@@ -34,14 +34,14 @@ func runSchema(out io.Writer, args []string, mode string) int {
 		if len(rest) > 1 {
 			return rejectExtraMode(mode, "toktop schema", rest[1])
 		}
-		return outputStatus(usage(out))
+		return outputStatusMode(usage(out), mode)
 	}
 	if len(rest) > 0 && termAt != 0 && isVersionArg(rest[0]) {
 		if len(rest) > 1 {
 			return rejectExtraMode(mode, "toktop schema", rest[1])
 		}
 		_, err := fmt.Fprintln(out, "toktop", version)
-		return outputStatus(err)
+		return outputStatusMode(err, mode)
 	}
 	// A flag-shaped command word is an undefined flag, not a missing
 	// command: 'schema --bogus' said no command "--bogus".

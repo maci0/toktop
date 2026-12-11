@@ -128,10 +128,19 @@ func attachEngines(ctx context.Context, f *cliFlags, targets []remote.Target) ([
 
 	var sysFn func() core.SysSample
 	attached, lastErr := 0, error(nil)
+	// attachTarget already carries each failure to the audit log. The
+	// plain stderr line is printed below only when another target
+	// attached: on a total failure the caller prints the wrapped error
+	// (in JSON mode, the envelope), and printing each target's reason
+	// here too reports the same failure twice, the first copy as bare
+	// prose ahead of the envelope. sanitizeText strips the terminal
+	// controls a dial error from a hostile or misconfigured server
+	// could smuggle onto it.
+	var failed []error
 	for _, tgt := range targets {
 		rp, next, err := attachTarget(ctx, tgt, f.sshKey, sysFn)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "toktop: %s\n", core.SanitizeText(err.Error()))
+			failed = append(failed, err)
 			lastErr = err
 			continue
 		}
@@ -141,6 +150,9 @@ func attachEngines(ctx context.Context, f *cliFlags, targets []remote.Target) ([
 	}
 	if len(targets) > 0 && attached == 0 {
 		return nil, nil, fmt.Errorf("no ssh target could be attached; last error: %w", lastErr)
+	}
+	for _, err := range failed {
+		fmt.Fprintf(os.Stderr, "toktop: %s\n", core.SanitizeText(err.Error()))
 	}
 	return providers, sysFn, nil
 }

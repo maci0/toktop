@@ -544,6 +544,15 @@ const unknownFlagPrefix = "flag provided but not defined: "
 func runHelp(out io.Writer, args []string) int { return runHelpMode(out, args, "text") }
 
 func runHelpMode(out io.Writer, args []string, callerMode string) int {
+	return runHelpOrigin(out, args, callerMode, "")
+}
+
+// runHelpOrigin is runHelpMode with the subcommand that dispatched here
+// named. snapshot and dashboard strip their word before flag parsing, so
+// `toktop snapshot --help extra` reaches this as bare --help with a stray
+// topic: the hint must still name `toktop snapshot --help`, the screen that
+// answers that spelling, as `--help snapshot extra` already does.
+func runHelpOrigin(out io.Writer, args []string, callerMode, origin string) int {
 	rest, mode, dropErr := dropOutputFlagsMode(args)
 	mode = mergeCallerMode(callerMode, mode)
 	if dropErr != nil {
@@ -559,35 +568,35 @@ func runHelpMode(out io.Writer, args []string, callerMode string) int {
 		if len(args) > 1 {
 			return rejectExtraMode(mode, "toktop help", args[1])
 		}
-		return outputStatus(usage(out))
+		return outputStatusMode(usage(out), mode)
 	}
 	if termAt != 0 && isVersionArg(args[0]) {
 		if len(args) > 1 {
 			return rejectExtraMode(mode, "toktop help", args[1])
 		}
-		return runVersion(out, nil)
+		return runVersionMode(out, nil, mode)
 	}
 	switch args[0] {
 	case "update":
 		if len(args) > 1 {
 			return rejectExtraMode(mode, "toktop update", args[1])
 		}
-		return runUpdate(context.Background(), out, []string{"--help"})
+		return runUpdateMode(context.Background(), out, []string{"--help"}, mode)
 	case "completion":
 		if len(args) > 1 {
 			return rejectExtraMode(mode, "toktop completion", args[1])
 		}
-		return outputStatus(completionUsage(out))
+		return outputStatusMode(completionUsage(out), mode)
 	case "version":
 		if len(args) > 1 {
 			return rejectExtraMode(mode, "toktop version", args[1])
 		}
-		return outputStatus(usage(out))
+		return outputStatusMode(usage(out), mode)
 	case "schema", "snapshot", "dashboard":
 		if len(args) > 1 {
 			return rejectExtraMode(mode, "toktop "+args[0], args[1])
 		}
-		return outputStatus(usage(out))
+		return outputStatusMode(usage(out), mode)
 	}
 	if termAt != 0 && strings.HasPrefix(args[0], "-") {
 		hint := subcommandFlagHint(args[0])
@@ -606,13 +615,21 @@ func runHelpMode(out io.Writer, args []string, callerMode string) int {
 		fmt.Fprintf(os.Stderr, "toktop: %s\n", core.SanitizeText(msg))
 		return exitUsage
 	}
+	// A topic this screen does not serve is answered with the help
+	// command that was actually typed. Bare --help names the top level;
+	// snapshot/dashboard spellings name their own screens, so the stray
+	// argument is answered where the operator asked it.
+	seeHelp := "see 'toktop --help'"
+	if origin != "" {
+		seeHelp = fmt.Sprintf("see 'toktop %s --help'", origin)
+	}
 	topicHint := ""
 	if want, ok := wordSuggestion(args[0], []string{"update", "version", "completion", "schema", "snapshot", "dashboard", "help"}); ok {
 		topicHint = fmt.Sprintf(" (did you mean %q?)", want)
 	}
-	msg := fmt.Sprintf("no help topic for %q%s (see 'toktop --help')", args[0], topicHint)
+	msg := fmt.Sprintf("no help topic for %q%s (%s)", args[0], topicHint, seeHelp)
 	if isJSONFormat(mode) {
-		return usageError(mode, msg, "see 'toktop --help'")
+		return usageError(mode, msg, seeHelp)
 	}
 	fmt.Fprintf(os.Stderr, "toktop: %s\n", core.SanitizeText(msg))
 	return exitUsage
@@ -662,13 +679,13 @@ func runVersionMode(out io.Writer, args []string, callerMode string) int {
 			if len(args) > 1 {
 				return rejectExtraMode(mode, "toktop version", args[1])
 			}
-			return versionStatus(out)
+			return versionStatusMode(out, mode)
 		}
 		if termAt != 0 && isHelpArg(args[0]) {
 			if len(args) > 1 {
 				return rejectExtraMode(mode, "toktop version", args[1])
 			}
-			return outputStatus(usage(out))
+			return outputStatusMode(usage(out), mode)
 		}
 		if termAt != 0 && strings.HasPrefix(args[0], "-") {
 			bare, _, _ := strings.Cut(strings.TrimLeft(args[0], "-"), "=")
@@ -681,7 +698,7 @@ func runVersionMode(out io.Writer, args []string, callerMode string) int {
 		}
 		return rejectExtraMode(mode, "toktop version", args[0])
 	}
-	return versionStatus(out)
+	return versionStatusMode(out, mode)
 }
 
 // interpretArgs classifies leftovers after flag.Parse. help/version/completion/

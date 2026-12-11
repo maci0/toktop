@@ -280,7 +280,16 @@ func mergeOutput(spec outputSpec, f *cliFlags, explicit map[string]bool, args ..
 	// count again or '--json=false' would conflict with -o text. The
 	// FlagSet bool is the last value either way.
 	jsonFromFlags := f.jsonOut
-	if len(args) == 0 && explicit["json"] {
+	if len(args) > 0 {
+		// With scan args the fold is authoritative for --json, including
+		// its absence: f.jsonOut is the FlagSet's last value, which a
+		// previous in-process runMain (the test binary drives several)
+		// left set when it resolved auto to json. Reading it here faked
+		// a --json the caller never wrote and made -o text conflict
+		// with it on the next run. merged.json already carries the
+		// scan's last --json value, false included.
+		jsonFromFlags = false
+	} else if explicit["json"] {
 		jsonFromFlags = true
 	}
 	mode := "auto"
@@ -492,5 +501,5 @@ func writeJSONDoc(w io.Writer, v any) int {
 		return exitFailure
 	}
 	_, err = fmt.Fprintln(w, string(b))
-	return outputStatus(err)
+	return outputStatusMode(err, "json")
 }

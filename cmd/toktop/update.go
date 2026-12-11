@@ -116,9 +116,9 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 	// answered; a bad value and a missing argument still report themselves.
 	switch explicitHelpArg(args, parseErr) {
 	case "help":
-		return outputStatus(updateUsage(out, fs))
+		return outputStatusMode(updateUsage(out, fs), mode)
 	case "version":
-		return versionStatus(out)
+		return versionStatusMode(out, mode)
 	}
 	if parseErr != nil {
 		// Reported here rather than by the package, so the message uses
@@ -134,10 +134,10 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 		return rejectExtraMode(mode, "toktop update", fs.Arg(0))
 	}
 	if opts.showHelp {
-		return outputStatus(updateUsage(out, fs))
+		return outputStatusMode(updateUsage(out, fs), mode)
 	}
 	if opts.showVer {
-		return versionStatus(out)
+		return versionStatusMode(out, mode)
 	}
 
 	if err := selfupdate.ValidateRepo(opts.repo); err != nil {
@@ -173,7 +173,7 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 	if err != nil {
 		return updateErrMode(mode, "cannot check for updates", err)
 	}
-	code, newer := reportRelease(out, os.Stderr, rel, opts.check)
+	code, newer := reportReleaseMode(out, os.Stderr, rel, opts.check, mode)
 	if code != 0 || !newer {
 		return code
 	}
@@ -186,7 +186,7 @@ func runUpdateMode(ctx context.Context, out io.Writer, args []string, callerMode
 	// running binary, usually under the operator's home, and this line
 	// lands on stdout, the stream a --check run is piped and pasted from.
 	_, err = fmt.Fprintf(out, "Installed %s to %s\n", rel.TagName, core.RedactHome(path))
-	return outputStatus(err)
+	return outputStatusMode(err, mode)
 }
 
 // warnBlankGitHubToken names a GitHub token variable set but carrying no
@@ -224,6 +224,10 @@ func warnBlankGitHubToken() {
 // binary is already current; the "New release" and "is current" lines are
 // status and go to stderr.
 func reportRelease(out, status io.Writer, rel *selfupdate.Release, check bool) (code int, newer bool) {
+	return reportReleaseMode(out, status, rel, check, "text")
+}
+
+func reportReleaseMode(out, status io.Writer, rel *selfupdate.Release, check bool, mode string) (code int, newer bool) {
 	found := !rel.NewerThan(version)
 	if check {
 		var err error
@@ -245,10 +249,10 @@ func reportRelease(out, status io.Writer, rel *selfupdate.Release, check bool) (
 			return 1, false
 		}
 		_, err = fmt.Fprintln(out, rel.HTMLURL)
-		return outputStatus(err), false
+		return outputStatusMode(err, mode), false
 	}
 	_, err := fmt.Fprint(out, releaseLine(found, rel))
-	return outputStatus(err), !found
+	return outputStatusMode(err, mode), !found
 }
 
 // releaseLine is the one wording for both outcomes. The --check path sends it

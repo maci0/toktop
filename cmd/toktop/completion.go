@@ -150,10 +150,10 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 	}
 	switch explicitHelpArg(flagArgs, unknownFlagIn(flagArgs)) {
 	case "help":
-		return outputStatus(completionUsage(out))
+		return outputStatusMode(completionUsage(out), mode)
 	case "version":
 		_, err := fmt.Fprintln(out, "toktop", version)
-		return outputStatus(err)
+		return outputStatusMode(err, mode)
 	}
 	// A word shaped like a flag is not a shell. Naming it as one sent
 	// `--bogus` back as an unknown shell; the flag package would call it
@@ -171,14 +171,14 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 			if len(args) > 1 {
 				return rejectExtraMode(mode, "toktop completion", args[1])
 			}
-			return outputStatus(completionUsage(out))
+			return outputStatusMode(completionUsage(out), mode)
 		}
 		if isVersionArg(args[0]) {
 			if len(args) > 1 {
 				return rejectExtraMode(mode, "toktop completion", args[1])
 			}
 			_, err := fmt.Fprintln(out, "toktop", version)
-			return outputStatus(err)
+			return outputStatusMode(err, mode)
 		}
 	}
 	if len(args) == 0 {
@@ -197,7 +197,7 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 		return usageFail(fmt.Sprintf("toktop completion: unknown shell %q%s, want one of %s (see 'toktop completion --help')", shell, shellHint, strings.Join(completionShells, ", ")))
 	}
 	_, err := io.WriteString(out, script)
-	return outputStatus(err)
+	return outputStatusMode(err, mode)
 }
 
 // completionScript renders the script for one shell, or false for a shell with
