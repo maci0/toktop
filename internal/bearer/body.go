@@ -120,9 +120,21 @@ func DrainReaderAndCloseCtx(head io.Reader, body io.ReadCloser, limit int64, ctx
 // A body that stopped partway is a fragment rather than what the engine said,
 // so the cause is wrapped rather than spelled into the text, and a caller can
 // still tell a truncated transfer from a bad payload.
+//
+// The request id StampCorrelation minted rides the message too: it is the
+// one string every failure path already carries into an audit line (the
+// "engine not answering" reason, a probe sample's Err), and a failure with
+// no join key left the operator to correlate an engine-side failure by
+// timestamp alone. The id is not a credential and admits nothing, so
+// spelling it here leaks nothing the header did not already send; a
+// response with no stamped request (resp.Request nil, a hand-built
+// response) spells nothing, so an unstamped failure reads as it did.
 func StatusError(url string, resp *http.Response) error {
 	b, rerr := io.ReadAll(io.LimitReader(resp.Body, 4*core.SnippetCap))
 	msg := fmt.Sprintf("%s: http %s", url, core.HTTPStatus(resp.Status))
+	if id := CorrelationID(resp); id != "" {
+		msg += " (request " + id + ")"
+	}
 	if s := core.Snippet(b); s != "" {
 		msg += ": " + s
 	}

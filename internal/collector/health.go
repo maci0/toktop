@@ -216,7 +216,12 @@ func (c *Collector) providerSnapshot(p provider.Provider, r result, now time.Tim
 	if ps.Err != "" {
 		if _, ok := c.down[key]; !ok {
 			c.down[key] = downState{since: now, reason: ps.Err}
-			changes = append(changes, healthChange{p: p, kind: changeDown, reason: ps.Err, since: now})
+			// took rides along: the outage line is the one place a poll
+			// failure is audited, and without how long the failed poll
+			// ran an operator cannot tell a refusal (instant) from a
+			// timeout (the full PollTimeout budget) — the two read the
+			// same reason text family but different incident shapes.
+			changes = append(changes, healthChange{p: p, kind: changeDown, reason: ps.Err, since: now, took: r.took})
 		}
 		// The outage supersedes any slow run in progress: the engine is not
 		// answering, and its next answer is measured fresh, so a stale latch

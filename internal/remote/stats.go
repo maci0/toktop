@@ -260,7 +260,9 @@ func (s *Stats) poll(ctx context.Context) {
 	if s.Client == nil {
 		return
 	}
+	started := s.instant()
 	out, err := s.Client.Run(ctx, vitalsScript())
+	took := core.Age(s.instant(), started)
 	// The audit lines go out with s.mu released. A write to stderr has no
 	// deadline, and Merge takes s.mu on every frame, so a stalled reader on
 	// fd 2 would park the whole dashboard behind a log line.
@@ -293,8 +295,13 @@ func (s *Stats) poll(ctx context.Context) {
 		}
 		s.mu.Unlock()
 		if failedFirst {
+			// duration names how long the failed poll ran, the way the
+			// engine-outage and probe-failure lines do: a refusal is
+			// instant and a stalled session open burns its timeout,
+			// and the reason text alone does not say which.
 			audit().Warn("toktop: remote vitals poll failed",
 				"target", logcfg.RedactedField(s.Client.Target.LogHost(), logcfg.FieldCap),
+				"duration", took.Round(time.Millisecond),
 				"error", logcfg.RedactedField(s.Client.Target.RedactUser(err.Error()), logcfg.FieldCap))
 		}
 		return
