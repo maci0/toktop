@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/maci0/toktop/internal/core"
@@ -65,19 +66,36 @@ func dshHosts(argv []string) bool {
 // is package state rather than a Watcher's, because Discover is the exported
 // listing embedders call directly too, and its failure is the same fact
 // either way.
+//
+// The key is the error text, and the latch clears only on a read that
+// lands (noteDiscoverOK), so a table that keeps failing with ever-changing
+// errors mints one entry per distinct text for the life of the process.
+// Bounded like walkFailures (candidates.go): the oldest latch past the cap
+// is dropped, and its next failure is a new outage to report anyway.
 var discoverFailures sync.Map // error text -> *discoverFailure
+
+// maxDiscoverFailures bounds discoverFailures: a real outage is one text,
+// and the cap only bites on a host failing in constantly new ways.
+const maxDiscoverFailures = 256
 
 type discoverFailure struct {
 	mu    sync.Mutex
 	since time.Time
+	seq   uint64
 }
+
+// discoverFailureSeq numbers latch insertions so the bound can drop the
+// oldest without an order slice beside the map. The number is stamped at
+// construction, before LoadOrStore picks a winner, so a stored entry's seq
+// never moves under a concurrent bound.
+var discoverFailureSeq atomic.Uint64
 
 // auditDiscoverFailure records a process-table read that failed, once per
 // distinct error until a read succeeds again (noteDiscoverOK). Repeats of
 // the same failure add nothing, the way auditWalkFailure latches.
 func auditDiscoverFailure(err error) {
 	key := err.Error()
-	v, loaded := discoverFailures.LoadOrStore(key, &discoverFailure{})
+	v, loaded := discoverFailures.LoadOrStore(key, &discoverFailure{seq: discoverFailureSeq.Add(1)})
 	f := v.(*discoverFailure)
 	f.mu.Lock()
 	first := f.since.IsZero()
@@ -88,8 +106,43 @@ func auditDiscoverFailure(err error) {
 	if loaded && !first {
 		return
 	}
+	if first {
+		boundDiscoverFailures(key)
+	}
 	auditLogger().Warn("agent usage: process table unreadable; no agents can be discovered until it reads again",
 		"error", redactStorePath(core.Snippet([]byte(err.Error()))))
+}
+
+// boundDiscoverFailures drops the oldest latches until the table is within
+// maxDiscoverFailures, never the latch keep, which is the failure being
+// reported now. It runs on a fresh latch only: a repeat failure adds no
+// entry, so it must not sweep the latch it just touched.
+func boundDiscoverFailures(keep string) {
+	type entry struct {
+		key string
+		seq uint64
+	}
+	var entries []entry
+	discoverFailures.Range(func(k, v any) bool {
+		key, ok := k.(string)
+		if !ok {
+			return true
+		}
+		if f, ok := v.(*discoverFailure); ok {
+			entries = append(entries, entry{key: key, seq: f.seq})
+		}
+		return true
+	})
+	if len(entries) <= maxDiscoverFailures {
+		return
+	}
+	slices.SortFunc(entries, func(a, b entry) int { return cmp.Compare(a.seq, b.seq) })
+	for _, e := range entries[:len(entries)-maxDiscoverFailures] {
+		if e.key == keep {
+			continue
+		}
+		discoverFailures.Delete(e.key)
+	}
 }
 
 // noteDiscoverOK closes a latched discovery outage, naming how long the

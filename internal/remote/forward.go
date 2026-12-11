@@ -300,6 +300,19 @@ func (c *Client) auditForwardFailure(rport int, err error, fails int) {
 	if forwarded {
 		_, forwarded = c.forwards[rport]
 	}
+	if forwarded && len(c.forwardWarnAt) > len(c.forwards) {
+		// A port no longer in the live forward set keeps its latch here
+		// for the life of the client, so reap latches for ports Forward
+		// is not binding now. Done under c.mu, which guards forwards:
+		// reading it unlocked would race a concurrent Forward. A reaped
+		// port starts unthrottled when it returns, costing at most one
+		// extra line.
+		for port := range c.forwardWarnAt {
+			if _, live := c.forwards[port]; !live {
+				delete(c.forwardWarnAt, port)
+			}
+		}
+	}
 	c.mu.Unlock()
 	if !forwarded {
 		c.forwardWarnMu.Unlock()
