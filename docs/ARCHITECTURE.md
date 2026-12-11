@@ -19,7 +19,7 @@ omission. This document is the map; the test is the enforcement.
 | 4 | `internal/sysmon`, `internal/ingest`, `internal/agentwatch` | collection and event intake: host vitals, the events endpoint (loopback by default), the bridge from `agentusage` watchers to the dashboard |
 | 5 | `internal/remote`, `internal/collector` | the two fan-ins: the ssh client and host-relayed stats, and the poller every engine-side package reports into |
 | 6 | `cmd/toktop` | the only package allowed to wire the rest together |
-| 7 | `internal/repogate` | no shipped code: the tests over the repository's own metadata (the tier table above, the dependency table, the tool pins, the changelog, the CI action refs, the `--json` report's schema revision) |
+| 7 | `internal/repogate`, `` | no shipped code: the tests over the repository's own metadata (the tier table above, the dependency table, the tool pins, the changelog, the CI action refs, the `--json` report's schema revision); the bare `` is the module root, holding only its check |
 
 `logcfg` sits below its consumers rather than beside them. `procs`, `gpu` and
 `ingest` all reach for the redaction helpers, so a tier that held `logcfg`

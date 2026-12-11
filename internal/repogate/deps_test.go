@@ -209,8 +209,10 @@ func TestDependencyTableMatchesManifest(t *testing.T) {
 //	4  sysmon, ingest, agentwatch
 //	5  remote, collector  the ssh client and the fan-in, over every engine-side package
 //	6  cmd/toktop         the only package allowed to wire the rest together
-//	7  repogate          the tests over the repository's own metadata, above the
-//	                      packages whose metadata they read
+//	7  repogate, root (.) the tests over the repository's own metadata, above the
+//	                      packages whose metadata they read; the root package
+//	                      holds only the module-root check and imports nothing
+//	                      above tier 6 in production
 //
 // logcfg sits below its consumers rather than beside them: procs, gpu and
 // ingest all reach for the redaction helpers, so a tier that held logcfg
@@ -223,7 +225,7 @@ var tiers = [][]string{
 	{"internal/sysmon", "internal/ingest", "internal/agentwatch"},
 	{"internal/remote", "internal/collector"},
 	{"cmd/toktop"},
-	{"internal/repogate"},
+	{"internal/repogate", "."},
 }
 
 // tierOf maps every package in the module to its tier, and fails the test if
@@ -234,6 +236,10 @@ func tierOf(t *testing.T) map[string]int {
 	tier := make(map[string]int)
 	for i, names := range tiers {
 		for _, name := range names {
+			if name == "." {
+				tier[modulePath] = i
+				continue
+			}
 			tier[modulePath+"/"+name] = i
 		}
 	}
@@ -256,7 +262,11 @@ func TestArchitectureMapCoversEveryPackage(t *testing.T) {
 		t.Fatalf("read docs/ARCHITECTURE.md: %v", err)
 	}
 	for dir := range modulePackages(t) {
-		rel := strings.TrimPrefix(dir, modulePath+"/")
+		rel := strings.TrimPrefix(dir, modulePath)
+		rel = strings.TrimPrefix(rel, "/")
+		if dir == modulePath {
+			rel = ""
+		}
 		if !strings.Contains(string(raw), "`"+rel+"`") {
 			t.Errorf("package %q is in no entry in docs/ARCHITECTURE.md; add it to the map", rel)
 		}
@@ -1087,26 +1097,28 @@ func TestFetchedToolsAreDocumented(t *testing.T) {
 // spelled beside them, or they earn a production caller: an export nobody
 // in production names is a second public surface nobody reviews.
 var internalOnlyExports = map[string]string{
-	"internal/agentwatch.Watcher":   "returned by New; cmd steps it without naming the type",
-	"internal/collector.Collector":  "returned by New; cmd holds it without naming the type",
-	"internal/core.AgentRateWindow": "read by collector, ui and fuzz tests; production windows on the unexported spelling inside core",
-	"internal/core.CappedWriter":    "returned by NewCappedWriter; call sites hold it without naming the type",
-	"internal/core.FoldCase":        "used by agentusage (published) path folds; counted here because agentusage files do not earn internal exports",
-	"internal/core.LocaleEnvVars":   "read by cmd's env-name test beside the names this package parses",
-	"internal/core.MaxEventTokens":  "used by agentusage samples; counted here because agentusage files do not earn internal exports",
-	"internal/core.MaxSanePowerW":   "read by gpu saturation test; production clamps on SatPower inside core",
-	"internal/core.ModelNameMax":    "read by provider and remote tests; production clamps on the unexported spelling inside core",
-	"internal/core.NewVirtualPacer": "wrapped by agentusage.NewVirtualPacer for the published surface",
-	"internal/core.ReplaceFold":     "used by agentusage redact; counted here because agentusage files do not earn internal exports",
-	"internal/core.SatAddSpan":      "used by agentusage samples; counted here because agentusage files do not earn internal exports",
-	"internal/core.StaleTempAge":    "read by core fs tests; production sweeps on the unexported spelling inside core",
-	"internal/core.Ticker":          "aliased as agentusage.Ticker on the published surface",
-	"internal/core.VirtualPacer":    "aliased as agentusage.VirtualPacer on the published surface",
-	"internal/logcfg.HomeHandler":   "wrapped by logcfg.New; no production file outside logcfg names it",
-	"internal/logcfg.SwapLogger":    "returned by NewSwapLogger; holders keep the value without naming the type",
-	"internal/procs.Sampler":        "returned by NewSampler; callers hold it as the value NewSampler built",
-	"internal/remote.Discovery":     "returned by Discover; cmd ranges the result without naming the type",
-	"internal/remote.ParseTarget":   "ParseTargets is the production entry; this singular helper is its per-target step",
+	"internal/agentwatch.Watcher":          "returned by New; cmd steps it without naming the type",
+	"internal/collector.Collector":         "returned by New; cmd holds it without naming the type",
+	"internal/core.AgentRateWindow":        "read by collector, ui and fuzz tests; production windows on the unexported spelling inside core",
+	"internal/core.CappedWriter":           "returned by NewCappedWriter; call sites hold it without naming the type",
+	"internal/core.FoldCase":               "used by agentusage (published) path folds; counted here because agentusage files do not earn internal exports",
+	"internal/core.LocaleEnvVars":          "read by cmd's env-name test beside the names this package parses",
+	"internal/core.MaxEventTokens":         "used by agentusage samples; counted here because agentusage files do not earn internal exports",
+	"internal/core.MaxSanePowerW":          "read by gpu saturation test; production clamps on SatPower inside core",
+	"internal/core.ModelNameMax":           "read by provider and remote tests; production clamps on the unexported spelling inside core",
+	"internal/core.NewVirtualPacer":        "wrapped by agentusage.NewVirtualPacer for the published surface",
+	"internal/core.ReplaceFold":            "used by agentusage redact; counted here because agentusage files do not earn internal exports",
+	"internal/core.SatAddSpan":             "used by agentusage samples; counted here because agentusage files do not earn internal exports",
+	"internal/core.StaleTempAge":           "read by core fs tests; production sweeps on the unexported spelling inside core",
+	"internal/core.Ticker":                 "aliased as agentusage.Ticker on the published surface",
+	"internal/core.VirtualPacer":           "aliased as agentusage.VirtualPacer on the published surface",
+	"internal/logcfg.HomeHandler":          "wrapped by logcfg.New; no production file outside logcfg names it",
+	"internal/logcfg.SwapLogger":           "returned by NewSwapLogger; holders keep the value without naming the type",
+	"internal/procs.Sampler":               "returned by NewSampler; callers hold it as the value NewSampler built",
+	"internal/remote.Discovery":            "returned by Discover; cmd ranges the result without naming the type",
+	"internal/remote.ParseTarget":          "ParseTargets is the production entry; this singular helper is its per-target step",
+	"internal/selfupdate.TokenEnv":         "named in release.go diagnostics; env names stay exported for operators and tests",
+	"internal/selfupdate.TokenFallbackEnv": "named in release.go diagnostics; env names stay exported for operators and tests",
 }
 
 // TestInternalExportsAreUsedOrAllowlisted fails when an exported declaration
