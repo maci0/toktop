@@ -255,6 +255,49 @@ func TestOpenStoreEvictsPastTheCap(t *testing.T) {
 	}
 }
 
+// A store a watcher reads every poll must not be the eviction victim just
+// because it was opened first: the cap drops the store no watcher read
+// recently, so a claim moves its key to the newest end. Opening the cap's
+// worth of stores, re-reading the first, then opening one more must evict
+// the second store, not the re-read one.
+func TestOpenStoreEvictionDropsLeastRecentlyRead(t *testing.T) {
+	resetOpenStores(t)
+	paths := make([]string, 0, maxOpenStores)
+	for range maxOpenStores {
+		dir := t.TempDir()
+		crushDB(t, dir, map[string][3]int64{"s1": {10, 20, 1789581724}})
+		p := filepath.Join(dir, ".crush", "crush.db")
+		h, err := openStore(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		releaseStore(h)
+		paths = append(paths, p)
+	}
+	hot, err := openStore(paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	releaseStore(hot)
+	dir := t.TempDir()
+	crushDB(t, dir, map[string][3]int64{"s1": {10, 20, 1789581724}})
+	extra, err := openStore(filepath.Join(dir, ".crush", "crush.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	releaseStore(extra)
+	openStores.Lock()
+	_, hotCached := openStores.byPath[DirKey(paths[0])]
+	_, coldCached := openStores.byPath[DirKey(paths[1])]
+	openStores.Unlock()
+	if !hotCached {
+		t.Error("the store read most recently was evicted")
+	}
+	if coldCached {
+		t.Error("the least-recently-read store survived eviction")
+	}
+}
+
 // On a platform whose file system folds spellings, the NFC and NFD forms
 // of one accented store path are one file and must share one handle: two
 // entries would be two connections to one database evicting each other.

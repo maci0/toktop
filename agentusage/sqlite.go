@@ -128,7 +128,7 @@ type storeHandle struct {
 var openStores = struct {
 	sync.Mutex
 	byPath map[string]*storeHandle
-	order  []string // the same keys in insertion order, oldest first
+	order  []string // the same keys, least-recently-claimed first
 }{byPath: map[string]*storeHandle{}}
 
 // openStore returns a read-only handle on the database at path, reusing the one
@@ -201,6 +201,14 @@ func claimCachedStoreLocked(path string) *storeHandle {
 	}
 	if sameFile(h.fi, statFile(path)) {
 		h.refs++
+		// A claim is a read: move the key to the newest end so the
+		// eviction above drops the store no watcher read recently,
+		// not the first store ever opened. Without the touch the
+		// order is insertion order and a hot watcher loses its
+		// handle to stores opened later and never read again,
+		// paying a reopen on every poll after that.
+		openStores.order = slices.DeleteFunc(openStores.order, func(k string) bool { return k == key })
+		openStores.order = append(openStores.order, key)
 		return h
 	}
 	delete(openStores.byPath, key)
