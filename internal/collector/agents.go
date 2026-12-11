@@ -1,6 +1,7 @@
 package collector
 
 import (
+	"slices"
 	"time"
 
 	"golang.org/x/text/unicode/norm"
@@ -49,7 +50,7 @@ func (c *Collector) forgetAgedAgentSkews(cutoff time.Time) {
 			front.at.After(cutoff) {
 			return
 		}
-		c.agentSkewOrder = c.agentSkewOrder[1:]
+		c.agentSkewOrder = slices.Delete(c.agentSkewOrder, 0, 1)
 		if live, ok := c.agentSkewLive[front.agent]; ok && live == front {
 			delete(c.agentSkews, front.agent)
 			delete(c.agentSkewLive, front.agent)

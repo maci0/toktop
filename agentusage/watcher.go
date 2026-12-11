@@ -975,6 +975,37 @@ func (w *Watcher) pruneSourceBase() {
 			delete(seen, s.id)
 		}
 	}
+	// The seen rows need their own cap pass: a session that started after
+	// attach is named by every read but never gets a baseline row, so
+	// gating the seen trim on the baseline still overrunning left one seen
+	// row per such session for the watcher's life. Seen is only an age
+	// order for the baseline cap, so releasing its stalest rows past the
+	// same cap loses nothing a baseline row still needs beyond that bound.
+	for _, seen := range w.sourceBaseSeen {
+		if len(seen) <= sourceBaseCap {
+			continue
+		}
+		type stale struct {
+			id string
+			at uint64
+		}
+		cut := make([]stale, 0, len(seen))
+		for id, at := range seen {
+			cut = append(cut, stale{id: id, at: at})
+		}
+		slices.SortFunc(cut, func(a, b stale) int { return cmp.Compare(a.at, b.at) })
+		for _, s := range cut[:len(cut)-sourceBaseCap] {
+			delete(seen, s.id)
+		}
+	}
+	// A store whose seen rows all aged out keeps no key either, or the
+	// outer map grows one entry per store ever named. An empty baseline
+	// map keeps its key instead: its presence is the adopted latch.
+	for path := range w.sourceBaseSeen {
+		if len(w.sourceBaseSeen[path]) == 0 {
+			delete(w.sourceBaseSeen, path)
+		}
+	}
 }
 
 // Poll reads whatever the transcripts have gained since the last read and

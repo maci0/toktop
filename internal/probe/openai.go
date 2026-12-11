@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -264,7 +265,7 @@ func rememberShape(base string, shape openaiShape) {
 		shapeMemoOrder = append(shapeMemoOrder, base)
 		for len(shapeMemoOrder) > shapeMemoMax {
 			victim := shapeMemoOrder[0]
-			shapeMemoOrder = shapeMemoOrder[1:]
+			shapeMemoOrder = slices.Delete(shapeMemoOrder, 0, 1)
 			delete(shapeMemo, victim)
 		}
 	}

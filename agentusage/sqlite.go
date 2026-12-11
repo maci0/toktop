@@ -172,7 +172,7 @@ func openStore(path string) (*storeHandle, error) {
 	openStores.order = append(openStores.order, key)
 	for len(openStores.order) > maxOpenStores {
 		victim := openStores.order[0]
-		openStores.order = openStores.order[1:]
+		openStores.order = slices.Delete(openStores.order, 0, 1)
 		if h, ok := openStores.byPath[victim]; ok {
 			delete(openStores.byPath, victim)
 			dropStoreLocked(h)

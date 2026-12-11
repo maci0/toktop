@@ -337,7 +337,7 @@ func appendSorted[T any](s []T, item T, max int, cmp func(a, b T) int, same func
 		s[i] = last
 	}
 	if len(s) > max {
-		return s[len(s)-max:]
+		return slices.Delete(s, 0, len(s)-max)
 	}
 	return s
 }

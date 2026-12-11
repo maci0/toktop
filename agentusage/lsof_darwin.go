@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"sync"
 
 	"github.com/maci0/toktop/internal/core"
@@ -64,7 +65,7 @@ func auditLsofFailure(op string, err error) {
 	lsofAuditState.order = append(lsofAuditState.order, key)
 	for len(lsofAuditState.order) > maxLsofAudits {
 		delete(lsofAuditState.failed, lsofAuditState.order[0])
-		lsofAuditState.order = lsofAuditState.order[1:]
+		lsofAuditState.order = slices.Delete(lsofAuditState.order, 0, 1)
 	}
 	lsofAuditState.Unlock()
 	auditLogger().Warn("agent usage: lsof probe failed; peer and working-directory attribution is unknown until it runs again",

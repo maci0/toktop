@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/maci0/toktop/internal/core"
@@ -112,7 +113,7 @@ func auditIndexRead(path string, err error) {
 	indexReadState.order = append(indexReadState.order, path)
 	for len(indexReadState.order) > maxIndexReads {
 		delete(indexReadState.failed, indexReadState.order[0])
-		indexReadState.order = indexReadState.order[1:]
+		indexReadState.order = slices.Delete(indexReadState.order, 0, 1)
 	}
 	indexReadState.Unlock()
 	auditLogger().Warn("agent usage attribution file unreadable; sessions it names are not counted until it reads again",

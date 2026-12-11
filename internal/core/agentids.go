@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"slices"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -141,7 +142,7 @@ func (l *AgentIDLedger) forget(cutoff time.Time) {
 		if len(l.order) <= AgentIDLedgerMax && l.ids[front.id].Equal(front.at) && front.at.Sub(cutoff) > 0 {
 			return
 		}
-		l.order = l.order[1:]
+		l.order = slices.Delete(l.order, 0, 1)
 		if at, ok := l.ids[front.id]; ok && at.Equal(front.at) {
 			delete(l.ids, front.id)
 		}
