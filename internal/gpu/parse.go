@@ -66,7 +66,7 @@ func ParseNvidiaSMI(b []byte) []core.GPUDevice {
 			MemUsed:  mibBytes(flexF(tail[1])),
 			MemTotal: mibBytes(flexF(tail[2])),
 			UtilPct:  core.SatPct(flexF(tail[3])),
-			PowerW:   flexF(tail[4]),
+			PowerW:   core.SatPower(flexF(tail[4])),
 			Driver:   core.ModelName(driver),
 		})
 	}
@@ -225,7 +225,7 @@ func parseXpuMetrics(b []byte, index int) (core.GPUDevice, bool) {
 		case strings.Contains(lk, "memory_size"), strings.Contains(lk, "memory_total"):
 			d.MemTotal = core.SatUint(flexAny(val))
 		case lk == "gpu_power":
-			d.PowerW = flexAny(val)
+			d.PowerW = core.SatPower(flexAny(val))
 		}
 	}
 	return d, true

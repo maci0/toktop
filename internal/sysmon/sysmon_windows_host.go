@@ -4,6 +4,7 @@ package sysmon
 
 import (
 	"fmt"
+	"math"
 	"time"
 	"unsafe"
 
@@ -48,5 +49,19 @@ func windowsVersion() string {
 
 func tickUptime() time.Duration {
 	r1, _, _ := kernel32Tick.Call()
-	return time.Duration(r1) * time.Millisecond
+	return durationFromTicksMs(uint64(r1))
+}
+
+// durationFromTicksMs converts a GetTickCount64 millisecond count to a
+// Duration, saturating at MaxInt64 the way durationFromSecs does for
+// /proc/uptime: the product wraps negative past ~292 years of milliseconds
+// (and, on an implausible tick value near MaxUint64, lands on a small
+// negative duration), which would render as a negative host uptime where
+// every other platform saturates.
+func durationFromTicksMs(ms uint64) time.Duration {
+	const maxMs = uint64(math.MaxInt64 / int64(time.Millisecond))
+	if ms >= maxMs {
+		return time.Duration(math.MaxInt64)
+	}
+	return time.Duration(ms) * time.Millisecond
 }

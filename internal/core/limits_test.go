@@ -272,3 +272,30 @@ func TestVendorConstantsAreThePinnedSet(t *testing.T) {
 		}
 	}
 }
+
+func TestUsedPctClampsOverTotal(t *testing.T) {
+	for _, tc := range []struct{ used, total, want uint64 }{
+		{0, 100, 0},
+		{50, 100, 50},
+		{100, 100, 100},
+		{250, 100, 100},
+		{math.MaxUint64, 1, 100},
+		{5, 0, 0},
+	} {
+		if got := UsedPct(tc.used, tc.total); got != float64(tc.want) {
+			t.Errorf("UsedPct(%d, %d) = %v, want %v", tc.used, tc.total, got, tc.want)
+		}
+	}
+}
+
+func TestSatPowerBoundsVendorReadings(t *testing.T) {
+	for _, tc := range []struct{ in, want float64 }{
+		{0, 0}, {310, 310}, {MaxSanePowerW, MaxSanePowerW},
+		{1e6, MaxSanePowerW}, {1e300, MaxSanePowerW},
+		{-5, 0}, {math.NaN(), 0}, {math.Inf(1), 0}, {math.Inf(-1), 0},
+	} {
+		if got := SatPower(tc.in); got != tc.want {
+			t.Errorf("SatPower(%v) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}

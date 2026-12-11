@@ -123,11 +123,15 @@ func satAddPos(a, b int64) int64 {
 // total against zero in a different place; one helper keeps the rounding
 // (a plain float division, truncated only by the caller's formatting) and
 // the zero-total rule in one place.
+//
+// The result is clamped to 0..100: a corrupt used > total (a saturating
+// byte conversion, a wrapped vendor count) must not render as "250%" beside
+// a full bar, the same rule SatPct applies at the vendor boundary.
 func UsedPct(used, total uint64) float64 {
 	if total == 0 {
 		return 0
 	}
-	return float64(used) / float64(total) * 100
+	return SatPct(float64(used) / float64(total) * 100)
 }
 
 // SatAddSpan sums two model-time spans saturating at MaxEventSpan rather
@@ -180,4 +184,23 @@ func ClampPct(v float64) float64 {
 		return 0
 	}
 	return min(v, clampPctMax)
+}
+
+// MaxSanePowerW is the largest plausible GPU board power, in watts: no
+// shipping accelerator draws more than a few kilowatts, and a vendor parser
+// that yields 1e300 has no measurement to report. PowerW is a float64 with
+// no documented range (unlike UtilPct's 0..100), so flexF/posFinite admit
+// any finite positive value; that value then reaches fmtDec, whose 'f'
+// rendering of 1e300 is a ~300-digit string, and the JSON report verbatim.
+const MaxSanePowerW = 100_000
+
+// SatPower clamps a vendor power reading into [0, MaxSanePowerW], collapsing
+// NaN, negatives and +Inf to zero the way posFinite does, so a corrupt or
+// absent reading stays absent rather than saturating to a plausible board
+// draw the hardware never reported.
+func SatPower(v float64) float64 {
+	if !(v > 0) || math.IsInf(v, 0) {
+		return 0
+	}
+	return min(v, MaxSanePowerW)
 }

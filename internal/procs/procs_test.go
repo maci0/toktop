@@ -855,3 +855,20 @@ func TestProcsLinuxCmdlineNameIsValidUTF8(t *testing.T) {
 		t.Fatalf("baseName kept ill-formed bytes: %q", got)
 	}
 }
+
+func TestSnapshotClampsPsCPUPercent(t *testing.T) {
+	orig := platformList
+	t.Cleanup(func() { platformList = orig })
+	platformList = func() ([]raw, error) {
+		return []raw{annotateRaw(raw{pid: 1, name: "ollama", args: []string{"ollama", "serve"}, cpuPercent: 1e300})}, nil
+	}
+	s := NewSampler()
+	s.refreshMin = 0
+	got := s.SnapshotAt(time.Unix(1_000, 0))
+	if len(got) != 1 {
+		t.Fatalf("snapshot = %+v, want one process", got)
+	}
+	if got[0].CPUPct != 100*1024 {
+		t.Fatalf("CPUPct = %v, want the ClampPct ceiling, not the raw ps value", got[0].CPUPct)
+	}
+}

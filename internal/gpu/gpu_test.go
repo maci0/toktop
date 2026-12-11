@@ -685,3 +685,13 @@ func TestCappedOutputHoldsUnderCap(t *testing.T) {
 		t.Fatalf("buffer = %q, want %q", c.Bytes(), want)
 	}
 }
+
+func TestParseNvidiaSMISaturatesAbsurdPower(t *testing.T) {
+	devs := ParseNvidiaSMI([]byte("0, GPU, 55, 100, 200, 50, 1e300, 550.54.14\n"))
+	if len(devs) != 1 {
+		t.Fatalf("devices = %d", len(devs))
+	}
+	if devs[0].PowerW != core.MaxSanePowerW {
+		t.Errorf("PowerW = %v, want saturated at %v", devs[0].PowerW, float64(core.MaxSanePowerW))
+	}
+}

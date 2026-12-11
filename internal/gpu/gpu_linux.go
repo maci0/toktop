@@ -132,7 +132,7 @@ func scanAmdHwmon(hwmonDir string, d *core.GPUDevice) {
 		}
 		if b, err := os.ReadFile(filepath.Join(h, "power1_average")); err == nil {
 			if uw := flexF(string(b)); uw > 0 {
-				d.PowerW = uw / 1e6 // microwatts -> watts
+				d.PowerW = core.SatPower(uw / 1e6) // microwatts -> watts
 			}
 		}
 	}

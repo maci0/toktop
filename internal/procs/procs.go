@@ -289,7 +289,12 @@ func (s *Sampler) SnapshotAt(now time.Time) []Info {
 		pticks, tracked := s.prev[r.pid]
 		switch {
 		case r.cpuPercent > 0:
-			info.CPUPct = r.cpuPercent
+			// ClampPct, as the tick-delta arm below: cpuPercent arrives from
+			// ps(1) on Darwin, whose %cpu column is a lifetime average a
+			// hostile or corrupt row can state as 1e300. Unclamped it
+			// reaches fmtPct verbatim ("1000...%") where the Linux delta
+			// against the same display is capped.
+			info.CPUPct = core.ClampPct(r.cpuPercent)
 		case dt > 0:
 			if tracked && r.ticks >= pticks {
 				info.CPUPct = core.ClampPct(float64(r.ticks-pticks) / clkTck / dt * 100)
