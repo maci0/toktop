@@ -93,6 +93,40 @@ func TestProbeCmp(t *testing.T) {
 	}
 }
 
+// SameProbe is the dedup predicate AppendUniqueSorted trusts for the live
+// probe ring: the slot (At, Addr, Model) alone names a probe, so a replay
+// carrying a different reading (or error) is still the same slot and must
+// replace, while any identity field differing is a different probe. The
+// collector replay test exercises it through RecordProbe; this pins the
+// predicate itself, including that TokPS/OK/Err/Tokens/RetryAfter never
+// split a slot.
+func TestSameProbeIsSlotIdentityOnly(t *testing.T) {
+	t0 := time.Unix(1_700_000_000, 0).UTC()
+	base := ProbeSample{At: t0, Addr: "http://127.0.0.1:11434", Model: "llama3", OK: true, TokPS: 42, Tokens: 100}
+	replay := ProbeSample{At: t0, Addr: "http://127.0.0.1:11434", Model: "llama3", OK: false, Err: "timeout", TokPS: 0, Tokens: 0, RetryAfter: time.Second}
+	if !SameProbe(base, replay) {
+		t.Errorf("SameProbe(base, replay with a different reading) = false, want true: the reading must not split the slot")
+	}
+	if !SameProbe(base, base) {
+		t.Error("SameProbe(base, base) = false, want true")
+	}
+	for name, other := range map[string]ProbeSample{
+		"different instant": {At: t0.Add(time.Second), Addr: base.Addr, Model: base.Model},
+		"different addr":    {At: t0, Addr: "http://127.0.0.1:8000", Model: base.Model},
+		"different model":   {At: t0, Addr: base.Addr, Model: "other"},
+	} {
+		if SameProbe(base, other) {
+			t.Errorf("SameProbe(base, %s) = true, want false", name)
+		}
+	}
+	// NFC and NFD spellings of the slot are one slot, matching ProbeCmp.
+	nfc := ProbeSample{At: t0, Addr: "http://caf\u00e9:11434", Model: "mod\u00e8le"}
+	nfd := ProbeSample{At: t0, Addr: "http://cafe\u0301:11434", Model: "mode\u0300le"}
+	if !SameProbe(nfc, nfd) {
+		t.Error("SameProbe(NFC slot, NFD slot) = false, want true")
+	}
+}
+
 func TestAppendSorted(t *testing.T) {
 	intCmp := cmp.Compare[int]
 	var s []int

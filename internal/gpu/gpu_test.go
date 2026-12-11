@@ -49,6 +49,28 @@ func TestParseNvidiaSMI(t *testing.T) {
 	}
 }
 
+// RocmArgs is consumed twice: the local sampler passes it to the resolved
+// rocm-smi path and the remote stats script splices it into a shell string.
+// Pinning the exact list keeps the two from drifting: an edited, dropped or
+// reordered flag is a silent zero-reading (no parse error), and the returned
+// slice must be a fresh copy so a caller cannot reorder it for the next one.
+func TestRocmArgsIsThePinnedList(t *testing.T) {
+	want := []string{"--showtemp", "--showusemem", "--showmeminfo", "vram", "--showuse", "--json"}
+	got := RocmArgs()
+	if len(got) != len(want) {
+		t.Fatalf("RocmArgs() = %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("RocmArgs()[%d] = %q, want %q; full list %q", i, got[i], want[i], got)
+		}
+	}
+	got[0] = "MUTATED"
+	if again := RocmArgs(); again[0] == "MUTATED" {
+		t.Errorf("RocmArgs() returned a shared slice: mutating one result changed the next (%q)", again)
+	}
+}
+
 const rocmJSON = `{
   "card0": {
     "Temperature (Sensor edge) (C)": "52.0",

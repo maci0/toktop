@@ -305,6 +305,40 @@ func TestDiscoverBasesParallelKeepsOrder(t *testing.T) {
 	}
 }
 
+// IdentifyAll is the exported concurrent fan-out the remote attach path
+// calls: kinds must come back in input order, one per base, "" for a base
+// nothing recognizes, and an empty input must stay empty. discoverBases
+// was pinned through its own helper; this pins the exported entry point
+// attach.go actually calls, with more than one identifiable kind so a
+// dropped or permuted index assignment cannot hide behind a single hit.
+func TestIdentifyAllReturnsKindsInInputOrder(t *testing.T) {
+	engine, plain := sglangAndPlainURLs(t)
+
+	ollamaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/ps" {
+			w.Write([]byte(`{"models":[{"name":"llama3"}]}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(ollamaSrv.Close)
+
+	bases := []string{plain, engine, ollamaSrv.URL, plain}
+	got := IdentifyAll(context.Background(), bases)
+	want := []string{"", core.KindSGLang, core.KindOllama, ""}
+	if len(got) != len(want) {
+		t.Fatalf("IdentifyAll(%d bases) returned %d kinds, want %d: %q", len(bases), len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("IdentifyAll()[%d] (base %s) = %q, want %q; full result %q", i, bases[i], got[i], want[i], got)
+		}
+	}
+	if empty := IdentifyAll(context.Background(), nil); len(empty) != 0 {
+		t.Errorf("IdentifyAll(nil) = %q, want empty", empty)
+	}
+}
+
 func TestIdentifyOmniRoute401(t *testing.T) {
 	kind := httptestKind(t, map[string]fakeRoute{
 		"/v1/models": {http.StatusUnauthorized, `{"error":"unauthorized"}`},

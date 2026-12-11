@@ -101,6 +101,98 @@ func TestMulSatU64(t *testing.T) {
 	}
 }
 
+// UsedPct is the division both the SYS strip and the plain report render:
+// a zero total is "no reading", not a division by zero, and the result is a
+// plain percentage (used>total reads over 100, the caller formats it).
+func TestUsedPct(t *testing.T) {
+	for _, tc := range []struct {
+		used, total uint64
+		want        float64
+	}{
+		{0, 0, 0},
+		{5, 0, 0}, // no denominator: 0, never +Inf
+		{0, 100, 0},
+		{1, 4, 25},
+		{3, 4, 75},
+		{4, 4, 100},
+		{5, 4, 125}, // over-full reads over 100; no clamp lives here
+		{1, 3, float64(1) / float64(3) * 100},
+	} {
+		if got := UsedPct(tc.used, tc.total); got != tc.want {
+			t.Errorf("UsedPct(%d, %d) = %v, want %v", tc.used, tc.total, got, tc.want)
+		}
+	}
+}
+
+// Clamp01 is the fraction rule the sparkline and heat paths share: NaN and
+// everything non-positive collapse to 0, anything above 1 to 1. Before the
+// NaN guard a NaN factor indexed the 256-entry linearChannel table out of
+// bounds (see TestFadeClampsFactorToUnitRange in internal/ui).
+func TestClamp01(t *testing.T) {
+	for _, tc := range []struct{ in, want float64 }{
+		{math.NaN(), 0},
+		{math.Inf(-1), 0},
+		{-0.5, 0},
+		{0, 0},
+		{0.25, 0.25},
+		{1, 1},
+		{1.5, 1},
+		{math.Inf(1), 1},
+	} {
+		if got := Clamp01(tc.in); got != tc.want {
+			t.Errorf("Clamp01(%v) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
+// ClampFloat is the demo's bounded-jitter helper and deliberately imposes
+// no NaN rule (its doc says so): min/max propagate the other operand, so a
+// NaN input survives as NaN for the caller that fed simulated values to
+// decide. Pinning that here keeps a future "helpful" NaN-to-zero edit from
+// silently changing the demo's contract.
+func TestClampFloat(t *testing.T) {
+	for _, tc := range []struct{ in, lo, hi, want float64 }{
+		{-1, 0, 10, 0},
+		{0, 0, 10, 0},
+		{5, 0, 10, 5},
+		{10, 0, 10, 10},
+		{11, 0, 10, 10},
+		{50, 20, 95, 50},
+		{1, 20, 95, 20},
+		{100, 20, 95, 95},
+		{math.Inf(1), 0, 10, 10},
+		{math.Inf(-1), 0, 10, 0},
+	} {
+		if got := ClampFloat(tc.in, tc.lo, tc.hi); got != tc.want {
+			t.Errorf("ClampFloat(%v, %v, %v) = %v, want %v", tc.in, tc.lo, tc.hi, got, tc.want)
+		}
+	}
+	if got := ClampFloat(math.NaN(), 0, 10); !math.IsNaN(got) {
+		t.Errorf("ClampFloat(NaN, 0, 10) = %v, want NaN (no NaN rule by design)", got)
+	}
+}
+
+// ClampPct bounds a derived CPU percentage in core itself; the procs
+// package tests its own call site, but the NaN/negative collapse and the
+// 100-core ceiling belong to this helper's contract.
+func TestClampPct(t *testing.T) {
+	for _, tc := range []struct{ in, want float64 }{
+		{math.NaN(), 0},
+		{math.Inf(-1), 0},
+		{-1, 0},
+		{0, 0},
+		{55.5, 55.5},
+		{100 * 1024, 100 * 1024},
+		{100*1024 + 1, 100 * 1024},
+		{math.Inf(1), 100 * 1024},
+		{1e300, 100 * 1024},
+	} {
+		if got := ClampPct(tc.in); got != tc.want {
+			t.Errorf("ClampPct(%v) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestContainsAny(t *testing.T) {
 	if !ContainsAny("vllm:requests_running", "running", "waiting") {
 		t.Error("matching substring not found")

@@ -2799,8 +2799,12 @@ func TestPausedModelReceivesManualProbeResult(t *testing.T) {
 	if !m.probeReq.IsZero() {
 		t.Error("probeReq was not cleared on probe result arrival while paused")
 	}
-	if len(m.snap.Probes) == 0 {
-		t.Error("probe sample was discarded while paused")
+	if len(m.snap.Probes) != 1 {
+		t.Fatalf("probes while paused = %+v, want the one delivered sample", m.snap.Probes)
+	}
+	p := m.snap.Probes[0]
+	if !p.OK || p.Model != "llama3" || p.TokPS != 50.0 {
+		t.Errorf("probe sample while paused = %+v, want the delivered llama3 sample at 50 tok/s", p)
 	}
 }
 
