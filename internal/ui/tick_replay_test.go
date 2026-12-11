@@ -124,7 +124,25 @@ func TestDemoStampsIgnoreProcessZone(t *testing.T) {
 	if want := origin.Format("15:04:05"); !strings.Contains(plain, want) {
 		t.Fatalf("demo plain feed does not read %s in the timeline zone:\n%s", want, plain)
 	}
+	// A caller-driven (SetNow) timeline that is not a demo run is simulated
+	// too: the drawn frame already keeps its stamps' zone via simClock, so
+	// the plain report and a one-shot StaticFrame must agree. PlainTextFrame
+	// reads Config alone, so the seam has to travel there (Simulated/Now):
+	// a stamp localized here replays differently in every process zone.
+	simPlain := PlainTextFrame(Config{Version: "t", Simulated: true}, snap)
+	if want := origin.Format("15:04:05"); !strings.Contains(simPlain, want) {
+		t.Fatalf("simulated plain feed does not read %s in the timeline zone:\n%s", want, simPlain)
+	}
+	simStatic := strip(StaticFrame(Config{Version: "t", Simulated: true, Now: func() time.Time { return origin }}, snap, 110, 36))
+	if want := origin.Format("15:04:05"); !strings.Contains(simStatic, want) {
+		t.Fatalf("simulated one-shot frame does not read %s in the timeline zone:\n%s", want, simStatic)
+	}
+	// The live plain frame beside it keeps the viewer's zone.
 	if origin.Format("15:04:05") != origin.Local().Format("15:04:05") {
+		livePlain := PlainTextFrame(Config{Version: "t"}, snap)
+		if want := origin.Local().Format("15:04:05"); !strings.Contains(livePlain, want) {
+			t.Fatalf("live plain feed does not read %s in the viewer zone:\n%s", want, livePlain)
+		}
 		liveOut := render(Config{Version: "t"})
 		if want := origin.Local().Format("15:04:05"); !strings.Contains(liveOut, want) {
 			t.Fatalf("live header does not read %s in the viewer zone:\n%s", want, liveOut)

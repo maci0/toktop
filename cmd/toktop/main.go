@@ -528,6 +528,12 @@ func runMain() int {
 	if demoSrc != nil {
 		cfg.DemoSeed = demoSrc.Seed()
 		cfg.DemoOrigin = origin
+		// The one-shot and plain renderers read Config alone, with no Model
+		// to carry SetNow: without this seam their feed stamps localized to
+		// the process zone, so a --once --demo capture replayed in another
+		// zone diverged byte-for-byte from the run that produced it.
+		cfg.Simulated = true
+		cfg.Now = demoSrc.Now
 	}
 
 	if f.once {

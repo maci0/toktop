@@ -456,7 +456,7 @@ func writeFeedPlain(b *strings.Builder, s core.Snapshot, cfg Config, rates []cor
 			kind = "event"
 		}
 		fmt.Fprintf(b, "%s %s %s model %s prompt %s output %s",
-			displayTime(ev.At, cfg.Demo).Format("15:04:05"), kind,
+			displayTime(ev.At, cfg.Demo || cfg.Simulated || cfg.Now != nil).Format("15:04:05"), kind,
 			core.SingleLine(ev.Agent),
 			model,
 			fmtCount(ev.PromptTokens), fmtCount(ev.OutputTokens))

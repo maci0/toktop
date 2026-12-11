@@ -45,6 +45,17 @@ type Config struct {
 	// pattern dots" and reads the mid-row as interleaved column fragments, so
 	// the product's primary view has no accessible form without this.
 	Plain bool
+	// Simulated reports that this run's stamps come from a caller-driven
+	// timeline (SetNow / demo.Now), not the wall clock, so displayTime keeps
+	// each stamp's own zone. It is the Config-carried half of simClock: a
+	// --once or plain frame is rendered from Config alone, with no Model to
+	// carry SetNow, so without it the plain feed localized a simulated stamp
+	// and the same seed+origin drew different bytes in different zones.
+	Simulated bool
+	// Now overrides the clock for a one-shot frame (StaticFrame tick state):
+	// the instant StaticFrame seeds its header clock with when the snapshot
+	// carries no stamp. nil leaves it on DemoOrigin / wall time.
+	Now func() time.Time
 }
 
 // Model is the bubbletea dashboard: it holds the newest snapshot, the
@@ -137,7 +148,14 @@ func New(cfg Config, ch <-chan core.Snapshot) Model {
 	if !cfg.DemoOrigin.IsZero() {
 		now = cfg.DemoOrigin
 	}
-	return Model{cfg: cfg, ch: ch, chartCompressed: chartCompressedDefault, clock: now, tickAt: now}
+	if cfg.Now != nil {
+		now = cfg.Now()
+	}
+	m := Model{cfg: cfg, ch: ch, chartCompressed: chartCompressedDefault, clock: now, tickAt: now}
+	if cfg.Now != nil {
+		m.now = cfg.Now
+	}
+	return m
 }
 
 // SetNow overrides the clock a tick stamps the header with. A tick message
@@ -164,7 +182,7 @@ func (m Model) instant(tick time.Time) time.Time {
 // replay the run. A live run keeps the viewer's zone, under which feed
 // stamps from senders in other zones already read. See displayTime.
 func (m Model) simClock() bool {
-	return m.cfg.Demo || m.now != nil
+	return m.cfg.Demo || m.cfg.Simulated || m.cfg.Now != nil || m.now != nil
 }
 
 // displayTime is the zone the header and feed stamps are rendered in: the
