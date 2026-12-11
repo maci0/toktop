@@ -50,12 +50,31 @@ func SelectModel(models []core.ModelInfo) string {
 // an engine listing one cannot turn a probe into billed spend on a model
 // with no decode rate. Run enforces this too, so the skip holds even for a
 // caller that hands probe.Run an id no SelectModel ever vetted.
+//
+// Bare family ids ("bge", "e5", "gte") spell no separator, so the dashed
+// needles miss them: an engine serving only "bge" would otherwise be probed
+// on every wave, each a billed generation POST for a rate that cannot
+// exist. They are matched as whole leading tokens instead -- the id itself
+// or the token before the first -/_ separator -- so a generation model that
+// merely contains the letters ("bge" inside a longer word) is not skipped.
 func skipProbeModel(name string) bool {
 	n := core.FoldASCII(name)
-	for _, needle := range []string{"embed", "rerank", "bge-", "bge_", "e5-", "e5_", "gte-", "gte_", "voyage", "minilm"} {
+	for _, needle := range []string{"embed", "rerank", "bge-", "bge_", "e5-", "e5_", "gte-", "gte_", "voyage", "minilm", "mpnet", "whisper"} {
 		if strings.Contains(n, needle) {
 			return true
 		}
+	}
+	// Bare-family check: whole id, or first separator-delimited token.
+	head := n
+	for i := 0; i < len(n); i++ {
+		if n[i] == '-' || n[i] == '_' {
+			head = n[:i]
+			break
+		}
+	}
+	switch head {
+	case "bge", "e5", "gte":
+		return true
 	}
 	return false
 }

@@ -114,6 +114,7 @@ func TestRunRefusesEmbedModel(t *testing.T) {
 	for _, model := range []string{
 		"bge-m3", "bge-large-en-v1.5", "text-embedding-3-small", "e5-base-v2",
 		"gte-large", "voyage-3", "all-minilm-l6-v2", "m3e-reranker",
+		"bge", "e5", "gte", "paraphrase-multilingual-mpnet-base-v2", "whisper-large-v3",
 	} {
 		var n int
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

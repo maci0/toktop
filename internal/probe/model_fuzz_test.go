@@ -143,16 +143,29 @@ func FuzzSkipProbeModel(f *testing.F) {
 		// A needle spelled wholly in ASCII in the capped name must be
 		// caught: that is the billed-spend case the gate exists for.
 		folded := core.FoldASCII(capped)
-		for _, needle := range []string{"embed", "rerank", "bge-", "bge_", "e5-", "e5_", "gte-", "gte_", "voyage", "minilm"} {
+		for _, needle := range []string{"embed", "rerank", "bge-", "bge_", "e5-", "e5_", "gte-", "gte_", "voyage", "minilm", "mpnet", "whisper"} {
 			if strings.Contains(folded, needle) && !got {
 				t.Fatalf("skipProbeModel(%q) = false but folded name %q contains %q", capped, folded, needle)
 			}
 		}
+		// Bare family ids spell no separator: "bge" itself, or the token
+		// before the first separator, is the whole family name.
+		head := folded
+		for i := 0; i < len(folded); i++ {
+			if folded[i] == '-' || folded[i] == '_' {
+				head = folded[:i]
+				break
+			}
+		}
+		isBare := head == "bge" || head == "e5" || head == "gte"
+		if isBare && !got {
+			t.Fatalf("skipProbeModel(%q) = false but bare family head %q", capped, head)
+		}
 		// And the converse that the ASCII fold protects: a name with no
 		// ASCII needle must not be reported skipped merely because a
 		// Unicode fold would manufacture one.
-		hasASCII := false
-		for _, needle := range []string{"embed", "rerank", "bge-", "bge_", "e5-", "e5_", "gte-", "gte_", "voyage", "minilm"} {
+		hasASCII := isBare
+		for _, needle := range []string{"embed", "rerank", "bge-", "bge_", "e5-", "e5_", "gte-", "gte_", "voyage", "minilm", "mpnet", "whisper"} {
 			if strings.Contains(folded, needle) {
 				hasASCII = true
 			}
