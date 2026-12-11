@@ -676,13 +676,15 @@ func (s *Source) snapshot(now time.Time) core.Snapshot {
 
 // cloneSnapshot detaches a snapshot's slices and Sys so a cached copy cannot
 // be mutated through a returned one (and vice versa).
+func cloneDrivers(m map[string]string) map[string]string { return maps.Clone(m) }
+
 func cloneSnapshot(snap core.Snapshot) core.Snapshot {
 	out := snap
 	if snap.Sys != nil {
 		sys := *snap.Sys
 		sys.Temps = slices.Clone(sys.Temps)
 		sys.GPUs = slices.Clone(sys.GPUs)
-		sys.Drivers = maps.Clone(sys.Drivers)
+		sys.Drivers = cloneDrivers(sys.Drivers)
 		sys.NPUs = slices.Clone(sys.NPUs)
 		out.Sys = &sys
 	}

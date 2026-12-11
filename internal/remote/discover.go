@@ -262,9 +262,35 @@ func (c *Client) probeListeningE(ctx context.Context, ports []int) ([]int, error
 	results := make(chan result, len(candidates))
 	sem := make(chan struct{}, probeConcurrency)
 	var wg sync.WaitGroup
+	// collect is the one drain every exit goes through: join the spawned
+	// probers, then read what they found. results is buffered per
+	// candidate, so no prober blocks on the send while the caller waits.
+	collect := func() []int {
+		wg.Wait()
+		close(results)
+		var out []int
+		for r := range results {
+			out = append(out, r.port)
+		}
+		out = slices.Sorted(slices.Values(out))
+		return slices.Compact(out)
+	}
 	for _, p := range candidates {
+		// Acquire with the caller's context: a bare send parks the sweep
+		// (and, through Discover, the reconnect loop) on the in-flight
+		// dials. Those dials inherit the same ctx, so once it is done
+		// they fail fast — but a dial wedged despite its timeout would
+		// hold its slot and park every remaining candidate past any
+		// escape. On cancellation, abandon the unspawned candidates and
+		// join only what is already running, whose dials see the same
+		// done context and exit at once; the sweep reports what the
+		// completed probers found alongside the cancellation.
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			return collect(), ctx.Err()
+		}
 		wg.Add(1)
-		sem <- struct{}{}
 		go func(port int) {
 			defer wg.Done()
 			defer func() { <-sem }()
@@ -278,15 +304,7 @@ func (c *Client) probeListeningE(ctx context.Context, ports []int) ([]int, error
 			results <- result{port: port}
 		}(p)
 	}
-	wg.Wait()
-	close(results)
-	var out []int
-	for r := range results {
-		out = append(out, r.port)
-	}
-	out = slices.Sorted(slices.Values(out))
-	out = slices.Compact(out)
-	return out, nil
+	return collect(), nil
 }
 
 // isConnDead reports whether a direct-tcpip dial failed because the ssh
