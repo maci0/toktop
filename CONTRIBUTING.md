@@ -145,7 +145,14 @@ make test-pkg PKG=./agentusage TESTTAGS=sqlite
 make test-pkg PKG=./internal/ui RACE=0
 make test RACE=0
 make cover PKG=./internal/ui RACE=0   # one package; omit PKG for ./... as before
+make check-compile PKG=./internal/ui RACE=0   # compile only; installs nothing
 ```
+
+`make check-compile` is the compile-only step of the loop: it builds the
+binary and every test binary (both sqlite tag halves when `PKG` is unset)
+to a throwaway file it removes on exit, so no `./toktop` a person or script
+is running gets overwritten mid-check, and a clean tree gains no artifact.
+It runs no test; pair it with `test-pkg RACE=0` for one test's result.
 
 Only `internal/repogate`'s screenshot gate needs the Python env, so
 `test-pkg` (and `cover PKG=...`) builds it only for that package or `./...`;
@@ -184,7 +191,8 @@ make bench PKG=./agentusage    # both sqlite halves; TESTTAGS=sqlite is one
 `make check-benchmark-modes` fails if a benchmark or profile command in the
 Makefile or a workflow runs in an instrumented build or outside `make bench`,
 or if a `//go:build sqlite` test file sits outside the packages the sqlite
-half names (`SQLITE_PKGS` in the Makefile), so its tests run nowhere.
+half names (`SQLITE_PKGS` in the Makefile), so its tests run nowhere, or if
+a positive-sqlite source file or an unpaired `!sqlite` stub does the same.
 
 To see the dashboard render without an interactive terminal, keep the sized
 frame with `-o text`: a piped `--once` is JSON by default, so `--frames` and
@@ -278,6 +286,7 @@ in day-to-day work:
 | target | what it does |
 |---|---|
 | `make build` | host binary with version stamping |
+| `make check-compile` | compile-only edit-loop check: builds the binary and every test binary (both sqlite tag halves) to a throwaway file in `dist/` and removes it, installing nothing, so a running binary is never overwritten: `[PKG=./internal/ui] [RACE=0]` |
 | `make prereqs` | check GNU Make (>= 3.82), go, a C compiler, bun, uv, shellcheck, zsh, fish and the screenshot font against the pins, naming every gap at once |
 | `make demo` / `make run` | build, then launch |
 | `make test` | all tests, `-race -shuffle=on` (same flags as CI); `RACE=0` skips `-race` |

@@ -705,6 +705,37 @@ build: ## build the toktop binary for this host
 	@$(CHECK_VERSION)
 	CGO_ENABLED=0 $(GO) build $(GOTAGS) $(GO_BUILDFLAGS) -ldflags "$(LDFLAGS)" -o ./$(HOST_BINARY) $(CMD)
 
+# Compile-only check for the edit loop: compiles the module, both sqlite tag
+# halves, every test binary included, and installs nothing, so a running
+# toktop or a scripted snapshot is not overwritten mid-check and an empty
+# output directory stays empty. `go vet -n` would not do: vet prints the
+# compile commands and runs none of them. The binary goes to a throwaway file
+# under dist/ (removed on exit) rather than /dev/null, which `go build -o`
+# rejects on some platforms. RACE=0 is the fastest form that compiles and
+# runs one test (no -race, no -asan); the default keeps the race detector
+# the gates use, so an error only that mode hits is caught here rather than
+# in the next person's loop. PKG narrows it to one package and its tests.
+.PHONY: check-compile
+check-compile: ## compile packages and test binaries, both tag halves, installing nothing: [PKG=./internal/ui] [RACE=0]
+	@set -e; pkgs="$(or $(PKG),./...)"; \
+	mkdir -p $(DIST); \
+	tmp=$$(mktemp "$(DIST)/compile-check.XXXXXX"); \
+	trap 'rm -f "$$tmp" "$$tmp.test"' EXIT INT TERM; \
+	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) build -mod=readonly $(if $(PKG),-tags "$(strip $(TESTTAGS) $(ZONE_TAG))",$(GOTAGS)) -o "$$tmp" $(CMD); \
+	CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) vet -mod=readonly $(VET_TESTS) $(if $(PKG),-tags "$(strip $(TESTTAGS) $(ZONE_TAG))",$(GOTAGS_BARE)) $$pkgs; \
+	if [ -z "$(TESTTAGS)" ] && [ -z "$(PKG)" ]; then \
+		CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) vet -mod=readonly $(VET_TESTS) $(GOTAGS) $(SQLITE_PKGS); \
+	fi; \
+	for pkg in $$(CGO_ENABLED=0 $(GO) list -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" $$pkgs); do \
+		CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" $(race_flag)-c -o "$$tmp.test" "$$pkg"; \
+	done; \
+	if [ -z "$(TESTTAGS)" ] && [ -z "$(PKG)" ]; then \
+		for pkg in $$(CGO_ENABLED=0 $(GO) list -mod=readonly $(GOTAGS) $(SQLITE_PKGS)); do \
+			CGO_ENABLED=$(if $(filter 0,$(RACE)),0,1) $(GO) test -mod=readonly $(GOTAGS) $(race_flag)-c -o "$$tmp.test" "$$pkg"; \
+		done; \
+	fi; \
+	echo "make check-compile: compiled clean (nothing installed)"
+
 .PHONY: run
 run: build ## build, then run against local engines
 	./$(HOST_BINARY)
@@ -1479,7 +1510,7 @@ check-test-flags: ## fail if a Makefile go test line lost the zone tag, glued a 
 		echo "$$glued" >&2; \
 		exit 1; \
 	fi
-	@unshuffled=$$(awk '/^[[:space:]]*#/ || /awk/ { next } index($$0, "$$(GO) test") && !index($$0, "-list") && !index($$0, "-bench") && !index($$0, "-shuffle=on") { print "  Makefile:" FNR ": " $$0 }' $(MAKEFILE_LIST)); \
+	@unshuffled=$$(awk '/^[[:space:]]*#/ || /awk/ { next } index($$0, "$$(GO) test") && !index($$0, "-list") && !index($$0, "-bench") && !index($$0, "-c -o") && !index($$0, "-shuffle=on") { print "  Makefile:" FNR ": " $$0 }' $(MAKEFILE_LIST)); \
 	if [ -n "$$unshuffled" ]; then \
 		echo "make check-test-flags: these lines run tests without -shuffle=on, so an order-dependent test passes locally and fails under the shuffled order CI uses:" >&2; \
 		echo "$$unshuffled" >&2; \
@@ -1555,6 +1586,20 @@ check-benchmark-modes: ## fail if a benchmark/profile command in the Makefile or
 		echo "make check-benchmark-modes: these sqlite-tagged test files are outside $(SQLITE_PKGS), so no sqlite half of 'make test', vet or lint collects them and their tests run nowhere:" >&2; \
 		printf '%s\n' "$$orphan" >&2; \
 		echo "  add their package to SQLITE_PKGS above or move the tests into a package it names" >&2; \
+		exit 1; \
+	fi
+	@orphan_src=$$(grep -rl --include='*.go' -e '^//go:build sqlite' -e '^//go:build.*[^!]sqlite' . 2>/dev/null | grep -v '_test\.go$$' | while read -r f; do case "$$f" in ./agentusage/*|./internal/agentwatch/*) ;; *) printf '%s\n' "$$f" ;; esac; done); \
+	if [ -n "$$orphan_src" ]; then \
+		echo "make check-benchmark-modes: these positive-sqlite source files are outside $(SQLITE_PKGS), so no sqlite half of 'make test', vet or lint ever compiles them:" >&2; \
+		printf '%s\n' "$$orphan_src" >&2; \
+		echo "  add their package to SQLITE_PKGS above or move the file into a package it names" >&2; \
+		exit 1; \
+	fi
+	@orphan_off=$$(grep -rl --include='*.go' -e '^//go:build.*!sqlite' -e '^//go:build.*! sqlite' . 2>/dev/null | while read -r f; do d=$$(dirname "$$f"); if ! grep -rlq -e '^//go:build sqlite' -e '^//go:build.*[^!]sqlite' "$$d" 2>/dev/null; then printf '%s\n' "$$f"; fi; done); \
+	if [ -n "$$orphan_off" ]; then \
+		echo "make check-benchmark-modes: these !sqlite files have no positive sqlite counterpart in their directory, so there is no sqlite build they stub for (see agentusage/source_off.go beside source_sqlite.go):" >&2; \
+		printf '%s\n' "$$orphan_off" >&2; \
+		echo "  pair the stub with its sqlite file, or drop the tag" >&2; \
 		exit 1; \
 	fi
 

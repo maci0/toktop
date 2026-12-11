@@ -13,6 +13,14 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
+### Added
+
+- `make check-compile` compiles the binary and every test binary (both
+  sqlite tag halves) to a throwaway file it removes on exit, installing
+  nothing, so the edit loop can check a build without overwriting a running
+  `./toktop`; `PKG` narrows it to one package, `RACE=0` drops the detector
+  for the fastest compile-and-one-test form.
+
 ### Fixed
 
 - An automatic (`--probe`) wave whose generation a gateway refuses with
