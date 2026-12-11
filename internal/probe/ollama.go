@@ -2,7 +2,6 @@ package probe
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -71,7 +70,7 @@ func probeOllama(ctx context.Context, r Request, s *core.ProbeSample, idemKey st
 			break
 		}
 		frames++
-		line := bytes.TrimSpace(sc.Bytes())
+		line := trimStreamSpace(sc.Bytes())
 		if len(line) == 0 {
 			continue
 		}

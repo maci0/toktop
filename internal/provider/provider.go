@@ -405,7 +405,7 @@ func extractVersionField(body string) string {
 func parseProm(text string) map[string]float64 {
 	fam := map[string]float64{}
 	for line := range strings.SplitSeq(text, "\n") {
-		line = strings.TrimSpace(line)
+		line = trimSpaceByte(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -608,6 +608,22 @@ func pow10(n int) float64 {
 	return 1
 }
 
+// trimSpaceByte trims the ASCII whitespace a Prometheus exposition carries
+// (space, tab, CR, LF) by byte. strings.TrimSpace decodes runes at both
+// ends of every line -- thousands per scrape -- to reach the same tests;
+// an exposition line is ASCII apart from label values, whose edge bytes
+// are never this whitespace, so the cut matches on every byte the format
+// produces.
+func trimSpaceByte(s string) string {
+	for len(s) > 0 && (s[0] == ' ' || s[0] == '\t' || s[0] == '\r' || s[0] == '\n') {
+		s = s[1:]
+	}
+	for len(s) > 0 && (s[len(s)-1] == ' ' || s[len(s)-1] == '\t' || s[len(s)-1] == '\r' || s[len(s)-1] == '\n') {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
 // metricSeparator is the index of the space or tab between a metric's name
 // (with any label block) and its value: the first separator seen outside a
 // label block and outside a quoted label value. -1 when the line has none.
@@ -669,10 +685,19 @@ func metricSeparator(line string) int {
 	return -1
 }
 
-// firstOf2 is the index of the first byte of either kind in s, or -1.
+// firstOf2 is the index of the first byte of either kind in s, or -1. The
+// nearer of the two IndexByte searches wins, and the farther search is
+// bounded to the bytes before it by slicing: left unbounded, the second
+// search swept the rest of the line -- a quoted label's value, the metric
+// name after it, everything the first search had already passed -- for an
+// answer the slice had already ruled out. The slice costs nothing: it is
+// the same backing bytes with a shorter length.
 func firstOf2(s string, a, b byte) int {
 	ia := strings.IndexByte(s, a)
-	if ib := strings.IndexByte(s, b); ib >= 0 && (ia < 0 || ib < ia) {
+	if ia >= 0 {
+		s = s[:ia]
+	}
+	if ib := strings.IndexByte(s, b); ib >= 0 {
 		return ib
 	}
 	return ia
@@ -681,11 +706,10 @@ func firstOf2(s string, a, b byte) int {
 // firstOf3 is firstOf2 for three kinds.
 func firstOf3(s string, a, b, c byte) int {
 	if i := firstOf2(s, a, b); i >= 0 {
-		if ic := strings.IndexByte(s, c); ic >= 0 && ic < i {
+		if ic := strings.IndexByte(s[:i], c); ic >= 0 {
 			return ic
-		} else {
-			return i
 		}
+		return i
 	}
 	return strings.IndexByte(s, c)
 }

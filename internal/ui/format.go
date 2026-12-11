@@ -395,6 +395,19 @@ func humanBytesShort(b uint64) string {
 func plainWidth(s string) int {
 	w := 0
 	for i := 0; i < len(s); {
+		// Printable-ASCII run: one cell per byte, no per-byte width of a
+		// run. Most measured lines are ASCII outside their escapes and
+		// chart glyphs, and the inner loop decodes nothing. Any byte
+		// outside 0x20..0x7E (ESC, a control, a non-ASCII lead) stops the
+		// run and takes the general path below.
+		start := i
+		for i < len(s) && s[i] >= 0x20 && s[i] < 0x7f {
+			i++
+		}
+		if i > start {
+			w += i - start
+			continue
+		}
 		c := s[i]
 		if c == 0x1b {
 			next, ok := skipEscape(s, i+1)

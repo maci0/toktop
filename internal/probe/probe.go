@@ -106,6 +106,22 @@ const probeStreamMax = 128 << 10
 // held for the whole response.
 const probeBufInit = 4 << 10
 
+// trimStreamSpace trims the ASCII whitespace an SSE line carries (space,
+// tab, CR) by byte, for the per-frame trim both stream loops pay.
+// bytes.TrimSpace decodes a rune at each end of every frame to reach the
+// same tests; a frame's edge bytes are ASCII in every well-formed stream,
+// and a multi-byte edge has no ASCII whitespace there either way, so the
+// answer matches on the bytes these loops read.
+func trimStreamSpace(b []byte) []byte {
+	for len(b) > 0 && (b[0] == ' ' || b[0] == '\t' || b[0] == '\r') {
+		b = b[1:]
+	}
+	for len(b) > 0 && (b[len(b)-1] == ' ' || b[len(b)-1] == '\t' || b[len(b)-1] == '\r') {
+		b = b[:len(b)-1]
+	}
+	return b
+}
+
 const promptText = "Count from one to twenty as words."
 
 // retryAfterDefault is the floor for 429/503 backoff. A missing or tiny

@@ -51,7 +51,7 @@ func probeOpenAI(ctx context.Context, r Request, s *core.ProbeSample, idemKey st
 			break
 		}
 		frames++
-		line := bytes.TrimSpace(sc.Bytes())
+		line := trimStreamSpace(sc.Bytes())
 		payload, ok := openaiFrameBytes(line)
 		if !ok {
 			continue
@@ -461,12 +461,12 @@ func openaiFrame(line string) (payload string, ok bool) {
 
 // openaiFrameBytes is openaiFrame on the scanner's []byte: it slices the
 // line instead of copying it (sc.Text() then []byte(payload) copied every
-// frame twice before this). bytes.TrimSpace on the payload matches
-// strings.TrimSpace on the string form, including a line that is only
-// "data:" plus spaces, which yields no payload.
+// frame twice before this). trimStreamSpace on the payload matches
+// bytes.TrimSpace on the payload bytes an SSE frame carries, including a
+// line that is only "data:" plus spaces, which yields no payload.
 func openaiFrameBytes(line []byte) (payload []byte, ok bool) {
 	if bytes.HasPrefix(line, []byte("data:")) {
-		payload = bytes.TrimSpace(line[len("data:"):])
+		payload = trimStreamSpace(line[len("data:"):])
 	} else if len(line) > 0 && line[0] == '{' {
 		payload = line
 	} else {
