@@ -287,11 +287,10 @@ func TestAttachEnginesAddsWithoutTargets(t *testing.T) {
 func TestAttachEnginesRecordsLocalEngines(t *testing.T) {
 	srv := attachEngine(t, map[string]string{"/metrics": "sglang:gen_throughput 1\n"})
 	var lines bytes.Buffer
-	prev := attachLog
-	attachLog = func() *slog.Logger {
+	attachLogSwap.Set(func() *slog.Logger {
 		return slog.New(slog.NewTextHandler(&lines, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	}
-	t.Cleanup(func() { attachLog = prev })
+	})
+	t.Cleanup(func() { attachLogSwap.Set(nil) })
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"os/user"
@@ -27,10 +28,15 @@ import (
 // Running a command over it is session.go, and the forwarded local listeners
 // are forward.go.
 
-// audit builds the process logger for the lines this package writes. A var so
-// a test can point it at a handler it can read; no call site is on a per-token
-// or per-frame path, so building it per call costs nothing.
-var audit = logcfg.Logger
+// auditLog is the process logger for the lines this package writes; a test
+// swaps it for a handler it can read. The func value behind audit() is read
+// and written under the SwapLogger's mutex: a remote Client is polled and
+// kept alive from the collector's goroutines while a swap can come from
+// another, and a Go func value is two words, so an unguarded var there lets
+// a reader call a new code pointer against the old closure word.
+var auditLog = logcfg.NewSwapLogger(logcfg.Logger)
+
+func audit() *slog.Logger { return auditLog.Logger() }
 
 // runTimeout bounds one remote command (discovery or vitals poll). Var so
 // tests can shrink it, like bannerTimeout and the keepalive pacing below.

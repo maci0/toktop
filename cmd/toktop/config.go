@@ -6,6 +6,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
@@ -18,9 +19,13 @@ import (
 // line on stderr and as one record in the audit log. Both come from one
 // derivation in activeConfig, so the two cannot name different things.
 
-// configLog is where the startup config record goes. A var so a test can read
-// it, the same reason attach.go has attachLog.
-var configLog = logcfg.Logger
+// configLog is where the startup config record goes. A swap logger so a test
+// can read it, the same reason attach.go has attachLog: the func value is
+// read and written under the SwapLogger's mutex, never as a bare two-word
+// var raced by a goroutine still logging from startup.
+var configLogSwap = logcfg.NewSwapLogger(logcfg.Logger)
+
+func configLog() *slog.Logger { return configLogSwap.Logger() }
 
 // configFlag is one knob of the startup line: the name the audit record gives
 // it, the value it takes, and whether the stderr line prints it bare. A knob

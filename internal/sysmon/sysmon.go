@@ -6,6 +6,7 @@ package sysmon
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"math"
 	"strconv"
 	"strings"
@@ -70,9 +71,14 @@ func instant() time.Time {
 	return fn()
 }
 
-// audit builds the logger for the host-vitals lines. A var so a test can point
-// it at a handler it can read.
-var audit = logcfg.Logger
+// auditLog is the logger for the host-vitals lines; a test swaps it for a
+// handler it can read. The func value behind audit() is read and written
+// under the SwapLogger's mutex, for the reason procs documents: Sample runs
+// on the collector's poller goroutine while a swap can come from another,
+// and a Go func value is two words.
+var auditLog = logcfg.NewSwapLogger(logcfg.Logger)
+
+func audit() *slog.Logger { return auditLog.Logger() }
 
 // sourceRun tracks whether a required host-vitals read is failing, so the
 // audit log records the start of an outage once and its end once rather than a

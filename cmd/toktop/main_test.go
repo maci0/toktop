@@ -2318,18 +2318,17 @@ func TestValidateIngestAddr(t *testing.T) {
 // swapConfigLog points the config audit record at a buffer the test can read,
 // and returns the func that puts the process logger back.
 func swapConfigLog(w io.Writer) func() {
-	prev := configLog
-	configLog = func() *slog.Logger {
+	configLogSwap.Set(func() *slog.Logger {
 		return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	}
-	return func() { configLog = prev }
+	})
+	return func() { configLogSwap.Set(nil) }
 }
 
 func TestLogActiveConfig(t *testing.T) {
 	// The prose line is what these subtests read; the audit record is read
 	// only where a subtest asks for it, so the rest goes nowhere.
-	configLog = func() *slog.Logger { return slog.New(slog.DiscardHandler) }
-	t.Cleanup(func() { configLog = logcfg.Logger })
+	configLogSwap.Set(func() *slog.Logger { return slog.New(slog.DiscardHandler) })
+	t.Cleanup(func() { configLogSwap.Set(nil) })
 	isolateToktopEnv(t)
 	t.Setenv("OMNIROUTE_API_KEY", "")
 	t.Setenv("TOKTOP_BEARER", "")

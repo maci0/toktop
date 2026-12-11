@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os/exec"
 	"path/filepath"
 	"sync"
@@ -179,9 +180,14 @@ func xpuUsable(b []byte) error {
 	return nil
 }
 
-// audit builds the logger for the vendor-CLI lines. A var so a test can point
-// it at a handler it can read.
-var audit = logcfg.Logger
+// auditLog is the logger for the vendor-CLI lines; a test swaps it for a
+// handler it can read. The func value behind audit() is read and written
+// under the SwapLogger's mutex, for the reason procs documents: Sample runs
+// on the collector's poller goroutine while a swap can come from another,
+// and a Go func value is two words.
+var auditLog = logcfg.NewSwapLogger(logcfg.Logger)
+
+func audit() *slog.Logger { return auditLog.Logger() }
 
 // runState tracks whether a vendor CLI is currently failing, so the audit log
 // records the start of an outage once and its end once, rather than one line

@@ -5,6 +5,7 @@ package procs
 
 import (
 	"bytes"
+	"log/slog"
 	"os"
 	"slices"
 	"strconv"
@@ -123,11 +124,15 @@ type Sampler struct {
 	listFailedAt time.Time
 }
 
-// audit builds the process logger for the lines this package writes. A var so
-// a test can point it at a handler it can read; the only call sites are the
-// two listing-failure lines below, both on the throttled sweep, so building
-// it per call costs nothing.
-var audit = logcfg.Logger
+// auditLog is the process logger for the lines this package writes; a test
+// swaps it for a handler it can read. The func value behind audit() is read
+// and written under the SwapLogger's mutex: the sampler runs on the
+// collector's poller goroutine while a test (or a host) may swap the logger
+// from another, and a Go func value is two words, so an unguarded var there
+// lets a reader call a new code pointer against the old closure word.
+var auditLog = logcfg.NewSwapLogger(logcfg.Logger)
+
+func audit() *slog.Logger { return auditLog.Logger() }
 
 // NewSampler returns a Sampler with the platform's default refresh window.
 // A caller that lists processes more than once in a run should share one

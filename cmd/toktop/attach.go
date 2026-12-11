@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"slices"
@@ -24,8 +25,15 @@ import (
 // attachLog records what the run actually attached. Every line here has a
 // stderr twin the operator sees while the dashboard is up; the audit copy is
 // the one that outlives the alt screen and a closed terminal, which is the
-// only record of a target that silently stopped contributing.
-var attachLog = logcfg.Logger
+// only record of a target that silently stopped contributing. The func
+// value behind it is read and written under the SwapLogger's mutex: attach
+// runs remote dials on their own goroutines while a test (or a host) may
+// swap the logger from another, and a Go func value is two words, so an
+// unguarded var there lets a reader call a new code pointer against the
+// old closure word.
+var attachLogSwap = logcfg.NewSwapLogger(logcfg.Logger)
+
+func attachLog() *slog.Logger { return attachLogSwap.Logger() }
 
 // attachLocal adds one --add endpoint to providers. The bearer token rides
 // only to endpoints the operator named: discovery probes every well-known port

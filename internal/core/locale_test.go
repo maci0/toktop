@@ -2,6 +2,7 @@ package core
 
 import (
 	"slices"
+	"sync"
 	"testing"
 	"time"
 )
@@ -51,4 +52,32 @@ func TestSortRatesTieBreakUsesCollation(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("rate tie order = %q, want %q", got, want)
 	}
+}
+
+// Summarize is reached from more than one goroutine in a live run (the
+// dashboard render and a plain-text or JSON frame can summarize the same
+// feed concurrently), and the collator it tie-breaks rates with keeps
+// per-comparison iterator state. Concurrent compares must not race, and
+// must not scramble the order: run this under -race.
+func TestCompareNamesConcurrent(t *testing.T) {
+	t.Parallel()
+	names := []string{"zebra", "Éclair", "eclair", "Äpfel", "apple", "ßeta", "zoo", "Ångström", "claude", "alpha"}
+	want := slices.Clone(names)
+	slices.SortFunc(want, compareNames)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 500 {
+				got := slices.Clone(names)
+				slices.SortFunc(got, compareNames)
+				if !slices.Equal(got, want) {
+					t.Errorf("concurrent compareNames order = %q, want %q", got, want)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }

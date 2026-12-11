@@ -479,9 +479,8 @@ func TestSampleLinux(t *testing.T) {
 func TestReadProcAuditsOutageOnceAndRecovery(t *testing.T) {
 	var lines bytes.Buffer
 	lg := slog.New(slog.NewTextHandler(&lines, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	old := audit
-	audit = func() *slog.Logger { return lg }
-	defer func() { audit = old }()
+	auditLog.Set(func() *slog.Logger { return lg })
+	defer func() { auditLog.Set(nil) }()
 
 	missing := filepath.Join(t.TempDir(), "proc", "meminfo")
 	for range 3 {
@@ -521,9 +520,8 @@ func TestReadProcAuditsOutageOnceAndRecovery(t *testing.T) {
 func TestReadProcOutageIsNotNegativeAfterAClockStep(t *testing.T) {
 	var lines bytes.Buffer
 	lg := slog.New(slog.NewTextHandler(&lines, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	old := audit
-	audit = func() *slog.Logger { return lg }
-	defer func() { audit = old }()
+	auditLog.Set(func() *slog.Logger { return lg })
+	defer func() { auditLog.Set(nil) }()
 
 	now := time.Unix(1_700_000_000, 0).UTC()
 	SetNow(func() time.Time { return now })

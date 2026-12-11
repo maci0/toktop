@@ -516,11 +516,10 @@ func TestSnapshotErrorAuditedWhenNoCache(t *testing.T) {
 	t.Cleanup(func() { platformList = orig })
 
 	buf := &syncBuffer{}
-	oldAudit := audit
-	audit = func() *slog.Logger {
+	auditLog.Set(func() *slog.Logger {
 		return slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	}
-	t.Cleanup(func() { audit = oldAudit })
+	})
+	t.Cleanup(func() { auditLog.Set(nil) })
 
 	fail := errors.New("no PowerShell implementation present")
 	platformList = func() ([]raw, error) { return nil, fail }
@@ -581,11 +580,10 @@ func TestSnapshotErrorRecoveryAudited(t *testing.T) {
 	t.Cleanup(func() { platformList = orig })
 
 	buf := &syncBuffer{}
-	oldAudit := audit
-	audit = func() *slog.Logger {
+	auditLog.Set(func() *slog.Logger {
 		return slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	}
-	t.Cleanup(func() { audit = oldAudit })
+	})
+	t.Cleanup(func() { auditLog.Set(nil) })
 
 	start := time.Now()
 	platformList = func() ([]raw, error) { return nil, errors.New("no PowerShell") }

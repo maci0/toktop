@@ -46,11 +46,10 @@ func (s *syncBuffer) Reset() {
 func captureAudit(t *testing.T) *syncBuffer {
 	t.Helper()
 	buf := &syncBuffer{}
-	old := audit
-	audit = func() *slog.Logger {
+	auditLog.Set(func() *slog.Logger {
 		return slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	}
-	t.Cleanup(func() { audit = old })
+	})
+	t.Cleanup(func() { auditLog.Set(nil) })
 	return buf
 }
 

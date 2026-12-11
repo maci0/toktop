@@ -158,9 +158,8 @@ func TestRunAuditsOutageOnceAndRecovery(t *testing.T) {
 	}
 	var lines bytes.Buffer
 	lg := slog.New(slog.NewTextHandler(&lines, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	old := audit
-	audit = func() *slog.Logger { return lg }
-	defer func() { audit = old }()
+	auditLog.Set(func() *slog.Logger { return lg })
+	defer func() { auditLog.Set(nil) }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -205,9 +204,8 @@ func TestRunAuditsOutageOnceAndRecovery(t *testing.T) {
 func TestOutageLatchIsKeyedByToolName(t *testing.T) {
 	var lines bytes.Buffer
 	lg := slog.New(slog.NewTextHandler(&lines, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	old := audit
-	audit = func() *slog.Logger { return lg }
-	defer func() { audit = old }()
+	auditLog.Set(func() *slog.Logger { return lg })
+	defer func() { auditLog.Set(nil) }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -241,9 +239,8 @@ func TestOutageLatchIsKeyedByToolName(t *testing.T) {
 func TestOutageDownForIsNotNegativeAfterAClockStep(t *testing.T) {
 	var lines bytes.Buffer
 	lg := slog.New(slog.NewTextHandler(&lines, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	old := audit
-	audit = func() *slog.Logger { return lg }
-	t.Cleanup(func() { audit = old })
+	auditLog.Set(func() *slog.Logger { return lg })
+	t.Cleanup(func() { auditLog.Set(nil) })
 
 	now := time.Unix(1_700_000_000, 0).UTC()
 	SetNow(func() time.Time { return now })
@@ -274,9 +271,8 @@ func TestRunAuditsUnreadableOutput(t *testing.T) {
 	}
 	var lines bytes.Buffer
 	lg := slog.New(slog.NewTextHandler(&lines, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	old := audit
-	audit = func() *slog.Logger { return lg }
-	defer func() { audit = old }()
+	auditLog.Set(func() *slog.Logger { return lg })
+	defer func() { auditLog.Set(nil) }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

@@ -37,12 +37,23 @@ func LocaleEnvVars() []string {
 // LC_ALL, then LANG, as POSIX requires.
 func localeFallbackEnvVars() []string { return []string{"LC_ALL", "LANG"} }
 
-// agentCollator is built once, lazily, from the process locale. Collation
-// is per comparison dear, so the built collator is shared; it is safe for
-// concurrent use.
-var agentCollator = sync.OnceValue(func() *collate.Collator {
-	return collate.New(displayTag())
-})
+// agentCollatorPool hands out collators built once per pool slot from the
+// process locale. Collation is per comparison dear, so the locale is
+// resolved once and shared.
+//
+// A *collate.Collator is NOT safe for concurrent use: CompareString writes
+// into the two iterators the struct embeds (_iter), so two Summarize calls
+// racing on one shared collator interleave those writes and compare against
+// whichever input the other goroutine set last, scrambling the tie-break
+// order (proven under -race: colltab.Iter.SetInputString racing itself via
+// compareNames). The collator is therefore pooled: each compare takes a
+// collator out exclusively, compares, and returns it, so no two goroutines
+// ever touch one collator's iterators at once. Pooling keeps the expensive
+// table lookup in New amortized across comparisons while giving every
+// goroutine its own scratch iterators.
+var agentCollatorPool = sync.Pool{
+	New: func() any { return collate.New(displayTag()) },
+}
 
 var numericTagOnce = sync.OnceValue(func() language.Tag {
 	return displayTagFromEnvCategory("LC_NUMERIC")
@@ -94,8 +105,11 @@ func displayTagFromEnvLookup(category string, getenv func(string) string) langua
 // after "z". It is the tie-break sortRates uses, where the byte order it
 // replaced put every name outside ASCII behind "zebra".
 func compareNames(a, b string) int {
-	if c := agentCollator().CompareString(a, b); c != 0 {
-		return c
+	c := agentCollatorPool.Get().(*collate.Collator)
+	res := c.CompareString(a, b)
+	agentCollatorPool.Put(c)
+	if res != 0 {
+		return res
 	}
 	return strings.Compare(a, b)
 }
