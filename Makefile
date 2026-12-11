@@ -456,6 +456,16 @@ RACE    ?= 1
 # accepting the bare invocation, whose RACE=1 is only this default.
 RACE_FROM_CMDLINE := $(if $(filter command line,$(origin RACE)),1,)
 race_flag = $(if $(filter 0,$(RACE)),,-race )
+# Same command-line override, for GOFLAGS. The exports above clear it so an
+# ambient shell value cannot change an artifact, but a value spelled on the
+# make command line (`make bench GOFLAGS=-gcflags=all=-N\ -l`) overrides the
+# Makefile's assignment and reaches the go command, deoptimizing a benchmark
+# figure or an allocation-budget count while both read as shipped-mode. The
+# figure-taking targets (bench, test-alloc) refuse that spelling by origin,
+# the way test-alloc already refuses an explicit RACE=1; every other target
+# keeps accepting it, since a debugging loop may legitimately want it and no
+# figure rides on those runs.
+GOFLAGS_FROM_CMDLINE := $(if $(filter command line,$(origin GOFLAGS)),1,)
 # Lower bound for the targets that install the Python tool env
 # (`make scripts-check`, `make check-yaml`), read from the uv line of
 # .tool-versions. That file is what CI installs (setup-uv version-file), so one
@@ -856,6 +866,7 @@ ALLOC_BUDGET_PKGS := ./internal/ui/ ./internal/core/ ./internal/procs/ ./interna
 .PHONY: test-alloc
 test-alloc: ## run the allocation-budget tests on the shipped (uninstrumented) allocator
 	@if [ "$(RACE)" = "1" ] && [ -n "$(RACE_FROM_CMDLINE)" ]; then echo "make test-alloc: RACE=1 selects nothing here; the budgets assert on the uninstrumented allocator, so drop RACE (the -race run skips them)" >&2; exit 1; fi
+	@if [ -n "$(GOFLAGS_FROM_CMDLINE)" ]; then echo "make test-alloc: GOFLAGS on the make command line selects the build here and would move the counts off the shipped optimizer/allocator; drop GOFLAGS (the Makefile clears it so no ambient value reaches the budgets either)" >&2; exit 1; fi
 	@for name in TestStaticFrameAllocBudget TestSummarizeAllocBudget TestRedactAnyUserHomeCopiesOnceForAMatch TestFoldScratchReuseStopsAllocatingPerProcess TestReadSensorsCheaperThanAReadFilePerSensor; do \
 		grep -rq "func $$name(t \*testing\.T)" internal/ || { echo "make test-alloc: $$name is named here but no such test exists in internal/; a renamed budget test would drop out of the -run regexp and read as a pass with nothing asserted" >&2; exit 1; }; \
 	done; \
@@ -999,6 +1010,7 @@ endef
 .PHONY: bench
 bench: ## run benchmarks in the shipped (optimized, no -race) mode: [PKG=./...] [BENCH=Name] [BENCHTIME=1s] [BENCHMEM=1]
 	@if [ "$(RACE)" = "0" ]; then echo "make bench: RACE=0 selects nothing here; benchmarks always run uninstrumented (optimized), so drop RACE" >&2; exit 1; fi
+	@if [ -n "$(GOFLAGS_FROM_CMDLINE)" ]; then echo "make bench: GOFLAGS on the make command line selects the build here and can deoptimize or instrument the measured code (-gcflags, -race), so the figure would read against optimized runs as if it were the code slowing down; drop GOFLAGS (the Makefile clears it so no ambient value reaches the figure either)" >&2; exit 1; fi
 	@listed=$$($(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -list "$(or $(BENCH),.)" "$(or $(PKG),./...)" 2>/dev/null | grep -c '^Benchmark' || true); \
 	untagged_listed=$$listed; \
 	if [ -z "$(TESTTAGS)" ] && [ "$$listed" = "0" ]; then listed=$$($(GO) test -mod=readonly $(GOTAGS) -list "$(or $(BENCH),.)" "$(PKG)" 2>/dev/null | grep -c '^Benchmark' || true); fi; \
@@ -1043,6 +1055,7 @@ bench: ## run benchmarks in the shipped (optimized, no -race) mode: [PKG=./...] 
 
 .PHONY: cover
 cover: ## test coverage summary into dist/: [PKG=./internal/ui] [RACE=0] (default ./...)
+	@echo "make cover: coverage counts under $(if $(filter 0,$(RACE)),the uninstrumented build (RACE=0: the shipped-mode profile),the -race build (coverage attribution differs from the shipped build; run RACE=0 for shipped-mode numbers))"
 	@if [ -z "$(PKG)" ] || [ -n "$(NEEDS_SCRIPTS_ENV)" ]; then $(MAKE) --no-print-directory scripts-env; fi
 	@if [ "$(RACE)" != "0" ]; then $(call NEED_CC,go test -race,$(RACE_CC_HINT)); fi
 	mkdir -p $(DIST)
@@ -1514,25 +1527,25 @@ WF_SHELL_DIR := $(DIST)/workflow-shell
 # reports every line it was meant to skip.
 .PHONY: check-test-flags
 check-test-flags: ## fail if a Makefile go test line lost the zone tag, glued a flag onto it, split -tags, or dropped -shuffle=on
-	@untagged=$$(awk '/^[[:space:]]*#/ || /awk/ { next } index($$0, "$$(GO) test") && !index($$0, "$$(ZONE_TAG)") && !index($$0, "$$(GOTAGS") { print "  Makefile:" FNR ": " $$0 }' $(MAKEFILE_LIST)); \
+	@untagged=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } index($$0, "$$(GO) test") && !index($$0, "$$(ZONE_TAG)") && !index($$0, "$$(GOTAGS") { print "  Makefile:" FNR ": " $$0 }' $(MAKEFILE_LIST)); \
 	if [ -n "$$untagged" ]; then \
 		echo "make check-test-flags: these lines run go test without -tags $(ZONE_TAG), so they test a binary without the embedded zone database, which is the fallback the released binaries no longer have:" >&2; \
 		echo "$$untagged" >&2; \
 		exit 1; \
 	fi
-	@glued=$$(awk '/^[[:space:]]*#/ || /awk/ { next } index($$0, "$$(GO) test") { p = index($$0, "$$(race_flag)"); if (p > 1 && substr($$0, p - 1, 1) != " ") print "  Makefile:" FNR ": " $$0 }' $(MAKEFILE_LIST)); \
+	@glued=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } index($$0, "$$(GO) test") { p = index($$0, "$$(race_flag)"); if (p > 1 && substr($$0, p - 1, 1) != " ") print "  Makefile:" FNR ": " $$0 }' $(MAKEFILE_LIST)); \
 	if [ -n "$$glued" ]; then \
 		echo "make check-test-flags: these lines put \$$(race_flag) directly against the tag value, so RACE=0 joins them into one argument: the zone tag stops applying and -shuffle=on is dropped. Put a space between them:" >&2; \
 		echo "$$glued" >&2; \
 		exit 1; \
 	fi
-	@unshuffled=$$(awk '/^[[:space:]]*#/ || /awk/ { next } index($$0, "$$(GO) test") && !index($$0, "-list") && !index($$0, "-bench") && !index($$0, "-c -o") && !index($$0, "-shuffle=on") { print "  Makefile:" FNR ": " $$0 }' $(MAKEFILE_LIST)); \
+	@unshuffled=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } index($$0, "$$(GO) test") && !index($$0, "-list") && !index($$0, "-bench") && !index($$0, "-c -o") && !index($$0, "-shuffle=on") { print "  Makefile:" FNR ": " $$0 }' $(MAKEFILE_LIST)); \
 	if [ -n "$$unshuffled" ]; then \
 		echo "make check-test-flags: these lines run tests without -shuffle=on, so an order-dependent test passes locally and fails under the shuffled order CI uses:" >&2; \
 		echo "$$unshuffled" >&2; \
 		exit 1; \
 	fi
-	@split=$$(awk '/^[[:space:]]*#/ || /awk/ { next } index($$0, "$$(GO) test") { p = index($$0, "-tags $$"); if (p > 0 && substr($$0, p + 7, 1) ~ /^[A-Za-z_]$$/) print "  Makefile:" FNR ": " $$0 }' $(MAKEFILE_LIST)); \
+	@split=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } index($$0, "$$(GO) test") { p = index($$0, "-tags $$"); if (p > 0 && substr($$0, p + 7, 1) ~ /^[A-Za-z_]$$/) print "  Makefile:" FNR ": " $$0 }' $(MAKEFILE_LIST)); \
 	if [ -n "$$split" ]; then \
 		echo "make check-test-flags: these lines hand -tags an unquoted shell variable holding more than one tag, and the shell splits it: go takes the first word as the tag list and the rest as package patterns, the run fails with 'package <tag> is not in std', and the line it was meant to run is never reached:" >&2; \
 		echo "$$split" >&2; \
@@ -1588,14 +1601,14 @@ check-benchmark-modes: ## fail if a benchmark/profile command in the Makefile or
 		echo "make check-benchmark-modes: no workflow files matched .github/workflows/*.yml or *.yaml; the workflow half of this guard would compare nothing and pass, so refuse rather than read it as clean" >&2; \
 		exit 1; \
 	fi
-	@bad=$$(awk '/^[[:space:]]*#/ || /awk/ { next } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-blockprofile") || index($$0, "-mutexprofile") || index($$0, "-trace")) && (index($$0, "-race") || index($$0, "-asan") || index($$0, "race_flag") || index($$0, "-gcflags") || $$0 ~ /(^|[[:space:]])-msan([[:space:]=]|$$)/) { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
+	@bad=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-blockprofile") || index($$0, "-mutexprofile") || index($$0, "-trace")) && (index($$0, "-race") || index($$0, "-asan") || index($$0, "race_flag") || index($$0, "-gcflags") || $$0 ~ /(^|[[:space:]])-msan([[:space:]=]|$$)/) { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
 	if [ -n "$$bad" ]; then \
 		echo "make check-benchmark-modes: these commands take a timing or profile figure in an instrumented or unoptimized build (-race/-asan/-msan, or -gcflags disabling optimization/inlining), so the figure reads against optimized runs as if it were the code slowing down:" >&2; \
 		echo "$$bad" >&2; \
 		echo "  take the figure with 'make bench' (optimized, no -race, no -gcflags), which is the only bench line this tree allows" >&2; \
 		exit 1; \
 	fi
-	@stray=$$(awk '/^[[:space:]]*#/ || /awk/ { next } /^bench:/ { inbench=1; next } inbench && /^[a-zA-Z_][a-zA-Z0-9_.-]*:/ && $$0 !~ /^\t/ { inbench=0 } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-blockprofile") || index($$0, "-mutexprofile") || index($$0, "-trace")) && !inbench { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
+	@stray=$$(awk '/^[[:space:]]*#/ { next } { s=index($$0, "awk '\''/^"); if (s > 0) { t=substr($$0, s); if (index(t, "go test") || index(t, "$$(GO) test")) next } } /^bench:/ { inbench=1; next } inbench && /^[a-zA-Z_][a-zA-Z0-9_.-]*:/ && $$0 !~ /^\t/ { inbench=0 } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-blockprofile") || index($$0, "-mutexprofile") || index($$0, "-trace")) && !inbench { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
 	if [ -n "$$stray" ]; then \
 		echo "make check-benchmark-modes: these -bench/profile lines take figures outside 'make bench', so nothing checks the regexp matched a benchmark before the run measured nothing (or the profile against the shipped build):" >&2; \
 		echo "$$stray" >&2; \

@@ -20,8 +20,27 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   nothing, so the edit loop can check a build without overwriting a running
   `./toktop`; `PKG` narrows it to one package, `RACE=0` drops the detector
   for the fastest compile-and-one-test form.
+- `--no-color` strips terminal styling for one run, the flag form of
+  `NO_COLOR=1` (a `--no-color=false` leaves the environment's answer
+  standing); it is declared in `--help`, the README flag table, and
+  `toktop schema`. It is a no-op on the plain and JSON reports, which
+  paint no colour either way. The `schema` document remains CLI Spec
+  `0.3`; adding the flag is additive, so no consumer change is needed.
+- `toktop help`'s usage line now lists every topic it accepts
+  (`snapshot` and `dashboard` beside `update`, `version`, `completion`
+  and `schema`); both names already answered with the main help screen,
+  so this is the listing catching up, not new topics.
 
 ### Fixed
+
+- `make bench` and `make test-alloc` now refuse a `GOFLAGS` spelled on the
+  make command line: it overrode the Makefile's empty `GOFLAGS` export and
+  reached the compiler, so `-gcflags` could deoptimize a benchmark figure
+  (or move an allocation count) while both read as shipped-mode. The
+  bench/profile mode guards also checked every line again: they skipped
+  any line containing `awk`, which a bench line piped through `awk` used
+  to slip past; only a guard's own quoted program is skipped now.
+  `make cover` names the build mode its profile was counted in.
 
 - An automatic (`--probe`) wave whose generation a gateway refuses with
   401 or 403 now backs off for 15s instead of re-POSTing the refused
@@ -152,19 +171,6 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   before renaming the new one in, restoring it on failure: a rename
   cannot replace a running Windows image, so a reinstall over a live
   dashboard failed outright. `make uninstall` clears the displaced copy.
-
-### Added
-
-- `--no-color` strips terminal styling for one run, the flag form of
-  `NO_COLOR=1` (a `--no-color=false` leaves the environment's answer
-  standing); it is declared in `--help`, the README flag table, and
-  `toktop schema`. It is a no-op on the plain and JSON reports, which
-  paint no colour either way. The `schema` document remains CLI Spec
-  `0.3`; adding the flag is additive, so no consumer change is needed.
-- `toktop help`'s usage line now lists every topic it accepts
-  (`snapshot` and `dashboard` beside `update`, `version`, `completion`
-  and `schema`); both names already answered with the main help screen,
-  so this is the listing catching up, not new topics.
 
 ### Changed
 
