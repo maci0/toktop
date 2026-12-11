@@ -631,9 +631,15 @@ ways rather than one:
   prevent.
 
 ```sh
-cd site && bun x wrangler@4.126.0 deployments list   # read what to go back to
-cd site && bun x wrangler@4.126.0 rollback [<version-id>]   # once, on a version read there
+cd site && bun install --frozen-lockfile
+cd site && bun run wrangler deployments list   # read what to go back to
+cd site && bun run wrangler rollback [<version-id>]   # once, on a version read there
 ```
+
+The frozen-lockfile install comes first: fetching wrangler through
+`bun x` at a version would resolve its own tree in a temp project and
+ignore the integrity hashes `site/bun.lock` records for every transitive
+package, which is the reason the deploy recipes run the local bin instead.
 
 Both markers live under `.toktop-site/`, outside `dist/`: the record of a
 deployment that is live is not build output, so no sweep that empties `dist/`

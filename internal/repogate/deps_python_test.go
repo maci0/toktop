@@ -158,9 +158,11 @@ var licenseIdentifiers = regexp.MustCompile(`\b(?:A?GPL|LGPL|MPL|MIT|BSD|Apache|
 // Ceiling: this checks that a license is NAMED, not that it is the right one,
 // so downgrading an identifier to a weaker one (yamllint to LGPL-2.1) passes
 // here. Comparing against the installed metadata would catch that, but it
-// needs the dist/ env, which a bare `go test` does not have. The upgrade path
-// is a `make scripts-check` step that diffs the table's license column against
-// each pin's .dist-info, which is where the env is guaranteed to exist.
+// needs the dist/ env, which a bare `go test` does not have. That comparison
+// runs in `make scripts-check` instead, where the env is guaranteed to
+// exist: scripts/check_python_licenses.py diffs the table's license column
+// against each pin's .dist-info METADATA (ty==1.3.0 is MIT there, not the
+// MIT OR Apache-2.0 this table once claimed).
 func TestPythonPinsRecordALicense(t *testing.T) {
 	records := pythonPinRecords(t)
 	if len(records) == 0 {

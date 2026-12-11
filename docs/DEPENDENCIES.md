@@ -125,7 +125,9 @@ index on every run, so a linter's behavior could change under a gate that
 nothing in the tree could reproduce.
 
 Every pin, with the license its installed `.dist-info/METADATA` records, read
-off the env `make scripts-env` builds rather than off the index:
+off the env `make scripts-env` builds rather than off the index.
+`make scripts-check` runs `scripts/check_python_licenses.py` against that
+env, so a row here that drifts from the installed metadata fails the gate:
 
 | Pin | License | Why it is here |
 | --- | --- | --- |
@@ -134,7 +136,7 @@ off the env `make scripts-env` builds rather than off the index:
 | pillow | MIT-CMU | Rasterizes the laid-out screen to a PNG. |
 | black | MIT | Formats scripts/. |
 | ruff | MIT | Lints scripts/. |
-| ty | MIT OR Apache-2.0 | Type-checks scripts/. |
+| ty | MIT | Type-checks scripts/. |
 | yamllint | GPL-3.0-or-later | The one linter reading the workflow YAML. |
 | click | BSD-3-Clause | black's argument parser. |
 | packaging | Apache-2.0 OR BSD-2-Clause | black's version parsing. |
@@ -216,6 +218,10 @@ report a good deploy as broken.
   of step with the source fails the build rather than resolving around it.
 - `make govulncheck`, both sqlite tag halves: no reachable vulnerability in the
   standard library or the modules above.
+- `make scripts-check`: the Python license rows above match each pin's
+  installed `.dist-info/METADATA`, checked by
+  `scripts/check_python_licenses.py` against the env `make scripts-env`
+  builds.
 - `make sbom` on every release: a CycloneDX inventory with per-module licenses
   ships next to the binaries.
 - `make licenses` on every release: every license file a linked module ships

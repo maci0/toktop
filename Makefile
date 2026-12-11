@@ -1624,13 +1624,13 @@ if [ -n "$${CLOUDFLARE_API_TOKEN:-}" ] && [ -z "$${CLOUDFLARE_ACCOUNT_ID:-}" ]; 
 fi; \
 if [ -n "$${CLOUDFLARE_ACCOUNT_ID:-}" ] && [ -z "$${CLOUDFLARE_API_TOKEN:-}" ] && ! ls ~/.config/.wrangler/config/default.toml >/dev/null 2>&1 && ! ls ~/.wrangler/config/default.toml >/dev/null 2>&1; then \
 	echo "make: CLOUDFLARE_ACCOUNT_ID is set but CLOUDFLARE_API_TOKEN is not, and no wrangler login is present" >&2; \
-	echo "  export CLOUDFLARE_API_TOKEN (Workers Scripts edit), or run 'cd site && bun x wrangler@$(WRANGLER) login' once; see CONTRIBUTING.md" >&2; \
+	echo "  export CLOUDFLARE_API_TOKEN (Workers Scripts edit), or run 'cd site && bun install --frozen-lockfile && bun run wrangler login' once; see CONTRIBUTING.md" >&2; \
 	exit 1; \
 fi; \
 if [ -z "$${CLOUDFLARE_API_TOKEN:-}" ] && [ -z "$${CLOUDFLARE_ACCOUNT_ID:-}" ] && ! ls ~/.config/.wrangler/config/default.toml >/dev/null 2>&1 && ! ls ~/.wrangler/config/default.toml >/dev/null 2>&1; then \
 	echo "make: no Cloudflare credential found for the wrangler call below" >&2; \
 	echo "  export both CLOUDFLARE_API_TOKEN (Workers Scripts edit) and CLOUDFLARE_ACCOUNT_ID," >&2; \
-	echo "  or run 'cd site && bun x wrangler@$(WRANGLER) login' once; see CONTRIBUTING.md" >&2; \
+	echo "  or run 'cd site && bun install --frozen-lockfile && bun run wrangler login' once; see CONTRIBUTING.md" >&2; \
 	exit 1; \
 fi; \
 if ! mkdir $(SITE_LOCK) 2>/dev/null; then \
@@ -2294,10 +2294,20 @@ check-help-docs: ## fail if a target in CONTRIBUTING.md's table is missing from 
 	fi
 
 .PHONY: check-wrangler-doc
-check-wrangler-doc: ## fail unless CONTRIBUTING.md's login command and docs/THREAT_MODEL.md's deploy path name the WRANGLER pin, and site/package.json carries it
-	@grep -Fq 'bun x wrangler@$(WRANGLER) login' CONTRIBUTING.md || { \
-		echo "make: CONTRIBUTING.md does not name 'bun x wrangler@$(WRANGLER) login'; the pin and the documented command must move together" >&2; \
-		echo "  the login path goes through 'bun x', the subcommand require-bun already checks: 'bunx' is an optional shim some installs omit beside a bare 'bun', so a documented 'bunx' command fails on those machines while the recipe runs" >&2; \
+check-wrangler-doc: ## fail unless CONTRIBUTING.md's login command, docs/RECOVERY.md's rollback commands and docs/THREAT_MODEL.md's deploy path run the lockfile-pinned local wrangler, and site/package.json carries the pin
+	@grep -Fq 'bun install --frozen-lockfile && bun run wrangler login' CONTRIBUTING.md || { \
+		echo "make: CONTRIBUTING.md does not name 'bun install --frozen-lockfile && bun run wrangler login'; the lockfile-pinned login path and its documentation must move together" >&2; \
+		echo "  'bun x wrangler@$(WRANGLER) login' resolves its own tree in a temp project and ignores the integrity hashes site/bun.lock records, so a documented bun-x login installs a tree the lockfile never saw" >&2; \
+		exit 1; \
+	}
+	@grep -Fq 'bun run wrangler deployments list' docs/RECOVERY.md || { \
+		echo "make: docs/RECOVERY.md does not name 'bun run wrangler deployments list'; the lockfile-pinned recovery path and its documentation must move together" >&2; \
+		echo "  the recovery commands install with --frozen-lockfile and run the local bin, because 'bun x wrangler@...' would fetch a tree the lockfile never saw" >&2; \
+		exit 1; \
+	}
+	@grep -Fq 'bun run wrangler rollback' docs/RECOVERY.md || { \
+		echo "make: docs/RECOVERY.md does not name 'bun run wrangler rollback'; the lockfile-pinned recovery path and its documentation must move together" >&2; \
+		echo "  the recovery commands install with --frozen-lockfile and run the local bin, because 'bun x wrangler@...' would fetch a tree the lockfile never saw" >&2; \
 		exit 1; \
 	}
 	@grep -Fq 'bun run wrangler deploy' docs/THREAT_MODEL.md || { \
@@ -2310,6 +2320,12 @@ check-wrangler-doc: ## fail unless CONTRIBUTING.md's login command and docs/THRE
 		echo "  the deploy recipes install --frozen-lockfile from site/bun.lock, which records the version this manifest names: a bump of $(WRANGLER) alone would deploy the lockfile's older tree while the docs name the new one" >&2; \
 		exit 1; \
 	}
+	@for doc in CONTRIBUTING.md docs/RECOVERY.md docs/THREAT_MODEL.md docs/DEPENDENCIES.md; do \
+		if grep -Eq 'bun x wrangler@[0-9]' $$doc; then \
+			echo "make: $$doc prescribes 'bun x wrangler@<version>', which resolves an unlocked tree and ignores site/bun.lock; install with --frozen-lockfile and run the local bin instead" >&2; \
+			exit 1; \
+		fi; \
+	done
 
 # The release path will not package a tree with uncommitted changes
 # (check-release-source, override ALLOW_DIRTY=1), so shipped bytes always match
@@ -2677,6 +2693,12 @@ scripts-check: ## black, ruff and ty over scripts/ (same pins as CI)
 			exit 1; \
 		fi
 	@$(MAKE) --no-print-directory scripts-env
+	@site=$$(ls -d $(SCRIPTS_ENV)/lib/python*/site-packages $(SCRIPTS_ENV)/Lib/site-packages 2>/dev/null | head -n 1 || true); \
+	if [ -z "$$site" ]; then \
+		echo "make scripts-check: no site-packages under $(SCRIPTS_ENV), so the license table cannot be checked against the installed metadata" >&2; \
+		exit 1; \
+	fi; \
+	python3 scripts/check_python_licenses.py "$$site"
 	$(SCRIPTS_BIN)/black --check scripts/
 	$(SCRIPTS_BIN)/ruff check scripts/
 	# The type checker runs over the same target ruff does, from the same
