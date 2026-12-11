@@ -376,3 +376,69 @@ func TestSchemaSnapshotFieldsMatchReport(t *testing.T) {
 		}
 	}
 }
+
+// Nullable in the CLI Spec is the only absence signal a codegen client has:
+// it means the key may be missing from a report. Every omitempty field in
+// internal/ui/json.go's report structs therefore declares it, nested or not,
+// and non-omitempty fields never do — a field present on every report must
+// not generate an optional in a typed client. The sets below pin both halves
+// against the json tags, so a new omitempty field cannot silently generate a
+// required field, nor a required one an optional.
+func TestSchemaNullableMatchesOmitEmptyFields(t *testing.T) {
+	optional := map[string]bool{}
+	for _, name := range []string{
+		"demo", "demo_seed", "demo_origin", "system",
+		"engines[].kind", "engines[].error", "engines[].version",
+		"engines[].pid", "engines[].proc_rss_mib", "engines[].proc_cpu_pct",
+		"engines[].kv_cache_pct", "engines[].ttft_ms",
+		"engines[].models[].context_max",
+		"agents[].id", "agents[].model", "agents[].kind",
+		"agents[].thinking_tokens", "agents[].span_ms",
+		"agents[].via_engine", "agents[].note",
+		"agent_rates[].via_engine",
+		"probes[].model", "probes[].error", "probes[].ttft_ms",
+		"system.cpu_model", "system.os", "system.kernel",
+		"system.drivers", "system.remote_host", "system.remote_error",
+		"system.temps[].is_gpu",
+		"system.gpus[].name", "system.gpus[].milli_c",
+		"system.gpus[].power_w", "system.gpus[].driver",
+	} {
+		optional[name] = true
+	}
+	doc := newSchema("test")
+	var snap *schemaCommand
+	for i := range doc.Commands {
+		if doc.Commands[i].Name == "snapshot" {
+			snap = &doc.Commands[i]
+			break
+		}
+	}
+	if snap == nil {
+		t.Fatal("schema declares no snapshot command")
+	}
+	declared := map[string]bool{}
+	var collect func(prefix string, fields []schemaField)
+	collect = func(prefix string, fields []schemaField) {
+		for _, f := range fields {
+			name := prefix + f.Name
+			declared[name] = f.Nullable
+			if f.Items != nil && len(f.Items.Fields) > 0 {
+				collect(name+"[].", f.Items.Fields)
+			}
+			if len(f.Fields) > 0 {
+				collect(name+".", f.Fields)
+			}
+		}
+	}
+	collect("", snap.OutputFields)
+	for name, nullable := range declared {
+		if nullable != optional[name] {
+			t.Errorf("CLI Spec %q nullable=%v, want %v (omitempty in the report)", name, nullable, optional[name])
+		}
+	}
+	for name := range optional {
+		if _, ok := declared[name]; !ok {
+			t.Errorf("CLI Spec declares no %q, but the report omits it when empty", name)
+		}
+	}
+}
