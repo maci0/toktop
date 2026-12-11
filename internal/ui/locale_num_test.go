@@ -94,4 +94,16 @@ func TestFmtHelpersLocaleRelative(t *testing.T) {
 	if timeInvFast && rendered != fixed.Format("15:04:05") {
 		t.Errorf("fmtClock invariant path = %q, want %q", rendered, fixed.Format("15:04:05"))
 	}
+	// fmtDur's components are counts beside fmtRate/fmtCount output, so
+	// they follow the numeric locale's digits and zero-padding through the
+	// printer, not the invariant Sprintf/d.String() forms.
+	if got, want := fmtDur(90*time.Second), numPrinter.Sprintf("%dm%02ds", int64((90*time.Second)/time.Minute), int64((90*time.Second)/time.Second)%60); got != want {
+		t.Errorf("fmtDur(90s) = %q, want the numeric locale's %q", got, want)
+	}
+	if got, want := fmtDur(30*time.Second), numPrinter.Sprintf("%ds", int64(30)); got != want {
+		t.Errorf("fmtDur(30s) = %q, want the numeric locale's %q", got, want)
+	}
+	if got, want := fmtDur(2*time.Hour+3*time.Minute), numPrinter.Sprintf("%dh%02dm", int64(2), int64(3)); got != want {
+		t.Errorf("fmtDur(2h3m) = %q, want the numeric locale's %q", got, want)
+	}
 }

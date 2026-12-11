@@ -1105,8 +1105,8 @@ var internalOnlyExports = map[string]string{
 	"internal/core.LocaleEnvVars":          "read by cmd's env-name test beside the names this package parses",
 	"internal/core.MaxEventTokens":         "used by agentusage samples; counted here because agentusage files do not earn internal exports",
 	"internal/core.MaxSanePowerW":          "read by gpu and core tests; production clamps on SatPower inside core",
-	"internal/core.MaxSaneTokPS":           "read by core tests; production clamps on SatTokPS inside core",
-	"internal/core.MaxSaneTTFTms":          "read by core tests; production clamps on SatTTFTms inside core",
+	"internal/core.MaxSaneTokPS":           "the ceiling SatTokPS clamps to; production reads it through the Sat* spelling inside core",
+	"internal/core.MaxSaneTTFTms":          "the ceiling SatTTFTms clamps to; production reads it through the Sat* spelling inside core",
 	"internal/core.ModelNameMax":           "read by provider and remote tests; production clamps on the unexported spelling inside core",
 	"internal/core.NewVirtualPacer":        "wrapped by agentusage.NewVirtualPacer for the published surface",
 	"internal/core.ReplaceFold":            "used by agentusage redact; counted here because agentusage files do not earn internal exports",
@@ -1119,8 +1119,8 @@ var internalOnlyExports = map[string]string{
 	"internal/procs.Sampler":               "returned by NewSampler; callers hold it as the value NewSampler built",
 	"internal/remote.Discovery":            "returned by Discover; cmd ranges the result without naming the type",
 	"internal/remote.ParseTarget":          "ParseTargets is the production entry; this singular helper is its per-target step",
-	"internal/selfupdate.TokenEnv":         "first token source named by TokenEnvVars, which cmd reads; the constant itself is read only by that list and in tests",
-	"internal/selfupdate.TokenFallbackEnv": "second token source named by TokenEnvVars, which cmd reads; the constant itself is read only in tests",
+	"internal/selfupdate.TokenEnv":         "read by cmd tests beside the names TokenEnvVars lists; production reads the pair through TokenEnvVars",
+	"internal/selfupdate.TokenFallbackEnv": "read by cmd tests beside the names TokenEnvVars lists; production reads the pair through TokenEnvVars",
 }
 
 // TestInternalExportsAreUsedOrAllowlisted fails when an exported declaration
