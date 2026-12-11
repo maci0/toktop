@@ -140,16 +140,26 @@ func TestResolvedFormatAndReportError(t *testing.T) {
 	if !strings.Contains(got, "\"kind\":\"usage\"") || !strings.Contains(got, "bad flag") || !strings.Contains(got, "see help") {
 		t.Fatalf("reportError json = %q, want envelope with kind/message/hint", got)
 	}
-	// Text mode: single human line, no envelope.
+	// Text mode: single human line, no envelope, hint kept on that line
+	// unless the message already carries it.
 	got = captureStderr(t, func() { reportError("text", "usage", "bad flag", "see help") })
-	if got != "toktop: bad flag\n" {
-		t.Fatalf("reportError text = %q, want %q", got, "toktop: bad flag\n")
+	if got != "toktop: bad flag (see help)\n" {
+		t.Fatalf("reportError text = %q, want %q", got, "toktop: bad flag (see help)\n")
 	}
-	// usageFail returns exitUsage and strips a duplicated prefix once.
+	got = captureStderr(t, func() { reportError("text", "usage", "bad flag (see help)", "see help") })
+	if got != "toktop: bad flag (see help)\n" {
+		t.Fatalf("reportError text dup hint = %q, want %q", got, "toktop: bad flag (see help)\n")
+	}
+	// usageFail returns exitUsage, strips a duplicated prefix once, and
+	// points at the help screen in both formats.
 	var code int
 	got = captureStderr(t, func() { code = usageFail("text", "toktop: bad flag") })
-	if code != exitUsage || got != "toktop: bad flag\n" {
-		t.Fatalf("usageFail = code %d %q, want %d single-prefix line", code, got, exitUsage)
+	if code != exitUsage || got != "toktop: bad flag (see 'toktop --help')\n" {
+		t.Fatalf("usageFail = code %d %q, want %d single-prefix line with hint", code, got, exitUsage)
+	}
+	got = captureStderr(t, func() { code = usageFail("json", "toktop: bad flag") })
+	if code != exitUsage || !strings.Contains(got, "\"hint\":\"see 'toktop --help'\"") {
+		t.Fatalf("usageFail json = code %d %q, want hint in envelope", code, got)
 	}
 	// writeJSONDoc appends a newline and reports marshal failure, not panic.
 	var buf bytes.Buffer

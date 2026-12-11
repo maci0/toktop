@@ -394,6 +394,27 @@ func boolFlagForm(arg string, names []string) (value, isForm, valid bool) {
 	return false, false, false
 }
 
+// dropTerminator removes the first "--" terminator, if any, so the
+// hand-rolled subcommands (help, version, completion, schema) treat what
+// follows it as positionals the way the flag-package commands (update,
+// snapshot, dashboard) already do: `completion -- bash` prints the bash
+// script instead of calling "--" an unknown shell, and `version --` prints
+// the version instead of rejecting it as an unexpected argument. Only the
+// first terminator goes; a second one is a positional like any other, and
+// words after it are never read as flags: the returned index is the first
+// post-terminator word, and callers skip their flag checks for it.
+func dropTerminator(args []string) ([]string, int) {
+	for i, a := range args {
+		if a == "--" {
+			out := make([]string, 0, len(args)-1)
+			out = append(out, args[:i]...)
+			out = append(out, args[i+1:]...)
+			return out, i
+		}
+	}
+	return args, -1
+}
+
 // dropFalseBoolFlags takes '<name>=false' spellings of the help and version
 // flags out of a plain subcommand's args. The flag-package commands parse
 // '--help=false' as the flag not asked for; the hand-rolled ones read every
@@ -523,13 +544,15 @@ func runHelpMode(out io.Writer, args []string, callerMode string) int {
 	if dropErr != nil {
 		return usageError(mode, "toktop: "+dropErr.Error(), "see 'toktop --help'")
 	}
-	if len(args) == 0 || isHelpArg(args[0]) || args[0] == "help" {
+	var termAt int
+	args, termAt = dropTerminator(args)
+	if len(args) == 0 || (termAt != 0 && (isHelpArg(args[0]) || args[0] == "help")) {
 		if len(args) > 1 {
 			return rejectExtraMode(mode, "toktop help", args[1])
 		}
 		return outputStatus(usage(out))
 	}
-	if isVersionArg(args[0]) {
+	if termAt != 0 && isVersionArg(args[0]) {
 		if len(args) > 1 {
 			return rejectExtraMode(mode, "toktop help", args[1])
 		}
@@ -557,7 +580,7 @@ func runHelpMode(out io.Writer, args []string, callerMode string) int {
 		}
 		return outputStatus(usage(out))
 	}
-	if strings.HasPrefix(args[0], "-") {
+	if termAt != 0 && strings.HasPrefix(args[0], "-") {
 		hint := subcommandFlagHint(args[0])
 		if hint == "" {
 			// A mistyped flag beside `help` is answered like one at the top
@@ -623,20 +646,22 @@ func runVersionMode(out io.Writer, args []string, callerMode string) int {
 	if dropErr != nil {
 		return usageError(mode, "toktop version: "+dropErr.Error(), "see 'toktop version --help'")
 	}
+	var termAt int
+	args, termAt = dropTerminator(args)
 	if len(args) > 0 {
-		if isVersionArg(args[0]) {
+		if termAt != 0 && isVersionArg(args[0]) {
 			if len(args) > 1 {
 				return rejectExtraMode(mode, "toktop version", args[1])
 			}
 			return versionStatus(out)
 		}
-		if isHelpArg(args[0]) {
+		if termAt != 0 && isHelpArg(args[0]) {
 			if len(args) > 1 {
 				return rejectExtraMode(mode, "toktop version", args[1])
 			}
 			return outputStatus(usage(out))
 		}
-		if strings.HasPrefix(args[0], "-") {
+		if termAt != 0 && strings.HasPrefix(args[0], "-") {
 			bare, _, _ := strings.Cut(strings.TrimLeft(args[0], "-"), "=")
 			msg := fmt.Sprintf("toktop version: flag provided but not defined: %s%s (see 'toktop version --help')", flagToken(args[0]), flagMisspellingHint(bare, []string{"help", "version"}))
 			if isJSONFormat(mode) {

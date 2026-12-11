@@ -138,7 +138,16 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 	if dropErr != nil {
 		return usageFail("toktop completion: " + dropErr.Error())
 	}
-	switch explicitHelpArg(args, unknownFlagIn(args)) {
+	var termAt int
+	args, termAt = dropTerminator(args)
+	// Flag checks stop at the terminator: words from termAt on are
+	// positionals, so `completion -- --bogus` names an unknown shell
+	// rather than an undefined flag.
+	flagArgs := args
+	if termAt >= 0 {
+		flagArgs = args[:termAt]
+	}
+	switch explicitHelpArg(flagArgs, unknownFlagIn(flagArgs)) {
 	case "help":
 		return outputStatus(completionUsage(out))
 	case "version":
@@ -148,11 +157,11 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 	// A word shaped like a flag is not a shell. Naming it as one sent
 	// `--bogus` back as an unknown shell; the flag package would call it
 	// undefined, and so does this.
-	if ferr := unknownFlagIn(args); ferr != nil {
+	if ferr := unknownFlagIn(flagArgs); ferr != nil {
 		bare, _, _ := strings.Cut(strings.TrimLeft(unknownFlagName(ferr), "-"), "=")
 		return usageFail("toktop completion: " + flagParseError(ferr) + flagMisspellingHint(bare, []string{"help", "version", "output", "json"}))
 	}
-	if len(args) > 0 {
+	if len(args) > 0 && termAt != 0 {
 		if isHelpArg(args[0]) {
 			if len(args) > 1 {
 				return rejectExtraMode(mode, "toktop completion", args[1])

@@ -21,18 +21,20 @@ func runSchema(out io.Writer, args []string, mode string) int {
 		reportError(mode, "usage", err.Error(), "see 'toktop --help'")
 		return exitUsage
 	}
+	var termAt int
+	rest, termAt = dropTerminator(rest)
 	// Help and version are answered from the args that remain, not only
 	// args[0]: 'schema --output=text --help' dropped its output flag and
 	// read "--help" as a command name. A bare "help" word is not a help
 	// flag here: it names the help command the spec itself lists, so
 	// 'schema help' filters to that command like every sibling.
-	if len(rest) > 0 && isHelpArg(rest[0]) {
+	if len(rest) > 0 && termAt != 0 && isHelpArg(rest[0]) {
 		if len(rest) > 1 {
 			return rejectExtraMode(mode, "toktop schema", rest[1])
 		}
 		return outputStatus(usage(out))
 	}
-	if len(rest) > 0 && isVersionArg(rest[0]) {
+	if len(rest) > 0 && termAt != 0 && isVersionArg(rest[0]) {
 		if len(rest) > 1 {
 			return rejectExtraMode(mode, "toktop schema", rest[1])
 		}
@@ -41,7 +43,7 @@ func runSchema(out io.Writer, args []string, mode string) int {
 	}
 	// A flag-shaped command word is an undefined flag, not a missing
 	// command: 'schema --bogus' said no command "--bogus".
-	if len(rest) > 0 && strings.HasPrefix(rest[0], "-") {
+	if len(rest) > 0 && termAt != 0 && strings.HasPrefix(rest[0], "-") {
 		bare, _, _ := strings.Cut(strings.TrimLeft(rest[0], "-"), "=")
 		reportError(mode, "usage", "flag provided but not defined: "+flagToken(rest[0])+flagMisspellingHint(bare, []string{"help", "version", "output", "json"}), "see 'toktop --help'")
 		return exitUsage

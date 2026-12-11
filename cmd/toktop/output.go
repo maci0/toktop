@@ -363,9 +363,15 @@ type errorDoc struct {
 
 // usageFail reports a usage error and returns its exit code. msg may already
 // carry the "toktop: " prefix the other startup lines use; text mode prints
-// that prefix once.
+// that prefix once. The hint names the help screen, so a validation failure
+// in either format says where the flags are listed; callers that already
+// embed "(see '... --help')" in msg should not repeat it via hint.
 func usageFail(mode, msg string) int {
-	reportError(mode, "usage", strings.TrimPrefix(msg, "toktop: "), "")
+	hint := "see 'toktop --help'"
+	if strings.Contains(msg, "(see '") {
+		hint = ""
+	}
+	reportError(mode, "usage", strings.TrimPrefix(msg, "toktop: "), hint)
 	return exitUsage
 }
 
@@ -406,9 +412,23 @@ func compactJSONIfPiped(report string) string {
 	return string(b)
 }
 
+// msgHasHintPrefix reports whether msg already ends with the opening words
+// of hint, as the tty_required line does ("... (use --once for static
+// output)" against hint "use --once or snapshot for static output").
+func msgHasHintPrefix(msg, hint string) bool {
+	prefix, _, _ := strings.Cut(hint, " or ")
+	prefix, _, _ = strings.Cut(prefix, " for ")
+	if prefix == hint {
+		prefix, _, _ = strings.Cut(hint, " ")
+	}
+	return prefix != "" && strings.Contains(msg, prefix)
+}
+
 // reportError writes a usage or runtime failure. Text mode is one human line
 // on stderr. JSON mode (explicit, or auto when stdout is not a terminal) is
-// the error envelope, and it is the last line on stderr.
+// the error envelope, and it is the last line on stderr. Text mode repeats
+// the hint on the same line unless msg already carries it, so a hint that
+// exists in the envelope is never lost for a terminal reader.
 func reportError(mode, kind, msg, hint string) {
 	if resolvedFormat(mode) == "json" {
 		b, err := json.Marshal(errorDoc{Error: errorBody{Kind: kind, Message: msg, Hint: hint}})
@@ -417,6 +437,14 @@ func reportError(mode, kind, msg, hint string) {
 			return
 		}
 		fmt.Fprintln(os.Stderr, string(b))
+		return
+	}
+	// Some callers embed a shorter form of the same advice in msg (the
+	// tty_required line ends "(use --once for static output)"). A hint that
+	// shares its first words with the message tail is the same advice, not
+	// a second one to append.
+	if hint != "" && !strings.Contains(msg, hint) && !msgHasHintPrefix(msg, hint) {
+		fmt.Fprintf(os.Stderr, "toktop: %s (%s)\n", msg, hint)
 		return
 	}
 	fmt.Fprintf(os.Stderr, "toktop: %s\n", msg)
