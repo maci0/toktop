@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -178,6 +179,17 @@ func runMain() int {
 		explicit["json"] = true
 	} else {
 		delete(explicit, "json")
+	}
+	// TERM=dumb is the terminal's own statement that it cannot paint the
+	// drawn frame: no color, no cursor addressing, and the box/braille
+	// glyphs the frame spends on charts read as noise or nothing through
+	// the assistive tech that setting usually rides with (WCAG 1.1.1).
+	// Default a text run to the linear report there, the same words in
+	// reading order with no alt screen. An explicit --plain=false is the
+	// opt-out (presence alone is not the choice, as with --json above),
+	// and JSON replaces the report either way, so neither is overridden.
+	if !f.jsonOut && !explicit["plain"] && strings.TrimSpace(os.Getenv("TERM")) == "dumb" {
+		f.plain = true
 	}
 
 	if err := validateFlags(f.once, f.interval, f.probeSecs, f.frames); err != nil {

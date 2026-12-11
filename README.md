@@ -781,7 +781,9 @@ technology:
   multi-column panels, just the data in reading order. On its own it stays
   live and keeps every key, so the running dashboard is readable without
   giving up the running dashboard; with `--once` it prints that report once
-  and exits.
+  and exits. Under `TERM=dumb` — the terminal that cannot paint the drawn
+  frame — a text run takes the linear report on its own; `--plain=false`
+  opts back out, and JSON still replaces the report.
 
   ```
   $ toktop --once --plain
@@ -882,9 +884,10 @@ ssh://user@host   positional; monitor remote hosts (repeatable;
 --once            render one snapshot and exit (use when piping or redirecting;
                   JSON when stdout is not a terminal, -o text keeps the frame)
 --plain           linear text report instead of the dashboard frame
-                  (screen-reader friendly); with --once it prints one report
-                  and exits, without it the report stays live and keeps the
-                  keys. JSON output replaces it
+                  (screen-reader friendly; on under TERM=dumb, and
+                  --plain=false turns it off); with --once it prints one
+                  report and exits, without it the report stays live and
+                  keeps the keys. JSON output replaces it
 --json            with --once or snapshot: print the snapshot as one JSON
                   object on stdout instead of a frame, for scripts (same as
                   --output json; --plain has no effect alongside it;
@@ -1019,6 +1022,7 @@ completed into a subcommand name.
 | `KIMI_CODE_HOME` | with `--agents`: directory under which kimi's `sessions` are read (default `~/.kimi-code`); a relative value is ignored and named at startup, and so is an absolute one with no `sessions` directory under it |
 | `SSH_AUTH_SOCK` | ssh-agent socket for `ssh://` targets; on Windows the OpenSSH named pipe is used when unset. Surrounding whitespace and a trailing newline (from `$(...)`) are stripped, the rule the other secret variables follow, since a socket named with one does not exist and the run would fall back to keys and then to a password prompt |
 | `NO_COLOR` | strips terminal styling when set to a non-empty value (honored by the terminal renderer, as usual) |
+| `TERM` | `dumb` selects the linear `--plain` text report for a text run (the drawn frame cannot paint there); `--plain=false` opts out and JSON still replaces the report |
 | `LC_ALL` / `LANG` / `LC_NUMERIC` / `LC_COLLATE` / `LC_TIME` | display locale for number formatting (decimal separator, percent placement, count digits), agent-name ordering, and clock stamps; `LC_NUMERIC` wins for numbers, `LC_COLLATE` for ordering and `LC_TIME` for clock digits, then `LC_ALL`, then `LANG`; an unparsable value falls back to the root locale rather than failing |
 
 An explicit `--bearer`, even empty, wins over its env fallbacks; otherwise

@@ -61,7 +61,7 @@ func registerFlags() *cliFlags {
 		// usage string printed the default twice, in two spellings.
 		topFS.BoolVar(&cli.opencode, "opencode-db", true, "with --agents: read opencode's SQLite session database (needs a build with -tags sqlite; --opencode-db=false skips it)")
 		topFS.BoolVar(&cli.once, "once", false, "render one snapshot and exit (non-interactive; use when piping; JSON when stdout is not a terminal, -o text keeps the frame)")
-		topFS.BoolVar(&cli.plain, "plain", false, "render a linear text report instead of the dashboard frame (screen-reader friendly); with --once it prints one report and exits, without it the report stays live and keeps the keys; JSON output replaces it")
+		topFS.BoolVar(&cli.plain, "plain", false, "render a linear text report instead of the dashboard frame (screen-reader friendly; on under TERM=dumb, and --plain=false turns it off); with --once it prints one report and exits, without it the report stays live and keeps the keys; JSON output replaces it")
 		topFS.BoolVar(&cli.jsonOut, "json", false, "with --once or snapshot: print the snapshot as JSON on stdout instead of a frame (same as --output json; replaces the text report)")
 		topFS.StringVar(&cli.output, "output", "auto", "snapshot format: auto, text, or json (auto is text on a terminal and JSON otherwise; an explicit value wins, including text when piping)")
 		topFS.StringVar(&cli.output, "o", "auto", "snapshot format: auto, text, or json (auto is text on a terminal and JSON otherwise; an explicit value wins, including text when piping)")

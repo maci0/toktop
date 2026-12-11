@@ -211,6 +211,8 @@ Environment (a flag always wins over the variable it mirrors):
   SSH_AUTH_SOCK           ssh-agent socket for ssh:// targets
   NO_COLOR                recognized by the terminal renderer, as usual;
                           --no-color is its flag form for one run
+  TERM                    dumb selects the linear --plain text report for a
+                          text run; --plain=false opts out
   LC_ALL / LANG /         display locale for number formatting, agent-name
   LC_NUMERIC / LC_COLLATE ordering and clock stamps; LC_NUMERIC wins for
   / LC_TIME               numbers, LC_COLLATE for ordering and LC_TIME for
