@@ -1642,6 +1642,21 @@ site-fmt: require-bun ## rewrite the included files with the BIOME formatter, th
 # proxy cannot reach the domain at all, both read as the same bare retry
 # without the error line, and the operator cannot tell propagation from a
 # network fault from the log the recipe leaves.
+# sync_path flushes a file and the directories holding it: the Makefile twin of
+# core.SyncDir (internal/core/fs_syncdir_notwindows.go), which the Go paths
+# use for the pin store and the self-update install. A rename or a directory
+# creation is a change to the directory entry, not to the file: without the
+# flush a crash can lose the entry and leave the previous name in place after
+# the recipe reported success -- for .toktop-site that is the deploy record a
+# rollback keys on vanishing between a kill and the next run, and for
+# `make install` it is a new binary gone on the next boot while the operator
+# was told it landed. perl ships on macOS and Linux; on Windows there is no
+# directory flush to call (NTFS journals the metadata through, the same
+# reason core.SyncDir is a no-op there), so the helper reports success.
+define SYNC_PATH_FN
+sync_path() { if [ -n "$(INSTALL_WIN)" ]; then return 0; fi; perl -e 'use IO::Handle; for my $$p (@ARGV) { open(my $$fh, "<", $$p) or die "sync $$p: $$!\n"; $$fh->sync() or die "sync $$p: $$!\n"; close($$fh) or die "close $$p: $$!\n"; }' -- "$$@" || return 1; };
+endef
+
 define SITE_GUARD
 # The lock below is a directory under $(SITE_STATE)/, so $(SITE_STATE)/ has to
 # exist first.
@@ -1650,6 +1665,7 @@ define SITE_GUARD
 # did, and the branch after it reads that as another deploy or rollback holding
 # the lock, which sends the operator looking for a process instead of at a
 # read-only or full filesystem.
+$(SYNC_PATH_FN) \
 mkdir -p $(SITE_STATE) || { \
 	echo "make: cannot create $(SITE_STATE), and the deploy lock, the deploy record and the health poll all live under it" >&2; \
 	echo "  fix the directory (permissions, a full disk), then run the target again" >&2; \
@@ -1730,7 +1746,8 @@ if command -v sha256sum >/dev/null 2>&1; then sha256() { sha256sum "$$@"; }; els
 	echo "bun: $$(tr -d '[:space:]' < .bun-version 2>/dev/null || echo unknown)"; \
 	echo "worker: $$(sha256 site/worker.js | cut -d' ' -f1)"; \
 	echo "captures: $$(find site/public -type f | LC_ALL=C sort | while IFS= read -r f; do printf '%s  %s\n' "$$(sha256 "$$f" | cut -d' ' -f1)" "$$f"; done | sha256 | cut -d' ' -f1)"; \
-} > $(SITE_DEPLOYED)/manifest
+} > $(SITE_DEPLOYED)/manifest; \
+	sync_path $(SITE_DEPLOYED)/manifest $(SITE_DEPLOYED) $(SITE_STATE)
 endef
 
 # CONTRIBUTING.md spells the wrangler version out in the login command an
@@ -2417,7 +2434,9 @@ site-deploy: require-bun site-lint site-check check-wrangler-doc check-deploy-so
 	@$(SITE_GUARD) \
 	(cd site && bun install --frozen-lockfile) || { echo "make site-deploy: bun install --frozen-lockfile in site/ failed, so the wrangler tree the lockfile pins did not arrive; nothing was recorded and nothing was uploaded" >&2; exit 1; }; \
 	mkdir -p $(SITE_DEPLOYED) || { echo "cannot record $(SITE_DEPLOYED) before deploying, so a run interrupted here would leave a live upload that 'make site-rollback' cannot find" >&2; exit 1; }; \
+	sync_path $(SITE_DEPLOYED) $(SITE_STATE) || { echo "cannot make $(SITE_DEPLOYED) durable before deploying, so a crash after the upload can lose the only record 'make site-rollback' keys on; remove it by hand (rm -rf $(SITE_DEPLOYED)) and re-run" >&2; exit 1; }; \
 	rm -rf $(SITE_ROLLED_BACK); \
+	sync_path $(SITE_STATE) || { echo "cannot make clearing $(SITE_ROLLED_BACK) durable; a crash can resurrect a rollback already on record beside the new deploy record" >&2; exit 1; }; \
 	$(SITE_DEPLOYINFO) || { rm -rf $(SITE_DEPLOYED) || echo "  and the record at $(SITE_DEPLOYED) could not be removed: remove it by hand (rm -rf $(SITE_DEPLOYED)), or 'make site-rollback' will undo the last deployment that did land" >&2; echo "cannot write the manifest in $(SITE_DEPLOYED); the record was cleared, so a rollback here would need the deployment list, and the audit trail of what is serving is in the Cloudflare deployment log" >&2; exit 1; }; \
 	(cd site && bun run wrangler deploy) || { rm -rf $(SITE_DEPLOYED) || { echo "not deployed, and the deploy record at $(SITE_DEPLOYED) could not be removed: remove it by hand (rm -rf $(SITE_DEPLOYED)), or 'make site-rollback' will undo the last deployment that did land" >&2; exit 1; }; echo "not deployed; the deploy record was removed, so 'make site-rollback' will not undo the last deployment that did land in place of this one. To roll back what is serving, follow the deployment-list steps 'make site-rollback' prints" >&2; exit 1; }; \
 	wait_for_site || { echo "deploy finished but the site is not serving; roll back with 'make site-rollback'" >&2; exit 1; }
@@ -2442,9 +2461,11 @@ site-rollback: require-bun ## roll the site Worker back to the version before th
 		exit 2; \
 	fi; \
 	rm -rf $(SITE_ROLLED_BACK) || { echo "cannot clear $(SITE_ROLLED_BACK); the deploy it holds was already undone once, so a rollback from here would undo this one as well" >&2; exit 1; }; \
+	sync_path $(SITE_STATE) || { echo "cannot make clearing $(SITE_ROLLED_BACK) durable; a crash can resurrect a rollback already on record and the next rollback would refuse while the bad deploy serves" >&2; exit 1; }; \
 	mv $(SITE_DEPLOYED) $(SITE_ROLLED_BACK) || { echo "cannot move $(SITE_DEPLOYED) aside; no rollback has run, so 'make site-rollback' is still the right next step" >&2; exit 1; }; \
+	sync_path $(SITE_ROLLED_BACK) $(SITE_STATE) || { echo "moved $(SITE_DEPLOYED) aside, but the rename is not durable and a crash can lose the only record that this rollback ran; the next run can undo the undo" >&2; exit 1; }; \
 	(cd site && bun run wrangler rollback) || { \
-		if mv $(SITE_ROLLED_BACK) $(SITE_DEPLOYED) 2>/dev/null; then \
+		if mv $(SITE_ROLLED_BACK) $(SITE_DEPLOYED) 2>/dev/null && sync_path $(SITE_DEPLOYED) $(SITE_STATE); then \
 			echo "not rolled back; $(SITE_DEPLOYED) is back in place, so 'make site-rollback' can retry the undo" >&2; \
 		else \
 			echo "not rolled back, and the record could not be put back: $(SITE_ROLLED_BACK) holds what says a rollback happened, so this deploy reads as undone while it is still live. Move it by hand, then retry: mv $(SITE_ROLLED_BACK) $(SITE_DEPLOYED)" >&2; \
@@ -2784,6 +2805,7 @@ check: ## verify go.mod, gofmt -s formatting, vet, staticcheck, the completion a
 	@$(MAKE) --no-print-directory check-site-records
 	@$(MAKE) --no-print-directory check-site-rollback-states
 	@$(MAKE) --no-print-directory check-site-tools
+	@$(MAKE) --no-print-directory check-durable-markers
 	@$(MAKE) --no-print-directory check-changelog-structure
 	@$(MAKE) --no-print-directory check-changelog-covers
 	@$(MAKE) --no-print-directory check-silent-skips
@@ -2852,6 +2874,24 @@ check-changelog: ## verify CHANGELOG.md contains release section and link for VE
 # would ship unlabelled. Checked here rather than in CHECK_CHANGELOG, which
 # only runs with a VERSION, so the shape is refused on the push that breaks it
 # instead of on the cut that trips over it.
+# The site markers and `make install` now flush what they rename, the way the
+# Go paths flush through core.SyncDir: each marker create, clear and move in
+# site-deploy/site-rollback and each install rename must be followed by a
+# sync_path before the recipe reports what it did, or a crash can take the
+# entry back and the next rollback (or the next boot) finds the old state
+# while this run reported the new one. Read off the recipes as one block,
+# the shape check-site-records uses; the sync itself is SYNC_PATH_FN above.
+.PHONY: check-durable-markers
+check-durable-markers: ## fail unless site markers and make install flush their renames with sync_path
+	@deploy_block=$$(awk '/^site-deploy:/ { inr = 1 } /^\.PHONY: check-durable-markers/ { inr = 0 } inr && /^\t/ { print }' $(MAKEFILE_LIST)); \
+	install_block=$$(awk '/^install:/ { inr = 1 } /^uninstall:/ { inr = 0 } inr && /^\t/ { print }' $(MAKEFILE_LIST)); \
+	fail=0; \
+	printf '%s\n' "$$deploy_block" | grep -Fq 'sync_path $$(SITE_DEPLOYED) $$(SITE_STATE)' || { echo "make check-durable-markers: site deploy never flushes its record directory, so a crash can lose it and the next rollback reads the old state" >&2; fail=1; }; \
+	printf '%s\n' "$$deploy_block" | grep -Fq 'sync_path $$(SITE_ROLLED_BACK) $$(SITE_STATE)' || { echo "make check-durable-markers: site rollback never flushes the moved record, so a crash can lose it and the next run can undo the undo" >&2; fail=1; }; \
+	printf '%s\n' "$$install_block" | grep -Fq 'sync_path "$$$$dest"' || { echo "make check-durable-markers: make install never flushes the installed rename, so a crash can lose a binary install reported as landed" >&2; fail=1; }; \
+	grep -Fq 'define SYNC_PATH_FN' $(MAKEFILE_LIST) || { echo "make check-durable-markers: SYNC_PATH_FN is gone, so sync_path calls name a helper nothing defines" >&2; fail=1; }; \
+	exit $$fail
+
 .PHONY: check-changelog-structure
 check-changelog-structure: ## fail if a CHANGELOG.md section repeats an impact heading
 	@awk 'function report(	 h) { \
@@ -3393,16 +3433,19 @@ install: build ## install into PREFIX/bin (default ~/.local/bin, or %USERPROFILE
 	dest="$(PREFIX)/bin/$(INSTALL_NAME)"; \
 	trap 'rm -f "$$tmp"' EXIT INT TERM; \
 	install -m 0755 $(HOST_BINARY) "$$tmp" || exit 1; \
+	$(SYNC_PATH_FN) \
+	sync_path "$$tmp" || { echo "make install: cannot flush $$tmp before renaming it in; a crash can leave a truncated binary at $$dest" >&2; exit 1; }; \
 	if [ -n "$(INSTALL_WIN)" ]; then \
 		rm -f "$$dest.old" 2>/dev/null || true; \
 		if [ -e "$$dest" ]; then mv -f "$$dest" "$$dest.old" || exit 1; displaced=1; else displaced=0; fi; \
 		if ! mv -f "$$tmp" "$$dest"; then \
-			if [ "$$displaced" = 1 ]; then mv -f "$$dest.old" "$$dest" || echo "make install: could not restore $$dest from $$dest.old" >&2; fi; \
+			if [ "$$displaced" = 1 ]; then mv -f "$$dest.old" "$$dest" || echo "make install: could not restore $$dest from $$dest.old" >&2; sync_path "$$dest" "$(PREFIX)/bin" || echo "make install: restored $$dest, but the rename is not durable and a crash can lose the only copy" >&2; fi; \
 			exit 1; \
 		fi; \
 	else \
 		mv -f "$$tmp" "$$dest" || exit 1; \
 	fi; \
+	sync_path "$$dest" "$(PREFIX)/bin" || { echo "make install: installed $$dest, but the rename is not durable and a crash can leave the previous version" >&2; exit 1; }; \
 	trap - EXIT INT TERM
 	@if [ -n "$(INSTALL_WIN)" ]; then \
 		case ":$$PATH:" in \

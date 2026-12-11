@@ -451,6 +451,7 @@ func TestToolDirectivesAreDocumented(t *testing.T) {
 // in production names is a second public surface nobody reviews.
 var internalOnlyExports = map[string]string{
 	"internal/agentwatch.Watcher":          "returned by New; cmd steps it without naming the type",
+	"internal/bearer.CorrelationID":        "read by bearer.StatusError in-package; exported for the selfupdate non-200 paths that spelled it, now on RequestID, so no production file outside bearer names it",
 	"internal/collector.Collector":         "returned by New; cmd holds it without naming the type",
 	"internal/core.AgentRateWindow":        "read by collector, ui and fuzz tests; production windows on the unexported spelling inside core",
 	"internal/core.CappedWriter":           "returned by NewCappedWriter; call sites hold it without naming the type",

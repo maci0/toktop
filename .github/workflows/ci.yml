@@ -129,7 +129,7 @@ jobs:
         run: |
           echo "ci.yml test job: every linux-only step is skipped on this $RUNNER_OS leg and runs on the ubuntu-24.04 leg over the same bytes:"
           echo "  gofmt -s, go mod tidy -diff, check-ci-tags, check-test-flags, check-benchmark-modes, check-ci-env, check-ci-platforms, check-silent-skips,"
-          echo "  check-install-prefix, check-install-set, check-orphan-tags, check-help-docs, check-site-records, check-site-rollback-states, check-site-tools,"
+          echo "  check-install-prefix, check-install-set, check-orphan-tags, check-help-docs, check-site-records, check-site-rollback-states, check-site-tools, check-durable-markers,"
           echo "  check-changelog-structure, check-changelog-covers, check-shell, check-workflow-shell, govulncheck,"
           echo "  the screenshot gate (uv pins, scripts-env, TestScreenshot) and test-asan"
           echo "  this leg's pass does not include them; it still runs staticcheck, vet and both race test halves for its own platform"
@@ -241,6 +241,16 @@ jobs:
       - name: the site deploy path names curl before it takes the lock (linux only)
         if: runner.os == 'Linux'
         run: make check-site-tools
+      # The marker and install renames above are flushed with sync_path
+      # before their recipes report success, the Makefile twin of the
+      # core.SyncDir flush the Go paths use. Without the step this gate
+      # runs only under `make check` on a contributor's machine, and a
+      # recipe that drops its flush merges green and is found only when a
+      # crash loses a rollback record or an installed binary after the
+      # run reported it done. Linux only, like the guards beside it.
+      - name: site markers and make install flush their renames (linux only)
+        if: runner.os == 'Linux'
+        run: make check-durable-markers
       # The changelog's shape, not one release's contents: an impact heading
       # repeated inside a section means the entries under the second one ship
       # unlabelled, and the only other place that refuses it is the cut, which
