@@ -679,52 +679,58 @@ func (c *cmdline) argsFolded() [][]byte {
 // sweep for a constant.
 func (c *cmdline) has(s []byte) bool { return bytes.Contains(c.joined(), s) }
 
+// Engines whose id is a core provider kind spell it through the core
+// constant, so a kind rename cannot silently split the matcher id from
+// the kind the dashboard badges: the value test alone would pass until
+// the rename landed. Engines with no core kind (tabbyapi, oobabooga,
+// gpt4all, jan, ramalama) stay literals: they are matched locally but
+// never become a ProviderSnapshot.Kind (see TestEngineMatchersCoverCoreKinds).
 var engineMatchers = []engineMatcher{
-	{"ollama", 11434, func(c *cmdline) bool {
+	{core.KindOllama, 11434, func(c *cmdline) bool {
 		return c.name == "ollama" || c.has(needOllamaServe)
 	}},
-	{"llama.cpp", 8080, func(c *cmdline) bool {
+	{core.KindLlamaCPP, 8080, func(c *cmdline) bool {
 		return strings.Contains(c.name, "llama-server") || c.has(needLlamaServer) ||
 			strings.Contains(c.name, "llamafile")
 	}},
-	{"koboldcpp", 5001, func(c *cmdline) bool {
+	{core.KindKoboldCPP, 5001, func(c *cmdline) bool {
 		return c.has(needKoboldcpp)
 	}},
-	{"vllm", 8000, func(c *cmdline) bool {
+	{core.KindVLLM, 8000, func(c *cmdline) bool {
 		return c.anyArgContains(needVllmEntrypoints, needVllmSlash) ||
 			baseNameEq(c.args, "vllm")
 	}},
-	{"sglang", 30000, func(c *cmdline) bool {
+	{core.KindSGLang, 30000, func(c *cmdline) bool {
 		// python -m sglang.launch_server / sglang.srt.*, and the
 		// `sglang serve` CLI (same shape as `vllm serve`).
 		return c.anyArgContains(needSglangLaunch, needSglangSrt) ||
 			baseNameEq(c.args, "sglang")
 	}},
-	{"trt-llm", 8000, func(c *cmdline) bool { return c.name == "tritonserver" }}, // Triton host, core.KindTRTLLM
-	{"tgi", 8080, func(c *cmdline) bool {
+	{core.KindTRTLLM, 8000, func(c *cmdline) bool { return c.name == "tritonserver" }}, // Triton host
+	{core.KindTGI, 8080, func(c *cmdline) bool {
 		return c.has(needTextGenLauncher)
 	}},
 	{"tabbyapi", 5000, func(c *cmdline) bool { return c.name == "tabbyapi" }},
 	{"oobabooga", 7860, func(c *cmdline) bool {
 		return c.has(needTextGenWebui) || c.has(needOobabooga)
 	}},
-	{"localai", 8080, func(c *cmdline) bool {
+	{core.KindLocalAI, 8080, func(c *cmdline) bool {
 		return c.name == "localai" || c.name == "local-ai"
 	}},
-	{"litellm", 4000, func(c *cmdline) bool {
+	{core.KindLiteLLM, 4000, func(c *cmdline) bool {
 		return baseNameEq(c.args, "litellm") || c.anyArgContains(needLiteLLMProxy)
 	}},
-	{"mlx", 8080, func(c *cmdline) bool {
+	{core.KindMLX, 8080, func(c *cmdline) bool {
 		return c.has(needMlxServer) || c.has(needMlxDash)
 	}},
-	{"lmstudio", 1234, func(c *cmdline) bool {
+	{core.KindLMStudio, 1234, func(c *cmdline) bool {
 		return strings.Contains(c.name, "lm-studio") || strings.Contains(c.name, "lmstudio") ||
 			strings.Contains(c.name, "lm studio")
 	}},
-	{"gpustack", 80, func(c *cmdline) bool {
+	{core.KindGPUStack, 80, func(c *cmdline) bool {
 		return c.anyArgContains(needGpustackStart)
 	}},
-	{"lemonade", 8000, func(c *cmdline) bool { return c.name == "lemonade-server" || c.name == "lemond" }},
+	{core.KindLemonade, 8000, func(c *cmdline) bool { return c.name == "lemonade-server" || c.name == "lemond" }},
 	{"gpt4all", 4891, func(c *cmdline) bool { return c.name == "gpt4all" }},
 	{"jan", 1337, func(c *cmdline) bool { return c.name == "jan" }},
 	{"ramalama", 8080, func(c *cmdline) bool {
