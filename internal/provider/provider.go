@@ -189,31 +189,14 @@ type versionCache struct {
 // expires the windows on its own timeline. Call it before Discover or Attach,
 // the way the other SetNow seams are called before their Run. Guarded, because
 // a poll running on another goroutine reads it on every fetch.
-var (
-	versionNowMu sync.RWMutex
-	versionNow   = time.Now
-)
+var versionClock = core.NewClock()
 
 // SetNow overrides the clock the version caches time their retry and refresh
 // windows against, restoring the wall clock for nil. It does not move request
 // deadlines: those are real HTTP timeouts and belong to the wall clock.
-func SetNow(fn func() time.Time) {
-	if fn == nil {
-		fn = time.Now
-	}
-	versionNowMu.Lock()
-	versionNow = fn
-	versionNowMu.Unlock()
-}
+func SetNow(fn func() time.Time) { versionClock.Set(fn) }
 
-// versionInstant reads the injected clock, calling it outside the lock: it is
-// caller-supplied and may re-enter the package.
-func versionInstant() time.Time {
-	versionNowMu.RLock()
-	fn := versionNow
-	versionNowMu.RUnlock()
-	return fn()
-}
+func versionInstant() time.Time { return versionClock.Now() }
 
 // versionRetry spaces out probes of an unresolved version. Retrying a miss
 // every poll would add three HTTP round trips to every scrape of engines

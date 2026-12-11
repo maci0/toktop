@@ -18,7 +18,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/maci0/toktop/internal/bearer"
@@ -138,30 +137,17 @@ const retryAfterNotFound = retryAfterDefault
 // stopped, and the manual 'p' wave is not gated by it.
 const retryAfterAuth = retryAfterDefault
 
-// probeNowMu guards probeNowFn. The generation's own elapsed time stays on
+// probeClock is the clock the Retry-After date form is measured against. The generation's own elapsed time stays on
 // the wall clock (real I/O); only the Retry-After date form is measured
 // against this clock, so a replay stepped on a seeded timeline computes
 // the same backoff instead of a wait from whenever the process ran.
-var probeNowMu sync.RWMutex
-var probeNowFn func() time.Time = time.Now
+var probeClock = core.NewClock()
 
 // SetNow overrides the clock the date-form Retry-After is measured
 // against, restoring the wall clock on a nil func. Safe before a wave.
-func SetNow(fn func() time.Time) {
-	if fn == nil {
-		fn = time.Now
-	}
-	probeNowMu.Lock()
-	probeNowFn = fn
-	probeNowMu.Unlock()
-}
+func SetNow(fn func() time.Time) { probeClock.Set(fn) }
 
-func probeInstant() time.Time {
-	probeNowMu.RLock()
-	fn := probeNowFn
-	probeNowMu.RUnlock()
-	return fn()
-}
+func probeInstant() time.Time { return probeClock.Now() }
 
 // Request is one generation to measure: which engine dialect to speak, where
 // it lives, and the model to ask for. An empty Model is refused by Run.

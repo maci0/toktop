@@ -849,32 +849,10 @@ func warnMisspelledEnv() {
 }
 
 // nearestName returns the known name name is a misspelling of, and whether it
-// is one. A name this build reads is not a misspelling of itself. A name
-// within nearMissMaxDist of a single known name is that name's misspelling;
-// one that is equally close to two is not a misspelling of either, so nothing
-// is reported and the variable is left to whatever program reads it.
+// is one, within the env pass's fixed budget (nearMissMaxDist). flagSuggestion
+// and wordSuggestion share the same unique-nearest rule via nearestNameWithin.
 func nearestName(name string, known []string) (string, bool) {
-	if slices.Contains(known, name) {
-		return "", false
-	}
-	best, bestDist, tied := -1, 0, false
-	for i, k := range known {
-		d := editDistance(name, k)
-		if d > nearMissMaxDist {
-			continue
-		}
-		switch {
-		case best < 0 || d < bestDist:
-			best, bestDist, tied = i, d, false
-		case d == bestDist:
-			// A second name at the same distance: no unique nearest.
-			tied = true
-		}
-	}
-	if best < 0 || tied {
-		return "", false
-	}
-	return known[best], true
+	return nearestNameWithin(name, known, nearMissMaxDist)
 }
 
 // editDistance is the optimal string alignment distance between two variable

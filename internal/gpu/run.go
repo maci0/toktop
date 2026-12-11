@@ -61,30 +61,14 @@ var lookPath = exec.LookPath
 // clock, a sampler whose frames are stamped on a seeded timeline would decide
 // its own frame's contents by how long the process happened to run, which is
 // the one thing a replay cannot reproduce.
-var (
-	clockMu sync.RWMutex
-	clock   = time.Now
-)
+var clock = core.NewClock()
 
 // SetNow overrides the clock this package's caches age against, restoring the
 // wall clock for nil. Call it before sampling starts, the way
 // sysmon.SetNow asks.
-func SetNow(fn func() time.Time) {
-	if fn == nil {
-		fn = time.Now
-	}
-	clockMu.Lock()
-	clock = fn
-	clockMu.Unlock()
-}
+func SetNow(fn func() time.Time) { clock.Set(fn) }
 
-// instant reads the injected clock, calling it outside the lock.
-func instant() time.Time {
-	clockMu.RLock()
-	fn := clock
-	clockMu.RUnlock()
-	return fn()
-}
+func instant() time.Time { return clock.Now() }
 
 func lookup(name string) (string, bool) {
 	if v, ok := tools.Load(name); ok {

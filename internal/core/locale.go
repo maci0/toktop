@@ -57,13 +57,13 @@ var agentCollatorPool = sync.Pool{
 }
 
 var numericTagOnce = sync.OnceValue(func() language.Tag {
-	return displayTagFromEnvCategory("LC_NUMERIC")
+	return displayTagFromEnvLookup("LC_NUMERIC", os.Getenv)
 })
 var collateTagOnce = sync.OnceValue(func() language.Tag {
-	return displayTagFromEnvCategory("LC_COLLATE")
+	return displayTagFromEnvLookup("LC_COLLATE", os.Getenv)
 })
 var timeTagOnce = sync.OnceValue(func() language.Tag {
-	return displayTagFromEnvCategory("LC_TIME")
+	return displayTagFromEnvLookup("LC_TIME", os.Getenv)
 })
 
 // NumericTag is the locale the dashboard renders numbers in. POSIX gives
@@ -79,10 +79,6 @@ func NumericTag() language.Tag { return numericTagOnce() }
 func TimeTag() language.Tag { return timeTagOnce() }
 
 func displayTag() language.Tag { return collateTagOnce() }
-
-func displayTagFromEnvCategory(category string) language.Tag {
-	return displayTagFromEnvLookup(category, os.Getenv)
-}
 
 func displayTagFromEnvLookup(category string, getenv func(string) string) language.Tag {
 	envs := append([]string(nil), localeFallbackEnvVars()...)

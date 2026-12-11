@@ -35,10 +35,7 @@ const gpuBudget = 3 * time.Second
 // sensor layout are a function of how long the process happened to run: two
 // replays of one seed read the same files and cache them at different
 // moments, so a frame's host strip is not reproducible.
-var (
-	clockMu sync.RWMutex
-	clock   = time.Now
-)
+var clock = core.NewClock()
 
 // SetNow overrides the clock the platform caches age against, restoring the
 // wall clock for nil. Call it before sampling starts, the way
@@ -52,24 +49,11 @@ var (
 // and left on the wall clock a frame's GPU strip would not be reproducible
 // for the reason the host strip is not.
 func SetNow(fn func() time.Time) {
-	if fn == nil {
-		fn = time.Now
-	}
-	clockMu.Lock()
-	clock = fn
-	clockMu.Unlock()
+	clock.Set(fn)
 	gpu.SetNow(fn)
 }
 
-// instant reads the injected clock, calling it outside the lock. The cache
-// locks are safe to hold across it: SetNow takes clockMu and no cache lock,
-// so there is no order for a caller to disagree with.
-func instant() time.Time {
-	clockMu.RLock()
-	fn := clock
-	clockMu.RUnlock()
-	return fn()
-}
+func instant() time.Time { return clock.Now() }
 
 // auditLog is the logger for the host-vitals lines; a test swaps it for a
 // handler it can read. The func value behind audit() is read and written

@@ -74,24 +74,16 @@ func LogLevelName(l slog.Level) string {
 // end of its own second, which is the one order a UTC stamp is chosen for.
 const utcStamp = "2006-01-02T15:04:05.000000000Z07:00"
 
-// nowMu guards nowFn, the clock Logger stamps records with, initialised
+// logClock is the clock Logger stamps records with, initialised
 // to the wall clock (production). A simulated run installs its seeded
 // clock here, so its audit lines carry the run's own instants and two runs
 // of one seed diff clean, instead of every line stamped with whenever the
 // process happened to run. Guarded, because loggers are built per call.
-var nowMu sync.RWMutex
-var nowFn func() time.Time = time.Now
+var logClock = core.NewClock()
 
 // SetNow overrides the clock records are stamped with, restoring the wall
 // clock on a nil func. Safe before a run.
-func SetNow(fn func() time.Time) {
-	if fn == nil {
-		fn = time.Now
-	}
-	nowMu.Lock()
-	nowFn = fn
-	nowMu.Unlock()
-}
+func SetNow(fn func() time.Time) { logClock.Set(fn) }
 
 // Logger returns the process logger: a text handler on stderr at the floor
 // TOKTOP_LOG_LEVEL names, stamping every record in UTC so lines from several
@@ -132,13 +124,10 @@ func Logger() *slog.Logger {
 type stampHandler struct{ slog.Handler }
 
 func (h stampHandler) Handle(ctx context.Context, r slog.Record) error {
-	nowMu.RLock()
-	fn := nowFn
-	nowMu.RUnlock()
 	if r.Time.IsZero() {
 		return h.Handler.Handle(ctx, r)
 	}
-	r.Time = fn()
+	r.Time = logClock.Now()
 	return h.Handler.Handle(ctx, r)
 }
 
