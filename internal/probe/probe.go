@@ -179,6 +179,8 @@ var probeClock = core.NewClock()
 // Safe before a wave.
 func SetNow(fn func() time.Time) { probeClock.Set(fn) }
 
+func probeInstant() time.Time { return probeClock.Now() }
+
 // Request is one generation to measure: which engine dialect to speak, where
 // it lives, and the model to ask for. An empty Model is refused by Run.
 type Request struct {

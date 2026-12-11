@@ -237,6 +237,20 @@ func TestIdentifyLiteLLM(t *testing.T) {
 	}
 }
 
+// The LiteLLM branch keys on the proxy's exact liveness phrase, not the
+// bare word "alive": any server answering that word at /health/liveliness
+// (a health page, a relay's status text) would otherwise be named litellm,
+// and a vLLM still starting up serves /health, never /health/liveliness,
+// so it must fall through unidentified rather than misnamed.
+func TestIdentifyBareAliveWordIsNotLiteLLM(t *testing.T) {
+	kind := httptestKind(t, map[string]fakeRoute{
+		"/health/liveliness": {200, "server is alive and well"},
+	})
+	if kind == core.KindLiteLLM {
+		t.Errorf("kind = %q, want unidentified", kind)
+	}
+}
+
 func TestIdentifyGPUStack(t *testing.T) {
 	kind := httptestKind(t, map[string]fakeRoute{
 		"/v1/models": {200, `{"data":[{"id":"llama3"}]}`},

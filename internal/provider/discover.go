@@ -215,8 +215,14 @@ func identify(ctx context.Context, base string) string {
 	models := getOpenAIModels(ctx, base)
 	switch {
 	case models == nil:
-		// engines whose OpenAI listing needs auth or lives on another path
-		if probeContains(ctx, base, "/health/liveliness", "alive") { // vLLM answers "I'm alive!"
+		// Engines whose OpenAI listing needs auth or lives on another
+		// path. LiteLLM's proxy answers /health/liveliness with the
+		// string "I'm alive!"; vLLM serves only /health (empty 200), so
+		// the bare word "alive" at that path is the proxy's alone. A
+		// vLLM that is still starting (no /metrics, no listing yet)
+		// never reaches this branch named: it answers /health, not
+		// /health/liveliness.
+		if probeContains(ctx, base, "/health/liveliness", "i'm alive") { // LiteLLM proxy
 			return core.KindLiteLLM
 		}
 		return ""
