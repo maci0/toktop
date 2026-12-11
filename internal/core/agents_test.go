@@ -396,7 +396,7 @@ func TestSummarizeAllocBudget(t *testing.T) {
 	events := make([]AgentEvent, AgentHistoryLen)
 	for i := range events {
 		events[i] = AgentEvent{
-			At: now.Add(time.Duration(i) * time.Second), ID: fmt.Sprint(i),
+			At: now.Add(time.Duration(-(len(events) - 1 - i)) * time.Second), ID: fmt.Sprint(i),
 			Agent:        []string{"claude", "codex", "dsh", "aider"}[i%4],
 			PromptTokens: int64(100 + i), OutputTokens: int64(20 + i%97),
 		}
@@ -416,7 +416,7 @@ func BenchmarkSummarize(b *testing.B) {
 	events := make([]AgentEvent, AgentHistoryLen)
 	for i := range events {
 		events[i] = AgentEvent{
-			At: now.Add(time.Duration(i) * time.Second), ID: fmt.Sprint(i),
+			At: now.Add(time.Duration(-(len(events) - 1 - i)) * time.Second), ID: fmt.Sprint(i),
 			Agent:        []string{"claude", "codex", "dsh", "aider"}[i%4],
 			PromptTokens: int64(100 + i), OutputTokens: int64(20 + i%97),
 		}
