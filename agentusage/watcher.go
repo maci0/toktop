@@ -471,8 +471,11 @@ func openUnder(root, path string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer r.Close()
-	return r.Open(rel)
+	f, err := r.Open(rel)
+	if cerr := r.Close(); cerr != nil {
+		auditStoreLeak("store", path, cerr)
+	}
+	return f, err
 }
 
 var errOutsideRoot = errors.New("path is outside the transcript root")

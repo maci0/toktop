@@ -55,7 +55,11 @@ func readRootedCapped(dir, name string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer r.Close()
+	defer func() {
+		if cerr := r.Close(); cerr != nil {
+			auditStoreLeak("store", filepath.Join(dir, name), cerr)
+		}
+	}()
 	f, err := r.Open(name)
 	if err != nil {
 		return nil, err

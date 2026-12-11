@@ -464,7 +464,11 @@ func walkTranscripts(root string, suffixes []string, cutoff time.Time) ([]string
 		}
 		return nil, err
 	}
-	defer r.Close()
+	defer func() {
+		if cerr := r.Close(); cerr != nil {
+			auditStoreLeak("store", root, cerr)
+		}
+	}()
 	var out []string
 	// Recorded rather than returned: the walk continues past a skipped entry
 	// so one unreadable subtree does not abandon the rest of the store, and

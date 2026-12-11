@@ -145,9 +145,8 @@ func StampCorrelation(req *http.Request) {
 // answer every caller that renders a failure without one wants. The id is
 // the join key into the engine's own log: StampCorrelation mints it "so an
 // engine log can be joined on", and a failure line that never spells it
-// leaves that join to timestamp guessing. Exported because
-// internal/selfupdate spells it from outside this package on its non-200
-// paths; RequestID is the same read off the request before a response.
+// leaves that join to timestamp guessing. RequestID is the same read
+// off the request before a response.
 func CorrelationID(resp *http.Response) string {
 	if resp == nil || resp.Request == nil || resp.Request.Header == nil {
 		return ""

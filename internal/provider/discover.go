@@ -72,13 +72,22 @@ var scanClient = &http.Client{Timeout: scanTimeout, Transport: bearer.EngineTran
 // grows the decoder until the dashboard is killed, and the ports it can
 // squat are the ones an engine would have used.
 //
-// The decoder's buffered tail is drained with the body, under the same cap
-// getJSON applies, so a successful decode still returns the connection to
-// the idle pool instead of leaving it in TIME_WAIT: discovery runs a dozen
-// requests per candidate port on every sweep, and each undrained body past
-// the JSON value cost a fresh dial plus a socket to the squatted port for
-// as long as that answer stayed unread.
+// The decoder's buffered tail is drained with the body through
+// bearer.DrainReaderAndCloseCtx, the time-bounded drain getJSON uses: a
+// synchronous copy here held the sweep on a peer that answered one JSON
+// value then paused mid-body until the client's full timeout (scanTimeout
+// on this client, but the bound must not depend on which client built the
+// request), and a trickling tail under DrainCap could hold it longer.
+// The drain closes the body at drainDeadline and returns the connection
+// undrained past the cap, which is what a bare Close did anyway.
 func decodeScanJSON(resp *http.Response, out any) bool {
+	// A hand-built response (a fuzz body) carries no Request; the drain
+	// below would dereference it for the context. Fall back to Background:
+	// the drain's own deadline still bounds it.
+	ctx := context.Background()
+	if resp.Request != nil {
+		ctx = resp.Request.Context()
+	}
 	br := bufio.NewReader(io.LimitReader(resp.Body, jsonBodyMax))
 	if lead, _ := br.Peek(3); len(lead) == 3 && lead[0] == 0xef && lead[1] == 0xbb && lead[2] == 0xbf {
 		_, _ = br.Discard(3)
@@ -86,7 +95,9 @@ func decodeScanJSON(resp *http.Response, out any) bool {
 	dec := json.NewDecoder(br)
 	ok := dec.Decode(out) == nil
 	if ok {
-		_, _ = io.Copy(io.Discard, io.LimitReader(io.MultiReader(dec.Buffered(), resp.Body), bearer.DrainCap))
+		bearer.DrainReaderAndCloseCtx(dec.Buffered(), resp.Body, bearer.DrainCap, ctx)
+	} else {
+		bearer.DrainAndCloseCtx(resp.Body, bearer.DrainCap, ctx)
 	}
 	return ok
 }

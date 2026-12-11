@@ -292,10 +292,17 @@ func newToken() string {
 // from the same process carry different tokens.
 var nextToken atomic.Uint64
 
-// lockIs reports whether the file at path still carries exactly token.
+// lockIs reports whether the lock file at path still carries token, which is
+// this acquisition's whole file: exact bytes, no trimming. A file that cannot
+// be read answers false, so a release never removes a lock it cannot name
+// as its own; the production release path uses the rename-claim in
+// removeIfStillLockedTo, which needs the same predicate on the claimed file.
 func lockIs(path, token string) bool {
 	b, err := os.ReadFile(path)
-	return err == nil && string(b) == token
+	if err != nil {
+		return false
+	}
+	return string(b) == token
 }
 
 // holderAlive reports whether the lock at path names a holder that is still
