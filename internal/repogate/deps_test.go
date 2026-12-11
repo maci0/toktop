@@ -458,7 +458,7 @@ var internalOnlyExports = map[string]string{
 	"internal/core.FoldCase":               "used by agentusage (published) path folds; counted here because agentusage files do not earn internal exports",
 	"internal/core.LocaleEnvVars":          "read by cmd's env-name test beside the names this package parses",
 	"internal/core.MaxEventTokens":         "used by agentusage samples; counted here because agentusage files do not earn internal exports",
-	"internal/core.MaxSaneCtxMax":          "the ceiling SatCtxMax bounds to; production reads it through the SatCtxMax spelling inside core",
+	"internal/core.MaxSaneCtxMax":          "read by core and provider fuzz tests; the ceiling SatCtxMax bounds to; production reads it through the SatCtxMax spelling inside core",
 	"internal/core.MaxSanePowerW":          "read by gpu and core tests; production clamps on SatPower inside core",
 	"internal/core.MaxSaneTokPS":           "the ceiling SatTokPS clamps to; production reads it through the Sat* spelling inside core",
 	"internal/core.MaxSaneTTFTms":          "the ceiling SatTTFTms clamps to; production reads it through the Sat* spelling inside core",

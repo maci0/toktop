@@ -3772,6 +3772,27 @@ func TestSetNowWhileServing(t *testing.T) {
 	<-set
 }
 
+// A POST's audit duration is measured on the server's clock, so under a
+// frozen injected clock (demo mode's simulated timeline) the line replays
+// with duration=0s however long the handler took on the wall clock, while
+// the wall-clock default keeps carrying a real duration.
+func TestIngestAuditDurationFollowsInjectedClock(t *testing.T) {
+	lg, buf := captureLogger()
+	s, err := newServer("127.0.0.1:0", &memRecorder{}, lg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	s.SetNow(func() time.Time { return origin })
+	serveIngest(t, s)
+	if code := post(t, "http://"+s.Addr()+"/v1/events", `{"agent":"coder","output_tokens":1}`); code != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202", code)
+	}
+	if got := buf.String(); !strings.Contains(got, "duration=0s") {
+		t.Errorf("frozen-clock audit line lacks duration=0s:\n%s", got)
+	}
+}
+
 // The minted id lands in the answer's headers and the audit line, so the same
 // request sequence against the same server twice has to produce the same
 // transcript. OS entropy cannot be replayed, and a run that cannot be

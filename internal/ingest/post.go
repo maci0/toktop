@@ -189,7 +189,9 @@ func derivedEventID(prefix string, seq int) string {
 }
 
 func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
-	start := time.Now()
+	// Duration on the server's clock, like the middleware's: a demo-mode
+	// harness POST replays with the timeline duration, not wall time.
+	start := s.instant()
 	// Bound once. The acquire below and the deferred release must name the same
 	// channel: re-reading the var at release time would hand the permit back to
 	// whatever the var holds by then, and a receive on a channel this request
@@ -208,7 +210,7 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
 	// matches the two records on one field.
 	var keyAttrs []any
 	done := func(status, accepted, stored int, errMsg string, extra ...any) {
-		s.logRequest(r, reqID, status, accepted, stored, time.Since(start), errMsg, append(extra, keyAttrs...)...)
+		s.logRequest(r, reqID, status, accepted, stored, s.instant().Sub(start), errMsg, append(extra, keyAttrs...)...)
 	}
 	// n counts events decoded off the wire, stored how many the feed took.
 	// A replay of an already-retained id decodes fine and stores nothing.

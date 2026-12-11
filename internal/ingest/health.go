@@ -24,7 +24,7 @@ import (
 // point the endpoint answers 503 to every POST, so a probe that keeps saying
 // ok describes a service that accepts nothing.
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	start := time.Now()
+	start := s.instant()
 	// The body and the status are settled before a byte is written, so the
 	// length below is the length of the answer actually sent.
 	body, status := healthOK, http.StatusOK
@@ -42,7 +42,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusServiceUnavailable
 		body = fmt.Sprintf("degraded: %d/%d event streams in flight; events are being refused; retry in %ds\n", in, cap(slots), secs)
 	}
-	s.auditHealth(r, status, len(slots), cap(slots), time.Since(start))
+	s.auditHealth(r, status, len(slots), cap(slots), s.instant().Sub(start))
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	// Stated here rather than left to the runtime: a HEAD carries the GET's
 	// headers and no body (RFC 9110), and net/http takes the length from the
