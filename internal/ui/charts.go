@@ -65,7 +65,8 @@ func (m Model) rateSeries(w int, cadence time.Duration, out, wantBounds bool) ([
 // twice and allocated the compressed tables twice per frame.
 func (m Model) rateSeriesPair(w int, cadence time.Duration) (outVals, inVals []float64, grid map[int]bool) {
 	if !m.chartCompressed {
-		return aggHist(m.snap, true, w, cadence), aggHist(m.snap, false, w, cadence), nil
+		o, i := aggHistBoth(m.snap, w, cadence)
+		return o, i, nil
 	}
 	// One feed scan serves both directions: agentHistEnd does not depend
 	// on direction, and each timedSeriesPairEnd call would otherwise walk

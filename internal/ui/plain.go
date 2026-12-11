@@ -161,8 +161,9 @@ func (m Model) renderPlain() string {
 // is a measurement of nothing.
 func writeThroughputPlain(b *strings.Builder, s core.Snapshot, cfg Config) {
 	cad := cadenceOf(cfg.PollEvery)
-	outPeak := seriesPeak(aggHist(s, true, core.HistoryLen, cad))
-	inPeak := seriesPeak(aggHist(s, false, core.HistoryLen, cad))
+	outG, inG := aggHistBoth(s, core.HistoryLen, cad)
+	outPeak := seriesPeak(outG)
+	inPeak := seriesPeak(inG)
 	if outPeak <= 0 && inPeak <= 0 {
 		return
 	}
@@ -352,8 +353,12 @@ func writeSystemPlain(b *strings.Builder, sy *core.SysSample) {
 	if ident := hostSegments(sy, hostSegmentLimits{}, true); len(ident) > 0 {
 		b.WriteString(strings.Join(ident, " · ") + "\n")
 	}
+	// One sysCPUTemps call: it copies the CPU subset into a fresh slice
+	// when GPUs are present, so a second call for the hidden count would
+	// repeat that walk and allocation per report.
+	cpuTemps := sysCPUTemps(sy)
 	shown := 0
-	for _, t := range sysCPUTemps(sy) {
+	for _, t := range cpuTemps {
 		if shown >= shownCPUTemps {
 			break
 		}
@@ -366,7 +371,7 @@ func writeSystemPlain(b *strings.Builder, sy *core.SysSample) {
 	// The drawn strip spells the same cut "+N more (enlarge window)": here
 	// enlarging buys nothing, the terminal scrolls, so the line names sensors
 	// instead of an action that will not help.
-	if hidden := len(sysCPUTemps(sy)) - shown; hidden > 0 {
+	if hidden := len(cpuTemps) - shown; hidden > 0 {
 		b.WriteString("+" + fmtInt(int64(hidden)) + " more sensor(s) not listed\n")
 	}
 }

@@ -406,6 +406,44 @@ func floorDivDuration(a, b time.Duration) time.Duration {
 	return q
 }
 
+// agentDenseHistBoth buckets both directions in one feed walk, so the
+// stacked pair does not scan the retained feed twice. Either grid is
+// allocated by its first in-window event, as in agentDenseHist; a grid with
+// no in-window event stays nil, which callers treat as all-zero.
+func agentDenseHistBoth(events []core.AgentEvent, end time.Time, n int, cadence time.Duration) (outGrid, inGrid []float64) {
+	if n <= 0 || cadence <= 0 || end.IsZero() {
+		return nil, nil
+	}
+	var outG, inG []float64
+	start := end.Add(-time.Duration(n-1) * cadence)
+	sec := cadence.Seconds()
+	for _, ev := range events {
+		if ev.ViaEngine != "" {
+			continue
+		}
+		if ev.OutputTokens <= 0 && ev.PromptTokens <= 0 {
+			continue
+		}
+		idx := nearestCadenceIndex(ev.At.Sub(start), cadence)
+		if idx < 0 || idx >= n {
+			continue
+		}
+		if ev.OutputTokens > 0 {
+			if outG == nil {
+				outG = make([]float64, n)
+			}
+			outG[idx] += float64(ev.OutputTokens) / sec
+		}
+		if ev.PromptTokens > 0 {
+			if inG == nil {
+				inG = make([]float64, n)
+			}
+			inG[idx] += float64(ev.PromptTokens) / sec
+		}
+	}
+	return outG, inG
+}
+
 func agentHistEnd(events []core.AgentEvent) time.Time {
 	var end time.Time
 	for _, ev := range events {

@@ -1064,6 +1064,51 @@ func uniqueAgents(events []core.AgentEvent) int {
 // scraped slowly cannot stretch or compress the visible window, and an engine
 // that fell silent leaves a real gap rather than a fabricated one.
 func aggHist(s core.Snapshot, out bool, w int, cadence time.Duration) []float64 {
+	return aggHistOne(s, out, w, cadence)
+}
+
+// aggHistBoth builds both directions of the uniform aggregate in one
+// pass over engines and one walk of the agent feed: engine histories are
+// placed per direction as they are read, and agentDenseHistBoth splits
+// the feed tokens by direction in a single scan. The stacked pair on the
+// uniform timescale previously called aggHist twice, re-scanning the feed
+// (agentHistEnd + agentDenseHist) and re-deriving the end instant per
+// direction; both grids here share one end, matching the compressed
+// path's timedSeriesPairEnd sharing.
+func aggHistBoth(s core.Snapshot, w int, cadence time.Duration) (outGrid, inGrid []float64) {
+	if w <= 0 || cadence <= 0 {
+		return nil, nil
+	}
+	var end time.Time
+	for i := range s.Providers {
+		for _, out := range [2]bool{true, false} {
+			vals, ts := historyOf(s.Providers[i], out)
+			if len(vals) == 0 {
+				continue
+			}
+			if last := lastSampleTime(ts, len(vals)); last.After(end) {
+				end = last
+			}
+		}
+	}
+	if aend := agentHistEnd(s.Agents); aend.After(end) {
+		end = aend
+	}
+	if end.IsZero() {
+		return nil, nil
+	}
+	outGrid, inGrid = aggHistPairFromEnd(s, end, w, cadence)
+	outAgent, inAgent := agentDenseHistBoth(s.Agents, end, w, cadence)
+	for i, v := range outAgent {
+		outGrid[i] += v
+	}
+	for i, v := range inAgent {
+		inGrid[i] += v
+	}
+	return outGrid, inGrid
+}
+
+func aggHistOne(s core.Snapshot, out bool, w int, cadence time.Duration) []float64 {
 	type src struct {
 		vals []float64
 		ts   []time.Time
@@ -1114,6 +1159,35 @@ func aggHist(s core.Snapshot, out bool, w int, cadence time.Duration) []float64 
 		grid[i] += v
 	}
 	return grid
+}
+
+// aggHistPairFromEnd aggregates both engine directions onto grids ending
+// at end (already the newest instant anywhere). Agent tokens are not
+// included: aggHistBoth adds agentDenseHistBoth's grids itself.
+func aggHistPairFromEnd(s core.Snapshot, end time.Time, w int, cadence time.Duration) (outGrid, inGrid []float64) {
+	outGrid = make([]float64, w)
+	inGrid = make([]float64, w)
+	start := end.Add(-time.Duration(w-1) * cadence)
+	for i := range s.Providers {
+		for _, dir := range [2]bool{true, false} {
+			vals, ts := historyOf(s.Providers[i], dir)
+			grid := outGrid
+			if !dir {
+				grid = inGrid
+			}
+			for k, v := range vals {
+				st := sampleTime(ts, k)
+				if st.IsZero() {
+					continue
+				}
+				first, last := cadenceSpan(st.Sub(start), cadence)
+				for j := max(first, 0); j <= min(last, w-1); j++ {
+					grid[j] += v
+				}
+			}
+		}
+	}
+	return outGrid, inGrid
 }
 
 // probeSeries turns irregularly timed probe results into a step-hold series

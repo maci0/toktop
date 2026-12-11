@@ -359,6 +359,36 @@ func TestAgentDenseHistExcludesEventsBeforeWindow(t *testing.T) {
 	}
 }
 
+// TestAggHistBothMatchesSingleDirection pins the pair builder to the
+// single-direction aggHist it replaced in the stacked-pair and plain-peak
+// callers: both grids must equal the per-direction results on a snapshot
+// carrying engines and an agent feed.
+func TestAggHistBothMatchesSingleDirection(t *testing.T) {
+	s := perfSnap()
+	outPair, inPair := aggHistBoth(s, core.HistoryLen, time.Second)
+	for _, tc := range []struct {
+		name string
+		out  bool
+		pair []float64
+	}{
+		{"out", true, outPair},
+		{"in", false, inPair},
+	} {
+		want := aggHist(s, tc.out, core.HistoryLen, time.Second)
+		if len(tc.pair) != len(want) {
+			t.Fatalf("%s: pair len %d, want %d", tc.name, len(tc.pair), len(want))
+		}
+		for i := range want {
+			if tc.pair[i] != want[i] {
+				t.Fatalf("%s: grid[%d] = %v, want %v", tc.name, i, tc.pair[i], want[i])
+			}
+		}
+	}
+	if o, i := aggHistBoth(core.Snapshot{}, 10, time.Second); o != nil || i != nil {
+		t.Fatalf("empty snapshot: pair = (%v, %v), want (nil, nil)", o, i)
+	}
+}
+
 func TestAgentDenseHistRoundsHalfCadenceBeforeStartIntoColumnZero(t *testing.T) {
 	end := time.Unix(1_700_000_010, 0)
 	events := []core.AgentEvent{
