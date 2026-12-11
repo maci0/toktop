@@ -201,6 +201,15 @@ func tofu() (ssh.HostKeyCallback, error) {
 			// key is presented, with nothing in the output to notice.
 			fmt.Fprintf(os.Stderr, "toktop: first use of %s, host key %s pinned to %s\n",
 				hostname, short(line), fingerprintOf(line))
+			// The pin is also an audit event: the stderr line dies with the
+			// alt screen, and the log is the only record that this host key
+			// was trusted on first contact rather than rejected. The
+			// fingerprint is the identifier an operator compares against
+			// the host's own ssh-keygen output; the key blob itself stays
+			// out, as it does everywhere else a pin is named.
+			audit().Info("toktop: host key pinned on first use",
+				"host", logcfg.Field(hostname, logcfg.FieldCap),
+				"fingerprint", logcfg.Field(fingerprintOf(line), logcfg.FieldCap))
 			return nil
 		})
 	}, nil

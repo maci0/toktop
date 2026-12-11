@@ -53,6 +53,11 @@ const forwardBindAttempts = 8
 // connection dropped with nothing read.
 const maxConcurrentRelays = 64
 
+// errRelayCap is the refusal acquireRelay reports when the cap is full. It
+// rides auditForwardFailure like a dial failure, so the line names the cap
+// rather than leaving the local close unexplained.
+var errRelayCap = fmt.Errorf("forward relay cap reached (%d concurrent connections)", maxConcurrentRelays)
+
 // Forward binds a local listener per remote port and pipes every accepted
 // connection through an ssh TCP channel. The returned map (remote port ->
 // bound local port) is usable the moment this returns.
@@ -199,6 +204,12 @@ func (c *Client) relay(l net.Listener, rport int) {
 		}
 		wait, fails = forwardAcceptRetry, 0
 		if !c.acquireRelay(local) {
+			// The cap is a real refusal: the local client sees its socket
+			// closed with nothing read, and without a line the drop reads
+			// as a remote engine refusing a connection it never made.
+			// Routed through auditForwardFailure so it is rate-limited
+			// like the dial failures on the same port.
+			c.auditForwardFailure(rport, errRelayCap, 0)
 			local.Close()
 			continue
 		}

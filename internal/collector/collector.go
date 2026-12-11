@@ -5,7 +5,10 @@ package collector
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -419,6 +422,26 @@ func (c *Collector) emit(ctx context.Context, out chan<- core.Snapshot) {
 	var wg sync.WaitGroup
 	for i, p := range c.providers {
 		wg.Go(func() {
+			// A panic in one provider's Poll must not kill the emit
+			// goroutine bare: TickWith would recover it, but the whole
+			// frame — every engine's snapshot — would be lost with no
+			// line naming which dependency failed. Recover here, audit
+			// it like the probe fan-out, and report the provider down
+			// with the panic as its error so the health transition
+			// names it too. The other engines still answer this frame.
+			defer func() {
+				if recov := recover(); recov != nil {
+					if recov == http.ErrAbortHandler {
+						panic(recov)
+					}
+					audit().Error("toktop: engine poll panic",
+						"engine", logcfg.Field(p.Label, 128),
+						"addr", logcfg.Field(p.Addr, logcfg.FieldCap),
+						"error", logcfg.Field(core.RedactHome(fmt.Sprintf("panic: %v", recov)), logcfg.FieldCap),
+						"stack", core.ClampField(core.RedactHome(string(debug.Stack())), 2048))
+					results[i] = result{nil, fmt.Errorf("panic: %v", recov), 0}
+				}
+			}()
 			// Bound by PollTimeout and by the Run context so shutdown does
 			// not wait out a stalled scrape the way ProbeAll already
 			// cancels in-flight generations.

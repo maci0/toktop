@@ -210,6 +210,14 @@ func runMain() int {
 	// after this line a transcript walk that could not finish lands in the
 	// same audit stream as everything else, at the floor validated above.
 	agentusage.SetLogger(logcfg.Logger())
+	// The default slog logger gets the same audit handler, stamped and
+	// home-folded like every other line. core.TickWith recovers a panicking
+	// pass through slog.Default, and inner packages read the default for
+	// their own fallbacks: without this line those panics land on the
+	// standard handler's fresh stderr line under the alt screen, which a
+	// restarted terminal never sees, and the audit log holds nothing saying
+	// why the loop or the frame ended.
+	slog.SetDefault(logcfg.Logger())
 	// The plain report and the JSON report render no sized frame, so a frame
 	// override is named as unused there rather than validated: rejecting
 	// TOKTOP_COLUMNS=10 for a frame that is never composed aborts a run

@@ -947,6 +947,7 @@ func TestForwardCannotRestartAfterListenerTeardown(t *testing.T) {
 // end holds it open. Past the cap a connection is closed rather than piped.
 func TestRelayCapsConcurrentConnections(t *testing.T) {
 	withKnownHosts(t)
+	logs := captureAudit(t)
 	srv := newTestSSHServer(t, "", 0)
 	defer srv.Close()
 
@@ -1014,6 +1015,18 @@ func TestRelayCapsConcurrentConnections(t *testing.T) {
 	case isTimeout(err):
 		t.Fatalf("connection %d was piped past the cap of %d: the read timed out instead of closing",
 			maxConcurrentRelays+1, maxConcurrentRelays)
+	}
+	// The refusal is audited like a dial failure: without the line the local
+	// close reads as the remote engine refusing a connection it never made.
+	fails := linesWith(logs, "ssh forward failed")
+	if len(fails) != 1 {
+		t.Fatalf("forward failure lines = %d, want 1 for the cap refusal: %v", len(fails), fails)
+	}
+	if !strings.Contains(fails[0], "relay cap reached") {
+		t.Errorf("cap refusal line does not name the cap: %q", fails[0])
+	}
+	if !namesTarget(fails[0]) {
+		t.Errorf("cap refusal line does not name the target: %q", fails[0])
 	}
 }
 
