@@ -255,6 +255,20 @@ func readCrushSessions(path string, since time.Time) (_ map[string]sessionCounts
 	ctx, cancel := context.WithTimeout(context.Background(), dbQueryTimeout)
 	defer cancel()
 
+	// The schema probe and the read it selects must come from one snapshot:
+	// crush can write or migrate the store between any two statements, so a
+	// probe answered under one schema could select a statement another
+	// schema plans differently (the same reason the opencode reader wraps
+	// its probe and queries in one read-only transaction).
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		if !storeAbsent(path) {
+			auditStoreRead("crush", path, err)
+		}
+		return nil, false
+	}
+	defer tx.Rollback()
+
 	query := crushSessionsQuery
 	var args []any
 	if !since.IsZero() {
@@ -264,14 +278,14 @@ func readCrushSessions(path string, since time.Time) (_ map[string]sessionCounts
 		// (see the query constants). A probe that finds no column leaves
 		// the dated statement to fail on the missing column as it does now.
 		var notNull int64
-		probe := db.QueryRowContext(ctx, `SELECT "notnull" FROM pragma_table_info('sessions') WHERE name = 'updated_at'`)
+		probe := tx.QueryRowContext(ctx, `SELECT "notnull" FROM pragma_table_info('sessions') WHERE name = 'updated_at'`)
 		if err := probe.Scan(&notNull); err == nil && notNull == 0 {
 			query = crushSessionsUndatedSinceQuery
 		}
 		ms := since.UnixMilli()
 		args = append(args, ms, crushMillisCutoff, since.Unix())
 	}
-	rows, err := db.QueryContext(ctx, query, args...)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		if !storeAbsent(path) {
 			auditStoreRead("crush", path, err)
