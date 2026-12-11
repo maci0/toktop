@@ -96,9 +96,10 @@ jobs:
       - name: widen the shallow checkout for the history-reading gates
         run: |
           widen_err=$(mktemp)
+          widen_shallow=$(git rev-parse --is-shallow-repository 2>/dev/null || true)
           if git fetch --unshallow --tags origin 2>"$widen_err"; then
             echo "ci.yml test job: shallow checkout widened to full history with tags"
-          elif git rev-parse --is-shallow-repository 2>/dev/null | grep -qx false; then
+          elif [ "$widen_shallow" = "false" ]; then
             echo "ci.yml test job: checkout was not shallow; fetched tags only (--unshallow refused nothing to widen):"
             cat "$widen_err" || true
             git fetch --tags origin
@@ -110,7 +111,8 @@ jobs:
             git rev-parse --is-shallow-repository || true
           fi
           rm -f "$widen_err"
-          echo "ci.yml test job: checkout widened to full history with tags for the history-reading gates and repogate history tests (shallow=$(git rev-parse --is-shallow-repository 2>/dev/null || echo unknown))"
+          shallow_state=$(git rev-parse --is-shallow-repository 2>/dev/null || echo unknown)
+          echo "ci.yml test job: checkout widened to full history with tags for the history-reading gates and repogate history tests (shallow=$shallow_state)"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version-file: go.mod

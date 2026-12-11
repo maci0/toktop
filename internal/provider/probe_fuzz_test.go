@@ -175,7 +175,14 @@ func FuzzDecodeScanJSON(f *testing.F) {
 		defer srv.Close()
 
 		decode := func() (bool, modelsResp) {
-			resp, err := http.Get(srv.URL) //nolint:noctx // fuzz body, loopback only
+			// No analyzer wired in this tree reads a //nolint directive
+			// (golangci-lint is neither configured nor run, so the old
+			// //nolint:noctx here silenced nothing and read as a check
+			// that had passed), and there is no context worth naming for
+			// a loopback fuzz body: the request is spent on the line that
+			// makes it. The loopback-only scope is kept as the reason,
+			// not as a suppression.
+			resp, err := http.Get(srv.URL)
 			if err != nil {
 				t.Fatalf("fuzz server GET failed: %v", err)
 			}

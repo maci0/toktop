@@ -1513,7 +1513,7 @@ test("the favicon carries the dashboard trace, not a placeholder block", async (
 // seen; the alt text and the share card's alt are the copies that travel
 // without it, so they carry the label too, or a reader who never sees the
 // caption meets a simulated fleet dressed as a live one.
-test("the hero capture is labelled simulated in its alt text", async () => {
+test("the hero capture is labelled simulated in its alt text", () => {
   const heroAlt = identityBody.match(/<img[^>]*\balt="([^"]*)"/)?.[1] ?? "";
   expect(heroAlt).toContain("--demo");
   expect(identityBody).toContain('og:image:alt" content="toktop --demo ');

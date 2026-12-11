@@ -30,10 +30,14 @@ required-version = ">=0.16.4"
 # without an __init__.py. A group absent from this list runs its default set
 # and nothing more.
 #
-# T20 is the one group left out, and it is the one the tree cannot pass:
-# this is a command-line renderer whose output is the product, and T20 flags
-# every print, which is how a CLI talks. DOC (pydoclint) is left out for a
-# different reason: it is preview-only, so selecting it without preview
+# T20 is selected with a per-file carve-out below, not left off: both files
+# here are command-line programs whose stdout is the product (the renderer's
+# size/font lines are asserted by the repogate screenshot tests, and the
+# license checker's stderr lines are the `make scripts-check` diagnostics),
+# so T201 is ignored for those two files by name and would flag a print in
+# any other module added under scripts/. Measured with T20 forced on: 22
+# prints, every one of them a CLI's own output, none a stray debug.
+# DOC (pydoclint) is left out for a different reason: it is preview-only, so selecting it without preview
 # warns on every run and checks nothing (measured: 14 DOC201/DOC501 findings
 # under --preview, which are docstring-completeness rewrites, not defects).
 # DJ (Django), PT (pytest-style) and PL (Pylint, spelled as its PLC/PLE/PLR/
@@ -48,7 +52,7 @@ select = [
     "DJ", "DTZ", "E", "EM", "ERA", "EXE", "F", "FA", "FAST", "FBT", "FIX", "FLY",
     "FURB", "G", "I", "ICN", "INP", "INT", "ISC", "LOG", "N", "NPY", "PD", "PERF",
     "PGH", "PIE", "PL", "PLC", "PLE", "PLR", "PLW", "PT", "PTH", "PYI", "Q",
-    "RET", "RSE", "RUF", "S", "SIM", "SLF", "SLOT", "T10", "TC", "TCH", "TD",
+    "RET", "RSE", "RUF", "S", "SIM", "SLF", "SLOT", "T10", "T20", "TC", "TCH", "TD",
     "TID", "TRY", "UP", "W", "YTT",
 ]
 # COM812 wants a trailing comma on the last element of a multi-line call, and
@@ -58,6 +62,16 @@ select = [
 # (COM818 flags a trailing comma that adds nothing, COM819 a prohibited one)
 # and stays on.
 ignore = ["COM812"]
+
+# Both files under scripts/ are CLIs: screenshot.py's stdout lines are its
+# report (asserted in internal/repogate/screenshot_test.go) and
+# check_python_licenses.py prints only to stderr as a make diagnostic. T201
+# is off for exactly those two files, by name, so a print introduced in a
+# future non-CLI module under scripts/ fails the gate instead of riding on
+# a group-wide exemption.
+[tool.ruff.lint.per-file-ignores]
+"scripts/screenshot.py" = ["T201"]
+"scripts/check_python_licenses.py" = ["T201"]
 
 # C90 in the list above is C901 alone, and C901 stays silent until this
 # threshold is set: ruff reports nothing above a default of no limit, so

@@ -1367,7 +1367,9 @@ async function handle(request, env, started) {
     // rides only on the 200 that sent those bytes, the way the page and icon
     // 304s state none. Forwarding it would tell a cache the fresh copy is
     // the size of a body it did not receive.
-    if (asset.status === 304) headers.delete("content-length");
+    if (asset.status === 304) {
+      headers.delete("content-length");
+    }
     if (request.method === "HEAD") {
       return new Response(null, { status: asset.status, headers });
     }
