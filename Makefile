@@ -2686,6 +2686,7 @@ check: ## verify go.mod, gofmt -s formatting, vet, staticcheck, the completion a
 	@$(MAKE) --no-print-directory check-site-tools
 	@$(MAKE) --no-print-directory check-changelog-structure
 	@$(MAKE) --no-print-directory check-changelog-covers
+	@$(MAKE) --no-print-directory check-silent-skips
 	@unformatted=$$($(GOFMT) -s -l .); \
 		if [ -n "$$unformatted" ]; then \
 			echo "needs gofmt (run 'make fmt'):" >&2; echo "$$unformatted" >&2; exit 1; \
@@ -2800,6 +2801,23 @@ check-api: ## verify VERSION removes nothing PUBLIC_PKGS exported at the last re
 # to be boilerplate, which is the outcome the watched list was narrowed to
 # prevent, so the range test stands as it is and the three entries it let
 # through since 0.23.0 are written by hand instead.
+# No repogate history gate may skip on an unreadable history or a missing
+# file it checks: a bare t.Skip there exits 0 and reads as coverage in a
+# `go test ./...` leg that compared nothing. The census is the Makefile
+# twin of TestGateRefusesSilentSkips, running in `make check` so the shape
+# is refused on the push that breaks it even where the test binary is not
+# the one being run. A source export (no git at all) keeps its named skip.
+.PHONY: check-silent-skips
+check-silent-skips: ## fail if a repogate history gate skips on an unreadable history or a missing checked file
+	@bad=$$(grep -n 't\.Skip("CHANGELOG.md not found relative\|t\.Skipf("git diff unavailable' internal/repogate/changelog_test.go internal/repogate/openapi_test.go internal/repogate/json_report_test.go 2>/dev/null || true); \
+	if [ -n "$$bad" ]; then \
+		echo "make check-silent-skips: a repogate history gate skips on an unreadable history or a missing CHANGELOG.md, so it passes having compared nothing:" >&2; \
+		echo "$$bad" >&2; \
+		echo "  fail with the cause named (shallow=..., tried <path>) instead, as check-api and check-changelog-covers refuse a shallow clone" >&2; \
+		exit 1; \
+	fi; \
+	echo "make check-silent-skips: no repogate history gate skips on an unreadable history or a missing checked file; refusals name the cause"
+
 .PHONY: check-changelog-covers
 check-changelog-covers: ## fail if a consumer-facing surface moved since the last release with no CHANGELOG.md entry
 	@if ! git rev-parse HEAD >/dev/null 2>&1; then echo "make check-changelog-covers: skipping: no git checkout, so no released tag to measure watched surfaces against" >&2; \

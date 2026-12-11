@@ -129,7 +129,7 @@ func findChangelogPath() string {
 func TestChangelogIntegrity(t *testing.T) {
 	path := findChangelogPath()
 	if path == "" {
-		t.Skip("CHANGELOG.md not found relative to test runner")
+		t.Fatalf("CHANGELOG.md not found relative to test runner (tried %s and CHANGELOG.md); a missing changelog must fail, not skip the shape gate", filepath.Join(moduleRoot, "CHANGELOG.md"))
 	}
 
 	f, err := os.Open(path)
@@ -260,7 +260,7 @@ func TestChangelogIntegrity(t *testing.T) {
 func TestChangelogPatchSectionsAreNotCopies(t *testing.T) {
 	path := findChangelogPath()
 	if path == "" {
-		t.Skip("CHANGELOG.md not found relative to test runner")
+		t.Fatalf("CHANGELOG.md not found relative to test runner (tried %s and CHANGELOG.md); a missing changelog must fail, not skip the copy gate", filepath.Join(moduleRoot, "CHANGELOG.md"))
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -418,10 +418,7 @@ func TestChangelogRecordsWorkSinceLastRelease(t *testing.T) {
 
 	changed, ok := gitRuns("diff", "--no-renames", "--name-only", tag+"..HEAD", "--", "CHANGELOG.md")
 	if !ok {
-		if isShallowRepository(t) {
-			t.Fatalf("shallow checkout: git diff %s..HEAD is unavailable, so whether CHANGELOG.md moved since the last release cannot be judged; unshallow the clone (git fetch --unshallow --tags)", tag)
-		}
-		t.Skipf("git diff unavailable")
+		t.Fatalf("git diff %s..HEAD is unavailable, so whether CHANGELOG.md moved since the last release cannot be judged (shallow=%v); unshallow the clone (git fetch --unshallow --tags) rather than skipping the comparison here", tag, isShallowRepository(t))
 	}
 	if len(changed) > 0 {
 		return
@@ -434,7 +431,7 @@ func TestChangelogRecordsWorkSinceLastRelease(t *testing.T) {
 
 	path := findChangelogPath()
 	if path == "" {
-		t.Skip("CHANGELOG.md not found relative to test runner")
+		t.Fatalf("CHANGELOG.md not found relative to test runner (tried %s and CHANGELOG.md); %d commits owe an entry since %s but the file to check them against is missing", filepath.Join(moduleRoot, "CHANGELOG.md"), len(owed), tag)
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {

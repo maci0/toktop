@@ -95,8 +95,22 @@ jobs:
       # the gates naming the cause.
       - name: widen the shallow checkout for the history-reading gates
         run: |
-          git fetch --unshallow --tags origin 2>/dev/null || git fetch --tags origin
-          echo "ci.yml test job: checkout widened to full history with tags for the history-reading gates and repogate history tests"
+          widen_err=$(mktemp)
+          if git fetch --unshallow --tags origin 2>"$widen_err"; then
+            echo "ci.yml test job: shallow checkout widened to full history with tags"
+          elif git rev-parse --is-shallow-repository 2>/dev/null | grep -qx false; then
+            echo "ci.yml test job: checkout was not shallow; fetched tags only (--unshallow refused nothing to widen):"
+            cat "$widen_err" || true
+            git fetch --tags origin
+          else
+            echo "ci.yml test job: checkout is still shallow after widening; the history gates below will refuse it rather than pass on nothing:" >&2
+            cat "$widen_err" >&2 || true
+            echo "ci.yml test job: tags fetched where possible; shallow refusal names the fix in each gate" >&2
+            git fetch --tags origin 2>/dev/null || true
+            git rev-parse --is-shallow-repository || true
+          fi
+          rm -f "$widen_err"
+          echo "ci.yml test job: checkout widened to full history with tags for the history-reading gates and repogate history tests (shallow=$(git rev-parse --is-shallow-repository 2>/dev/null || echo unknown))"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version-file: go.mod
@@ -112,7 +126,7 @@ jobs:
           RUNNER_OS: ${{ runner.os }}
         run: |
           echo "ci.yml test job: every linux-only step is skipped on this $RUNNER_OS leg and runs on the ubuntu-24.04 leg over the same bytes:"
-          echo "  gofmt -s, go mod tidy -diff, check-ci-tags, check-test-flags, check-benchmark-modes, check-ci-env, check-ci-platforms,"
+          echo "  gofmt -s, go mod tidy -diff, check-ci-tags, check-test-flags, check-benchmark-modes, check-ci-env, check-ci-platforms, check-silent-skips,"
           echo "  check-install-prefix, check-install-set, check-orphan-tags, check-help-docs, check-site-records, check-site-rollback-states, check-site-tools,"
           echo "  check-changelog-structure, check-changelog-covers, check-shell, check-workflow-shell, govulncheck,"
           echo "  the screenshot gate (uv pins, scripts-env, TestScreenshot) and test-asan"
@@ -245,6 +259,15 @@ jobs:
       - name: a watched surface carries a changelog entry (linux only)
         if: runner.os == 'Linux'
         run: make check-changelog-covers
+      # Twin of the repogate TestGateRefusesSilentSkips census: a bare
+      # t.Skip on an unreadable history or a missing CHANGELOG.md exits 0
+      # and reads as coverage over nothing compared. `make check` runs the
+      # same target locally; naming it here keeps CI from passing a leg
+      # whose history gates skipped. Linux only: it reads gate sources,
+      # one copy for all three runners.
+      - name: no history gate skips on an unreadable history (linux only)
+        if: runner.os == 'Linux'
+        run: make check-silent-skips
       # yamllint over the workflows runs in the scripts job below, which
       # already has uv and the pinned tool env this target installs from. The
       # workflow file is the one thing in this repo no Go analyzer reads, and a

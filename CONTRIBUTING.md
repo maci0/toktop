@@ -313,7 +313,7 @@ in day-to-day work:
 | `make test-alloc` | the five allocation-budget tests on the shipped (uninstrumented) allocator, which is the only mode their counts mean anything in; the default `make test` (`-race`) and `make test-asan` skip them, so this target is the merge-gate verdict for the budgets (`make ci` and Linux CI run it; an explicit `RACE=1` is refused, the bare invocation is not) |
 | `make bench` | benchmarks in the shipped mode (optimized, no `-race`, no `-shuffle=on`): `PKG=./internal/ui` `[BENCH=Name]` `[BENCHTIME=1s]` `[BENCHMEM=1]`; `./agentusage` without `TESTTAGS` runs both sqlite halves; a run that prints fewer Benchmark result lines than the names it listed is refused; `GOFLAGS` on the make command line is refused here (it would deoptimize or instrument the measured code past the Makefile's empty export), as on `make test-alloc` |
 | `make cover` | coverage summary into `dist/`: `PKG=./internal/ui` `[TESTTAGS=sqlite]` `[RACE=0]` for one package, no `PKG` for `./...` as before; the run names its build mode (`-race` by default, the shipped-mode profile under `RACE=0`) |
-| `make check` | go.mod tidy-diff + gofmt -s + staticcheck + vet + shellcheck plus zsh/fish parse over the completion scripts + shellcheck over the workflows' `run:` blocks + yamllint over `.github/workflows/`, `.github/dependabot.yml`, `docs/openapi.yaml` and `docs/openapi-site.yaml` + the doc and CI guards (`check-test-flags`, `check-benchmark-modes`, `check-ci-tags`, `check-ci-env`, `check-ci-platforms`, `check-install-prefix`, `check-shell`, `check-workflow-shell`, `check-yaml`, `check-help-docs`, `check-site-records`, `check-site-rollback-states`, `check-site-tools`, `check-changelog-structure`, `check-changelog-covers`) |
+| `make check` | go.mod tidy-diff + gofmt -s + staticcheck + vet + shellcheck plus zsh/fish parse over the completion scripts + shellcheck over the workflows' `run:` blocks + yamllint over `.github/workflows/`, `.github/dependabot.yml`, `docs/openapi.yaml` and `docs/openapi-site.yaml` + the doc and CI guards (`check-test-flags`, `check-benchmark-modes`, `check-ci-tags`, `check-ci-env`, `check-ci-platforms`, `check-install-prefix`, `check-shell`, `check-workflow-shell`, `check-yaml`, `check-help-docs`, `check-site-records`, `check-site-rollback-states`, `check-site-tools`, `check-changelog-structure`, `check-changelog-covers`, `check-silent-skips`) |
 | `make ci` | Go merge gates: tidy-diff, fmt, lint, vet, govulncheck, race tests, address-sanitized tests, allocation budgets |
 | `make pr` | every PR merge gate except the OS matrix: `ci` + `site-lint` + `site-check` + `check-wrangler-doc` + `scripts-check` + `repro-check-pair` |
 | `make fmt` | rewrite files with gofmt -s |
@@ -346,6 +346,7 @@ in day-to-day work:
 | `make check-help-docs` | fail unless every target in this table carries the `## ` description `make help` reads, so a documented target is never missing from the listing (`make check` runs it) |
 | `make check-changelog-structure` | fail unless no `CHANGELOG.md` section repeats an impact heading, so the entries a second `### Added` collected do not ship unlabelled (`make check` runs it) |
 | `make check-changelog-covers` | fail unless `CHANGELOG.md` moved since the last release tag whenever `README.md`, `cmd/toktop/help.go`, `docs/openapi.yaml`, `agentusage/`, `internal/ui/json.go`, `site/worker.js` or `site/README.md` did. Every other changelog gate reads the file's shape, not the diff it describes, so this is the one that notices a change shipping under notes written for other commits (`make check` and `make release` run it) |
+| `make check-silent-skips` | fail if a repogate history gate skips (bare `t.Skip`) on an unreadable history or a missing `CHANGELOG.md` rather than failing with the cause named, so a leg that compared nothing cannot read as coverage (`make check` and the Linux CI leg run it) |
 | `make site-rollback` | roll the site Worker back to the version before the last deploy, then poll `/health`; a second run with a rollback already on record is a no-op, and no gate runs, so it works on a tree that does not pass; with no marker of either kind it names the deployment list to read and exits 2 rather than reporting nothing to do while a broken Worker is live |
 | `make vet-cross` | vet + staticcheck on every release platform (the pre-ship gate release.yml runs) |
 | `make check-changelog` | verify CHANGELOG.md has release section and link for VERSION |
@@ -382,13 +383,13 @@ resolves a genuine collision, through the Cloudflare dashboard's deploy log.
 
 CI (`.github/workflows/ci.yml`) runs gofmt -s and `go mod tidy -diff` on
 Linux only, plus `make govulncheck` for both sqlite tag halves on Linux, and
-the Linux leg of the test job runs fifteen of the `make check` guards
+the Linux leg of the test job runs sixteen of the `make check` guards
 (`check-ci-tags`, `check-ci-env`, `check-test-flags`, `check-benchmark-modes`,
 `check-ci-platforms`, `check-install-prefix`, `check-install-set`,
 `check-orphan-tags`, `check-help-docs`, `check-site-records`,
 `check-site-rollback-states`,
 `check-site-tools`, `check-changelog-structure`, `check-changelog-covers`,
-`check-shell`). `check-workflow-shell` also runs there, and
+`check-silent-skips`, `check-shell`). `check-workflow-shell` also runs there, and
 `check-yaml` runs in the
 `scripts` job, which
 installs the pinned tool env that target lints with.

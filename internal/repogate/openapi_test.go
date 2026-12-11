@@ -65,22 +65,27 @@ func TestOpenAPIVersionNamesTheReleaseItDescribes(t *testing.T) {
 
 	out, err := exec.Command("git", "-C", moduleRoot, "log", "-1", "--format=%cI", "--", "docs/openapi.yaml").Output()
 	if err != nil {
-		if isShallowRepository(t) {
-			t.Fatalf("shallow checkout: cannot read the history of docs/openapi.yaml (%v), so its last change cannot be dated against a release; unshallow the clone (git fetch --unshallow --tags) rather than skipping the comparison here", err)
+		// An unreadable history in a checkout that has one must fail, not
+		// skip: dating the document is the check, and a skip here passes a
+		// version that stood still through real edits. Only a tree with no
+		// git at all (a source export) has nothing to read and keeps its skip.
+		if exec.Command("git", "-C", moduleRoot, "rev-parse", "--git-dir").Run() == nil {
+			t.Fatalf("cannot read the history of docs/openapi.yaml (%v), so its last change cannot be dated against a release (shallow=%v); unshallow the clone (git fetch --unshallow --tags) rather than skipping the comparison here", err, isShallowRepository(t))
 		}
-		t.Skipf("cannot read the history of docs/openapi.yaml: %v", err)
+		t.Skipf("no git checkout: cannot read the history of docs/openapi.yaml: %v", err)
 	}
 	changed := strings.TrimSpace(string(out))
 	if len(changed) < 10 {
-		if isShallowRepository(t) {
+		if exec.Command("git", "-C", moduleRoot, "rev-parse", "--git-dir").Run() == nil {
 			// A shallow clone's HEAD is the file's only commit locally, so
 			// log answers with HEAD's date whatever the file's real last
 			// change was: the comparison would date the document by the
 			// checkout, not by the change it names, and pass a version
-			// that stood still through real edits for that reason.
-			t.Fatalf("shallow checkout: no committed change to docs/openapi.yaml is reachable (%q), so the document cannot be dated against a release; unshallow the clone (git fetch --unshallow --tags)", changed)
+			// that stood still through real edits for that reason. The
+			// same holds for any empty answer inside a real checkout.
+			t.Fatalf("no committed change to docs/openapi.yaml is reachable (%q), so the document cannot be dated against a release (shallow=%v); unshallow the clone (git fetch --unshallow --tags)", changed, isShallowRepository(t))
 		}
-		t.Skipf("no committed change to docs/openapi.yaml to compare a release against (%q)", changed)
+		t.Skipf("no git checkout: no committed change to docs/openapi.yaml to compare a release against (%q)", changed)
 	}
 	changed = changed[:10]
 
