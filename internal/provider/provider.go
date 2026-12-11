@@ -6,6 +6,7 @@
 package provider
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -116,7 +117,15 @@ func getJSON(ctx context.Context, url string, out any) error {
 		return err
 	}
 	defer bearer.DrainAndClose(resp.Body)
-	dec := json.NewDecoder(io.LimitReader(resp.Body, jsonBodyMax))
+	// Explicit UTF-8 boundary: a BOM-prefixed body (a Windows-hosted engine
+	// writing its JSON with a byte-order mark) is the same document, and
+	// encoding/json rejects the BOM as an invalid leading character. Strip
+	// one leading BOM, the ruling the transcript readers already make.
+	br := bufio.NewReader(io.LimitReader(resp.Body, jsonBodyMax))
+	if lead, _ := br.Peek(3); len(lead) == 3 && lead[0] == 0xef && lead[1] == 0xbb && lead[2] == 0xbf {
+		_, _ = br.Discard(3)
+	}
+	dec := json.NewDecoder(br)
 	if err := dec.Decode(out); err != nil {
 		return fmt.Errorf("%s: %w", url, err)
 	}
@@ -333,7 +342,11 @@ func capVersion(s string) string {
 
 // extractVersionField pulls a "version" member out of JSON-ish bodies.
 func extractVersionField(body string) string {
-	trimmed := strings.TrimSpace(body)
+	// One leading BOM is stripped before the whitespace trim: TrimSpace does
+	// not remove U+FEFF, so a BOM-prefixed version document (or a bare
+	// BOM-prefixed plain version) missed the '{' test and the typed decode
+	// refused it, blanking the version readout for a healthy engine.
+	trimmed := strings.TrimSpace(strings.TrimPrefix(body, "\ufeff"))
 	// Typed decode in place of map[string]any: the generic tree boxed a
 	// value per member and copied the whole body through []byte(trimmed)
 	// on every probe, to read one string of at most versionCap graphemes.

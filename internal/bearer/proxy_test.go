@@ -5,7 +5,10 @@ package bearer
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Engine polls target loopback, LAN, or SSH-forwarded addresses, some
@@ -51,5 +54,17 @@ func TestEngineTransportProxiesOnlySelfupdateHosts(t *testing.T) {
 		if err != nil || p != nil {
 			t.Errorf("%s: proxy = %v, %v; want direct", raw, p, err)
 		}
+	}
+	// The root-dot and NFD spellings are the same host, folded the way
+	// every other host allowlist in the tree folds one.
+	for _, host := range []string{"api.github.com.", "API.GITHUB.COM.", norm.NFD.String("api.github.com")} {
+		req := &http.Request{URL: &url.URL{Scheme: "https", Host: host}}
+		if !proxyEligible(req) {
+			t.Errorf("%s: not proxy-eligible; want the environment proxy path", host)
+		}
+	}
+	req := &http.Request{URL: &url.URL{Scheme: "https", Host: "github.com.evil.example."}}
+	if proxyEligible(req) {
+		t.Errorf("github.com.evil.example.: proxy-eligible; want direct")
 	}
 }

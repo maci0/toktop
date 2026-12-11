@@ -1,6 +1,7 @@
 package gpu
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"maps"
@@ -11,6 +12,16 @@ import (
 
 	"github.com/maci0/toktop/internal/core"
 )
+
+// utf8BOM is the byte-order mark a vendor CLI may prefix its JSON with
+// (a Windows-built tool writing UTF-8 with BOM). encoding/json rejects
+// it, so every parse here strips one leading BOM first, the ruling the
+// transcript readers make.
+var utf8BOM = []byte{0xef, 0xbb, 0xbf}
+
+func unmarshalJSON(b []byte, out any) error {
+	return json.Unmarshal(bytes.TrimPrefix(b, utf8BOM), out)
+}
 
 // The vendor CLI argument lists, named because the parsers below read their
 // output positionally. A query edited on one side and not the other yields
@@ -100,7 +111,7 @@ func posFinite(v float64) float64 {
 // remote ssh path can parse rocm-smi output gathered from another host.
 func ParseRocmSMI(b []byte) []core.GPUDevice {
 	var raw map[string]map[string]any
-	if json.Unmarshal(b, &raw) != nil {
+	if unmarshalJSON(b, &raw) != nil {
 		return nil
 	}
 	// Cards and their fields are visited in sorted order: map ranges are
@@ -167,14 +178,14 @@ func parseXpuDiscovery(b []byte) []xpuDevice {
 	// so the fallback order parsed every discovery payload twice on the one
 	// shape that ships. This runs per device discovery poll.
 	var list []device
-	switch firstJSONToken(b) {
+	switch firstJSONToken(bytes.TrimPrefix(b, utf8BOM)) {
 	case '[':
-		if json.Unmarshal(b, &bare) != nil {
+		if unmarshalJSON(b, &bare) != nil {
 			return nil
 		}
 		list = bare
 	case '{':
-		if json.Unmarshal(b, &wrap) != nil || wrap.Devices == nil {
+		if unmarshalJSON(b, &wrap) != nil || wrap.Devices == nil {
 			return nil
 		}
 		list = wrap.Devices
@@ -211,7 +222,7 @@ func parseXpuMetrics(b []byte, index int) (core.GPUDevice, bool) {
 	var raw struct {
 		Metrics map[string]any `json:"metrics"`
 	}
-	if json.Unmarshal(b, &raw) != nil || raw.Metrics == nil {
+	if unmarshalJSON(b, &raw) != nil || raw.Metrics == nil {
 		return core.GPUDevice{}, false
 	}
 	d := core.GPUDevice{Vendor: core.VendorIntel, Index: index}

@@ -744,10 +744,12 @@ func TestExtractVersionField(t *testing.T) {
 		// lookalike that reduces the case to the one above.
 		strings.Repeat(string(rune(0x7248)), versionCap):   strings.Repeat(string(rune(0x7248)), versionCap),
 		strings.Repeat(string(rune(0x7248)), versionCap+1): "",
-		"\x8c":            "", // a bare invalid byte is not a version
-		"\"\n\"":          "", // nor is a line break the engine quoted
-		"\"\x1b[2J\"":     "", // a quoted escape sequence is not a version
-		"b4600  \t b4600": "b4600 b4600",
+		"\x8c":                          "", // a bare invalid byte is not a version
+		"\"\n\"":                        "", // nor is a line break the engine quoted
+		"\"\x1b[2J\"":                   "", // a quoted escape sequence is not a version
+		"b4600  \t b4600":               "b4600 b4600",
+		"\ufeff{\"version\":\"1.2.3\"}": "1.2.3", // BOM-prefixed version document
+		"\ufeffb4600":                   "b4600", // BOM-prefixed plain version
 	}
 	for body, want := range cases {
 		if got := extractVersionField(body); got != want {

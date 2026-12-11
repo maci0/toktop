@@ -4,7 +4,6 @@ package gpu
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"os/exec"
@@ -116,7 +115,7 @@ func appleGPUs(ctx context.Context) []core.GPUDevice {
 	// output this build cannot read is not a working profiler, and clearing
 	// the recorded failure first would report "system_profiler answering
 	// again" and then leave the Mac with no GPU row for the whole session.
-	if uerr := json.Unmarshal(b, &doc); uerr != nil {
+	if uerr := unmarshalJSON(b, &doc); uerr != nil {
 		noteRunFailure(systemProfiler, systemProfiler, fmt.Errorf("output is not SPDisplaysDataType JSON: %w", uerr))
 		return nil
 	}

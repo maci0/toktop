@@ -379,7 +379,11 @@ func parseSSHConfig(b []byte, name string) *sshConfigEntry {
 	// first-obtained-value rule does: "none" is one of the values, so it has
 	// to be remembered alongside the path form rather than as a path.
 	identitySeen := false
-	for line := range strings.SplitSeq(string(b), "\n") {
+	// One leading BOM (a Windows editor saving ~/.ssh/config as UTF-8 with
+	// BOM) is stripped: cutConfigField keys the first line on its first
+	// token, so a BOM glued to "Host" made the first block unrecognizable
+	// and its User/Port/IdentityFile silently never applied.
+	for line := range strings.SplitSeq(strings.TrimPrefix(string(b), "\ufeff"), "\n") {
 		key, val, ok := cutConfigField(line)
 		if !ok {
 			continue
@@ -412,7 +416,11 @@ func parseSSHConfig(b []byte, name string) *sshConfigEntry {
 			matched = matched || inBlock
 		case "hostname":
 			if inBlock && entry.HostName == "" {
-				entry.HostName = val
+				// Composed like the URL host's fold: a macOS editor wrote
+				// the HostName decomposed, and the dedup key and host-key
+				// store fold the host NFC, so an uncomposed HostName here
+				// would be a second target and a second pin for one host.
+				entry.HostName = norm.NFC.String(val)
 			}
 		case "user":
 			if inBlock && entry.User == "" {

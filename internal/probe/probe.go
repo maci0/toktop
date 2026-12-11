@@ -107,6 +107,9 @@ const probeStreamMax = 128 << 10
 // held for the whole response.
 const probeBufInit = 4 << 10
 
+// utf8BOM is the byte-order mark a stream may open with; see trimStreamSpace.
+var utf8BOM = []byte{0xef, 0xbb, 0xbf}
+
 // trimStreamSpace trims the ASCII whitespace an SSE line carries (space,
 // tab, CR) by byte, for the per-frame trim both stream loops pay.
 // bytes.TrimSpace decodes a rune at each end of every frame to reach the
@@ -114,6 +117,10 @@ const probeBufInit = 4 << 10
 // and a multi-byte edge has no ASCII whitespace there either way, so the
 // answer matches on the bytes these loops read.
 func trimStreamSpace(b []byte) []byte {
+	// One leading BOM (a Windows-hosted engine prefixing its stream with
+	// UTF-8 BOM) is not whitespace and would otherwise reach the JSON
+	// decoder on the first frame and fail the whole probe.
+	b = bytes.TrimPrefix(b, utf8BOM)
 	for len(b) > 0 && (b[0] == ' ' || b[0] == '\t' || b[0] == '\r') {
 		b = b[1:]
 	}

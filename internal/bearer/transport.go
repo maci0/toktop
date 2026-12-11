@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"strings"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/maci0/toktop/internal/core"
 )
 
@@ -57,7 +59,12 @@ func proxyEligible(req *http.Request) bool {
 	if req.URL.Scheme != "https" {
 		return false
 	}
-	host := core.FoldASCII(req.URL.Hostname())
+	// NFC + trailing-dot fold like every other host allowlist in the tree
+	// (selfupdate, collector): "api.github.com." with the root dot spelled
+	// out is the same host and must take the same proxy decision, or the
+	// release fetch goes direct on a network that only has egress through
+	// the proxy.
+	host := core.FoldASCII(norm.NFC.String(strings.TrimSuffix(req.URL.Hostname(), ".")))
 	return host == "github.com" || host == "api.github.com" || strings.HasSuffix(host, ".githubusercontent.com")
 }
 

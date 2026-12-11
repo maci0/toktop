@@ -260,6 +260,20 @@ func TestParseSSHConfigMatchesAccentedPatternInEitherForm(t *testing.T) {
 	}
 }
 
+// A config saved as UTF-8 with BOM still yields its first Host block, and a
+// decomposed HostName is composed like the URL host fold, so the dial and
+// the host-key store see one host rather than two spellings of it.
+func TestParseSSHConfigStripsBOMAndComposesHostName(t *testing.T) {
+	cfg := []byte("\ufeffHost box\n  HostName cafe\u0301.example\n  User deploy\n")
+	entry := parseSSHConfig(cfg, "box")
+	if entry == nil {
+		t.Fatalf("parseSSHConfig(BOM) = nil, want the block to match")
+	}
+	if entry.HostName != "caf\u00e9.example" || entry.User != "deploy" {
+		t.Errorf("parseSSHConfig(BOM) = %+v, want composed HostName as deploy", entry)
+	}
+}
+
 // The user is composed at ingestion the way the host is folded, so one
 // account spelled NFC and NFD (percent-encoded either way, or typed raw)
 // is one target; the account name itself is not case-folded, because

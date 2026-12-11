@@ -721,3 +721,18 @@ func TestParseNegativeIndexRefused(t *testing.T) {
 		t.Fatalf("xpu devs = %+v, want only device 0", xpu)
 	}
 }
+
+// A vendor CLI on Windows writes its JSON with a byte-order mark;
+// encoding/json refuses it, so the parsers strip one leading BOM.
+func TestParseVendorJSONWithBOM(t *testing.T) {
+	bom := []byte{0xef, 0xbb, 0xbf}
+	if devs := ParseRocmSMI(append(append([]byte{}, bom...), rocmJSON...)); len(devs) != 1 {
+		t.Errorf("ParseRocmSMI(BOM) = %d devices, want 1", len(devs))
+	}
+	if order := parseXpuDiscovery(append(append([]byte{}, bom...), xpuDiscoveryJSON...)); len(order) != 2 {
+		t.Errorf("parseXpuDiscovery(BOM) = %+v, want 2 devices", order)
+	}
+	if _, ok := parseXpuMetrics(append(append([]byte{}, bom...), xpuMetricsJSON...), 0); !ok {
+		t.Errorf("parseXpuMetrics(BOM) failed, want a device")
+	}
+}

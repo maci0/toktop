@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -78,7 +79,11 @@ var scanClient = &http.Client{Timeout: scanTimeout, Transport: bearer.EngineTran
 // the JSON value cost a fresh dial plus a socket to the squatted port for
 // as long as that answer stayed unread.
 func decodeScanJSON(resp *http.Response, out any) bool {
-	dec := json.NewDecoder(io.LimitReader(resp.Body, jsonBodyMax))
+	br := bufio.NewReader(io.LimitReader(resp.Body, jsonBodyMax))
+	if lead, _ := br.Peek(3); len(lead) == 3 && lead[0] == 0xef && lead[1] == 0xbb && lead[2] == 0xbf {
+		_, _ = br.Discard(3)
+	}
+	dec := json.NewDecoder(br)
 	ok := dec.Decode(out) == nil
 	if ok {
 		_, _ = io.Copy(io.Discard, io.LimitReader(io.MultiReader(dec.Buffered(), resp.Body), bearer.DrainCap))
