@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/maci0/toktop/internal/core"
 )
 
 // Discover lists the agent CLIs running on this machine.
@@ -76,7 +78,13 @@ func psTable() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return string(out), nil
+	// ps prints argv bytes as the process wrote them, which need not be
+	// valid UTF-8 (a Latin-1 path argument). Decoded raw, the ill-formed
+	// bytes would enter the comm/argv the matcher reads, a key no other
+	// reader of the same process produces; the /proc walk drops them at
+	// its boundary (procText), and this sweep owes the same decode. Valid
+	// output takes the plain conversion inside DropIllFormedBytes.
+	return core.DropIllFormedBytes(out), nil
 }
 
 // cwdOf reads a process's working directory out of lsof's machine-parseable
@@ -90,5 +98,11 @@ func cwdOf(pid int) string {
 	if err != nil {
 		return ""
 	}
-	return parseLsofCwd(string(out))
+	// A directory name need not be valid UTF-8 (the file system permits
+	// arbitrary bytes). Decoded raw, an ill-formed byte would enter Dir —
+	// the identity every watcher keys on — where no other reader of the
+	// same directory produces it; dropping it is the decode the /proc
+	// walk applies to comm and cmdline at its boundary (procText). Valid
+	// output takes the plain conversion inside DropIllFormedBytes.
+	return parseLsofCwd(core.DropIllFormedBytes(out))
 }

@@ -567,7 +567,14 @@ func readSensors(inputs []sensorInput) []core.TempReading {
 // (KELVIN SIGN) in place of a k satisfies a match its producer never wrote,
 // which marks a chip as a GPU the hardware does not report as one.
 func sensorLabel(raw string) string {
-	return core.FoldASCII(strings.TrimSpace(core.SanitizeText(raw)))
+	// kernelText first, at this reader's one boundary: a byte that is not
+	// part of a well-formed UTF-8 sequence becomes U+FFFD, the decode
+	// every other firmware/kernel reader in this package applies.
+	// Sanitizing first would drop the byte outright, so a Latin-1 label
+	// reached the panel with the letter gone ("caf"), and a dropped byte
+	// could even join two halves into a GPU needle the producer never
+	// wrote ("am<0xe9>dgpu" reading as "amdgpu").
+	return core.FoldASCII(strings.TrimSpace(core.SanitizeText(kernelText([]byte(raw)))))
 }
 
 func listHwmon(root string) []sensorInput {
