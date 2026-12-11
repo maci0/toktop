@@ -73,6 +73,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      # Widen the shallow checkout before any step reads history. The
+      # default fetch-depth: 1 carries neither HEAD^ nor the release tags,
+      # so check-changelog-covers and the repogate history tests
+      # (TestChangelogRecordsWorkSinceLastRelease,
+      # TestJSONReportSchemaCoversRemovedFields,
+      # TestOpenAPIVersionNamesTheReleaseItDescribes) measured nothing on
+      # it: the Makefile gate exited 0 on every pull request, and the
+      # tests now refuse a shallow clone outright (29a52c5), failing every
+      # leg that reached them shallow — including the macOS and Windows
+      # legs, which run the same `go test ./...` halves. Widening once
+      # here, before the first guard, keeps the widening for the guards
+      # and for both race test halves below on every leg, and replaces
+      # the later per-step fetch. The fetch falls back to tags-only only
+      # where the checkout was never shallow (2>/dev/null, as before); a
+      # genuinely shallow clone that cannot be widened still fails in
+      # the gates naming the cause.
+      - name: widen the shallow checkout for the history-reading gates
+        run: |
+          git fetch --unshallow --tags origin 2>/dev/null || git fetch --tags origin
+          echo "ci.yml test job: checkout widened to full history with tags for the history-reading gates and repogate history tests"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version-file: go.mod
@@ -93,6 +113,7 @@ jobs:
           echo "  check-changelog-structure, check-changelog-covers, check-shell, check-workflow-shell, govulncheck,"
           echo "  the screenshot gate (uv pins, scripts-env, TestScreenshot) and test-asan"
           echo "  this leg's pass does not include them; it still runs staticcheck, vet and both race test halves for its own platform"
+          echo "  (the checkout is widened above on every leg, so the repogate history tests run here too; a shallow refusal is a failure, not a skip)"
       - name: gofmt -s (linux only; formatting is platform-independent)
         if: runner.os == 'Linux'
         run: |
@@ -203,17 +224,13 @@ jobs:
       # a change to a surface a consumer reads can sit in the tree and ship
       # under notes written for other commits. The gate measures the watched
       # surfaces against the last release tag and lets a checkout that has no
-      # tag past, and checkout's default fetch-depth: 1 carries neither the tag
-      # nor the HEAD^ commit the describe runs from, so the gate exited 0 on
-      # every pull request it was supposed to guard. The history and the tags
-      # are what it reads, so this step widens the shallow merge checkout
-      # before asking. Linux only: one Makefile recipe over one history, and the
-      # other two legs would fetch the same history to run a step they skip.
+      # tag past. The history and the tags are what it reads, so the checkout
+      # is widened above before any step runs. Linux only: one Makefile
+      # recipe over one history, and the other two legs would widen again to
+      # run a step they skip.
       - name: a watched surface carries a changelog entry (linux only)
         if: runner.os == 'Linux'
-        run: |
-          git fetch --unshallow --tags origin 2>/dev/null || git fetch --tags origin
-          make check-changelog-covers
+        run: make check-changelog-covers
       # yamllint over the workflows runs in the scripts job below, which
       # already has uv and the pinned tool env this target installs from. The
       # workflow file is the one thing in this repo no Go analyzer reads, and a

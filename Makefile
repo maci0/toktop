@@ -1568,6 +1568,10 @@ check-test-flags: ## fail if a Makefile go test line lost the zone tag, glued a 
 # check above catches the same line.
 .PHONY: check-benchmark-modes
 check-benchmark-modes: ## fail if a benchmark/profile command in the Makefile or workflows runs in an instrumented mode, or outside make bench
+	@if [ -z "$(WORKFLOWS)" ]; then \
+		echo "make check-benchmark-modes: no workflow files matched .github/workflows/*.yml or *.yaml; the workflow half of this guard would compare nothing and pass, so refuse rather than read it as clean" >&2; \
+		exit 1; \
+	fi
 	@bad=$$(awk '/^[[:space:]]*#/ || /awk/ { next } (index($$0, "go test") || index($$0, "$$(GO) test")) && ($$0 ~ /(^|[[:space:]])-bench([[:space:]=]|$$)/ || index($$0, "-cpuprofile") || index($$0, "-memprofile") || index($$0, "-blockprofile") || index($$0, "-mutexprofile") || index($$0, "-trace")) && (index($$0, "-race") || index($$0, "-asan") || index($$0, "race_flag") || index($$0, "-gcflags") || $$0 ~ /(^|[[:space:]])-msan([[:space:]=]|$$)/) { print "  " FILENAME ":" FNR ": " $$0 }' $(MAKEFILE_LIST) $(WORKFLOWS)); \
 	if [ -n "$$bad" ]; then \
 		echo "make check-benchmark-modes: these commands take a timing or profile figure in an instrumented or unoptimized build (-race/-asan/-msan, or -gcflags disabling optimization/inlining), so the figure reads against optimized runs as if it were the code slowing down:" >&2; \
@@ -1605,6 +1609,10 @@ check-benchmark-modes: ## fail if a benchmark/profile command in the Makefile or
 
 .PHONY: check-ci-tags
 check-ci-tags: ## fail if a workflow's go test/vet/staticcheck line does not carry the zone tag, or a go vet line lost -tests=true
+	@if [ -z "$(WORKFLOWS)" ]; then \
+		echo "make check-ci-tags: no workflow files matched .github/workflows/*.yml or *.yaml; this guard would compare nothing and pass, so refuse rather than read it as clean" >&2; \
+		exit 1; \
+	fi
 	@missing=$$(awk '/^[[:space:]]*#/ || /^[[:space:]]*-?[[:space:]]*name:/ { next } /(^|[[:space:]])(go (test|vet|tool staticcheck)|staticcheck)[[:space:]]/ && $$0 !~ /$(ZONE_TAG)/ { print "  " FILENAME ":" FNR ": " $$0 }' $(WORKFLOWS)); \
 	if [ -n "$$missing" ]; then \
 		echo "make check-ci-tags: these workflow lines run go without -tags $(ZONE_TAG), so they analyze and test a different binary than 'make check' and 'make test':" >&2; \
@@ -1666,6 +1674,10 @@ CI_ENV_ABSENT := GOROOT GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTOR
 
 .PHONY: check-ci-env
 check-ci-env: ## fail unless every workflow env block pins the build inputs the Makefile exports
+	@if [ -z "$(WORKFLOWS)" ]; then \
+		echo "make check-ci-env: no workflow files matched .github/workflows/*.yml or *.yaml; this guard would compare nothing and pass, so refuse rather than read it as clean" >&2; \
+		exit 1; \
+	fi
 	@fail=0; \
 	for spec in $(CI_ENV_REQUIRED); do \
 		key=$${spec%%=*}; want=$${spec#*=}; \
@@ -1913,6 +1925,10 @@ check-workflow-shell: ## run shellcheck over the bash in every workflow 'run:' b
 
 .PHONY: check-yaml
 check-yaml: ## fail if a workflow, .github/dependabot.yml, docs/openapi.yaml or docs/openapi-site.yaml is invalid YAML or breaks the .yamllint rule set
+	@if [ -z "$(WORKFLOWS)" ]; then \
+		echo "make check-yaml: no workflow files matched .github/workflows/*.yml or *.yaml; yamllint would lint the remaining files and pass over workflows that were never named, so refuse rather than read it as clean" >&2; \
+		exit 1; \
+	fi
 	@$(MAKE) --no-print-directory scripts-env
 	@$(SCRIPTS_BIN)/yamllint --strict --config-file .yamllint $(YAML_FILES)
 
