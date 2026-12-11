@@ -78,11 +78,12 @@ func (o *openAICompat) poll(ctx context.Context) (*Metrics, error) {
 	}
 
 	enriched := false
+	var enrichErr error
 	switch o.kind {
 	case core.KindLMStudio:
-		enriched = enrichLMStudio(ctx, o.base, m)
+		enriched, enrichErr = enrichLMStudio(ctx, o.base, m)
 	case core.KindLemonade:
-		enriched = enrichLemonade(ctx, o.base, m)
+		enriched, enrichErr = enrichLemonade(ctx, o.base, m)
 	}
 	// A /metrics scrape that failed while the poll still answered leaves an
 	// engine the dashboard draws as healthy with every throughput number zero:
@@ -95,12 +96,47 @@ func (o *openAICompat) poll(ctx context.Context) (*Metrics, error) {
 	if merr != nil {
 		m.ScrapeErr = core.Snippet([]byte(core.RedactHome(merr.Error())))
 	}
+	// The model listing is the only poll output naming a model: classify
+	// keys on metric family names, never labels. A listing that refused
+	// while /metrics answered leaves counters flowing under no name the
+	// operator can act on, and the poll reads healthy. Carry that failure
+	// on the same degraded-sub-request carrier, except when an enrich
+	// feed answered instead: then the listing failure is the expected
+	// fallback (Lemonade's /v1/models is auth-walled by design), and the
+	// native feed's models are the truth. When nothing answered, the
+	// down-engine branch below reports it as part of the poll error.
+	if modelsErr != nil && merr == nil && !enriched {
+		e := core.Snippet([]byte(core.RedactHome(modelsErr.Error())))
+		if m.ScrapeErr == "" {
+			m.ScrapeErr = e
+		} else {
+			m.ScrapeErr = core.Snippet([]byte(m.ScrapeErr + "; " + e))
+		}
+	}
+	// A native enrich endpoint that refuses while the thin listing still
+	// answered leaves the poll reading healthy on the fallback listing, with
+	// no loaded-state or context-length data and no reason on screen: the
+	// enrich call's failure was discarded on the way back to false. Carry it
+	// the same way a failed /metrics scrape rides above, so the collector
+	// audits the degraded sub-request instead of the operator reading a
+	// stale thin listing as the engine's truth. Only an enrich failure that
+	// the down-engine branch below does not already report: when nothing
+	// answered, that branch joins this error into the poll error itself
+	// instead, so it is not reported twice.
+	if enrichErr != nil && (haveModels || merr == nil || enriched) {
+		e := core.Snippet([]byte(core.RedactHome(enrichErr.Error())))
+		if m.ScrapeErr == "" {
+			m.ScrapeErr = e
+		} else {
+			m.ScrapeErr = core.Snippet([]byte(m.ScrapeErr + "; " + e))
+		}
+	}
 	// One of /metrics, /v1/models, or a native enrich endpoint is
 	// enough; none of them answering is a down engine, not an idle one.
 	// Both failures are reported: the one that reaches the operator is
 	// often the one they do not need to fix.
 	if !haveModels && merr != nil && !enriched {
-		return nil, fmt.Errorf("no known endpoints on %s: %w", o.base, errors.Join(merr, modelsErr))
+		return nil, fmt.Errorf("no known endpoints on %s: %w", o.base, errors.Join(merr, modelsErr, enrichErr))
 	}
 	if m.Version == "" {
 		m.Version = o.version.fetch(ctx, o.base)
@@ -111,7 +147,7 @@ func (o *openAICompat) poll(ctx context.Context) (*Metrics, error) {
 // enrichLMStudio pulls the native /api/v0/models feed: loaded LLMs and
 // context lengths that the thin OpenAI listing lacks. Unloaded catalog
 // entries are dropped so a probe cannot JIT-load a cold weight.
-func enrichLMStudio(ctx context.Context, base string, m *Metrics) bool {
+func enrichLMStudio(ctx context.Context, base string, m *Metrics) (bool, error) {
 	var v0 struct {
 		Data []struct {
 			ID            string `json:"id"`
@@ -120,8 +156,8 @@ func enrichLMStudio(ctx context.Context, base string, m *Metrics) bool {
 			MaxContextLen int64  `json:"max_context_length"`
 		} `json:"data"`
 	}
-	if getJSON(ctx, base+"/api/v0/models", &v0) != nil {
-		return false
+	if err := getJSON(ctx, base+"/api/v0/models", &v0); err != nil {
+		return false, err
 	}
 	m.Models = m.Models[:0]
 	for _, d := range v0.Data {
@@ -151,11 +187,11 @@ func enrichLMStudio(ctx context.Context, base string, m *Metrics) bool {
 		}
 		m.Models = append(m.Models, mi)
 	}
-	return true
+	return true, nil
 }
 
 // enrichLemonade reads /v1/health: version plus loaded-model inventory.
-func enrichLemonade(ctx context.Context, base string, m *Metrics) bool {
+func enrichLemonade(ctx context.Context, base string, m *Metrics) (bool, error) {
 	var h struct {
 		Version     string `json:"version"`
 		ModelLoaded string `json:"model_loaded"`
@@ -164,8 +200,8 @@ func enrichLemonade(ctx context.Context, base string, m *Metrics) bool {
 			CtxSize   float64 `json:"ctx_size"`
 		} `json:"all_models_loaded"`
 	}
-	if getJSON(ctx, base+"/v1/health", &h) != nil {
-		return false
+	if err := getJSON(ctx, base+"/v1/health", &h); err != nil {
+		return false, err
 	}
 	if h.Version != "" {
 		m.Version = capVersion(h.Version)
@@ -196,5 +232,5 @@ func enrichLemonade(ctx context.Context, base string, m *Metrics) bool {
 			m.Models = []core.ModelInfo{{Name: name}}
 		}
 	}
-	return true
+	return true, nil
 }

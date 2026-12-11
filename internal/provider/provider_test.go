@@ -1343,3 +1343,134 @@ func TestPollCarriesNoScrapeFailureWhenMetricsAnswer(t *testing.T) {
 		t.Errorf("ScrapeErr = %q on an engine whose /metrics answered", m.ScrapeErr)
 	}
 }
+
+// A native enrich endpoint that refuses while the thin listing answered
+// must not be discarded into a healthy-looking poll: the fallback listing
+// carries no loaded-state or context data, and nothing else names the
+// failure. It rides ScrapeErr like a failed /metrics scrape does.
+func TestPollCarriesEnrichFailureWhenThinListingAnswers(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			w.Write([]byte(`{"data":[{"id":"qwen"}]}`))
+		case "/api/v0/models":
+			http.Error(w, "native feed down", http.StatusInternalServerError)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	m, err := NewOpenAICompat(srv.URL, "lmstudio", core.KindLMStudio).Poll(context.Background())
+	if err != nil {
+		t.Fatalf("poll: %v", err)
+	}
+	if m.ScrapeErr == "" {
+		t.Fatal("a failed enrich sub-request was discarded: the poll reads healthy on the thin listing with no reason")
+	}
+	if !strings.Contains(m.ScrapeErr, "500") || !strings.Contains(m.ScrapeErr, "/api/v0/models") {
+		t.Errorf("ScrapeErr = %q, want the enrich endpoint and its status", m.ScrapeErr)
+	}
+	if len(m.Models) != 1 || m.Models[0].Name != "qwen" {
+		t.Errorf("models = %+v, want the thin listing that answered", m.Models)
+	}
+}
+
+// Same carrier for the Lemonade health endpoint: healthy on the thin
+// listing, degraded in the native feed, reason named.
+func TestPollCarriesLemonadeEnrichFailureWhenThinListingAnswers(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			w.Write([]byte(`{"data":[{"id":"qwen"}]}`))
+		case "/v1/health":
+			http.Error(w, "health down", http.StatusServiceUnavailable)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	m, err := NewOpenAICompat(srv.URL, "lemonade", core.KindLemonade).Poll(context.Background())
+	if err != nil {
+		t.Fatalf("poll: %v", err)
+	}
+	if m.ScrapeErr == "" || !strings.Contains(m.ScrapeErr, "/v1/health") {
+		t.Errorf("ScrapeErr = %q, want the failed enrich endpoint named", m.ScrapeErr)
+	}
+}
+
+// When every endpoint is down the enrich failure joins the poll error
+// itself, so the down-engine report names it instead of silently dropping
+// a third of the evidence.
+func TestPollDownEngineErrorNamesTheEnrichFailure(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+
+	_, err := NewOpenAICompat(srv.URL, "lmstudio", core.KindLMStudio).Poll(context.Background())
+	if err == nil {
+		t.Fatal("poll succeeded against a server with no engine API")
+	}
+	if !strings.Contains(err.Error(), "/api/v0/models") {
+		t.Errorf("err = %v, want the enrich endpoint named among the failures", err)
+	}
+}
+
+// The model listing is the only poll output naming a model, so a listing
+// that refused while /metrics answered must not vanish into a healthy
+// poll: counters flow with no model name anywhere. It rides ScrapeErr.
+func TestPollCarriesModelsFailureWhenMetricsAnswer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			http.Error(w, "listing down", http.StatusInternalServerError)
+		case "/metrics":
+			w.Write([]byte("vllm:generation_tokens_total 9\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	m, err := NewOpenAICompat(srv.URL, "engine", core.KindOpenAI).Poll(context.Background())
+	if err != nil {
+		t.Fatalf("poll: %v", err)
+	}
+	if m.OutTotal != 9 {
+		t.Errorf("OutTotal = %v, want the counters that answered", m.OutTotal)
+	}
+	if m.ScrapeErr == "" {
+		t.Fatal("a failed model listing was discarded: counters flow under no model name and no reason")
+	}
+	if !strings.Contains(m.ScrapeErr, "/v1/models") || !strings.Contains(m.ScrapeErr, "500") {
+		t.Errorf("ScrapeErr = %q, want the listing endpoint and its status", m.ScrapeErr)
+	}
+}
+
+// An engine whose /metrics legitimately does not exist (a models-only
+// gateway) reports the failed scrape it already carried before; the
+// listing answered, so no second failure is folded in.
+func TestPollModelsOnlyKeepsExistingScrapeCarrier(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			w.Write([]byte(`{"data":[{"id":"m"}]}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	m, err := NewOpenAICompat(srv.URL, "litellm", core.KindLiteLLM).Poll(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Models) != 1 || m.Models[0].Name != "m" {
+		t.Fatalf("models = %+v, want [{m}]", m.Models)
+	}
+	if m.ScrapeErr == "" || !strings.Contains(m.ScrapeErr, "/metrics") {
+		t.Errorf("ScrapeErr = %q, want the /metrics failure carried as before", m.ScrapeErr)
+	}
+	if strings.Contains(m.ScrapeErr, "/v1/models") {
+		t.Errorf("ScrapeErr = %q folds in a listing that answered", m.ScrapeErr)
+	}
+}
