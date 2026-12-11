@@ -76,6 +76,23 @@ type Source struct {
 	// twice (a held 'p', a ticker landing on a manual press), and firing
 	// it would synthesize a second row per backend from a fresh draw.
 	lastUIProbe time.Time
+	// lastFrame is the instant the last frame ran at. stepAt stamps s.now
+	// before calling frame, so s.now cannot name a replay (the first frame
+	// would match the origin it was just stamped from); this field, set
+	// only by frame itself, is the one that can tell a second execution at
+	// the same instant from the first.
+	lastFrame time.Time
+	// snapCache is the last snapshot built, keyed by its instant and the
+	// frame t it was built at: stepAt calls snapshot on every step, and a
+	// replayed step at the same instant must return the same snapshot, not
+	// one redrawn from the frame stream (sysSample draws). Keying on t as
+	// well as now keeps a frame that ran at this instant twice -- guarded
+	// in frame -- from redrawing, while a new frame at the same instant
+	// after t moved is not served the stale one. Caller holds s.mu.
+	snapCache core.Snapshot
+	snapAt    time.Time
+	snapT     float64
+	hasSnap   bool
 
 	memPct  float64
 	swapPct float64
@@ -281,6 +298,18 @@ func (s *Source) stamp() time.Time {
 func (s *Source) frame(now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// A second frame at the instant the last one ran is the same frame
+	// executed twice (a driver stepping one instant twice, a tick landing
+	// on the frame it already produced): the schedules below already point
+	// past it, and re-running would only advance t and the histories a
+	// second time for the same instant. The live collector holds its EMA
+	// on a zero-length interval and replaces its ring slot; here the whole
+	// frame is the unit, so the replay leaves every ring and counter as
+	// one run did.
+	if !s.lastFrame.IsZero() && now.Equal(s.lastFrame) {
+		return
+	}
+	s.lastFrame = now
 	if now.After(s.nextEv) {
 		s.genEvent(now)
 		s.nextEv = now.Add(time.Duration(2+s.rng.IntN(5)) * s.interval)
@@ -317,11 +346,13 @@ func (s *Source) frame(now time.Time) {
 		jitter := 1 + s.rng.NormFloat64()*0.06
 		out := core.ClampFloat((b.outBase*wave+burst)*jitter, 0, 4000)
 		in := core.ClampFloat((b.inBase*wave+burst*4)*jitter, 0, 20000)
-		s.histOut[b.label] = ring(s.histOut[b.label], out)
-		s.histIn[b.label] = ring(s.histIn[b.label], in)
 		// the stamp ring slides alongside the value rings, so every sample
-		// keeps the simulated instant it was produced at
-		s.ts[b.label] = ring(s.ts[b.label], now)
+		// keeps the simulated instant it was produced at; ringAt keeps a
+		// frame replayed at one instant to one slot in both.
+		var stamps []time.Time
+		s.histOut[b.label], stamps = ringAt(s.histOut[b.label], s.ts[b.label], out, now)
+		s.histIn[b.label], _ = ringAt(s.histIn[b.label], stamps, in, now)
+		s.ts[b.label] = stamps
 
 		target := 45 + 40*math.Sin(s.t/14+float64(i)) + s.rng.NormFloat64()*3
 		s.kv[i] += (core.ClampFloat(target, 3, 99) - s.kv[i]) * 0.15
@@ -504,6 +535,9 @@ func (s *Source) genProbe(now time.Time) {
 func (s *Source) snapshot(now time.Time) core.Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.hasSnap && s.snapAt.Equal(now) && s.snapT == s.t {
+		return cloneSnapshot(s.snapCache)
+	}
 	sys := s.sysSample()
 	// Uptime is core.Age, like the real collector's snapshot stamp: a SetOrigin
 	// past the first frame's stamp, or a stepped clock, would otherwise
@@ -537,7 +571,44 @@ func (s *Source) snapshot(now time.Time) core.Snapshot {
 		}
 		snap.Providers = append(snap.Providers, ps)
 	}
+	s.snapCache, s.snapAt, s.snapT, s.hasSnap = cloneSnapshot(snap), now, s.t, true
 	return snap
+}
+
+// cloneSnapshot detaches a snapshot's slices and Sys so a cached copy cannot
+// be mutated through a returned one (and vice versa).
+func cloneSnapshot(snap core.Snapshot) core.Snapshot {
+	out := snap
+	if snap.Sys != nil {
+		sys := *snap.Sys
+		sys.Temps = slices.Clone(sys.Temps)
+		sys.GPUs = slices.Clone(sys.GPUs)
+		sys.Drivers = cloneDrivers(sys.Drivers)
+		sys.NPUs = slices.Clone(sys.NPUs)
+		out.Sys = &sys
+	}
+	out.Agents = slices.Clone(snap.Agents)
+	out.Probes = slices.Clone(snap.Probes)
+	out.Providers = slices.Clone(snap.Providers)
+	for i := range out.Providers {
+		out.Providers[i].Models = slices.Clone(snap.Providers[i].Models)
+		out.Providers[i].OutHist = slices.Clone(snap.Providers[i].OutHist)
+		out.Providers[i].InHist = slices.Clone(snap.Providers[i].InHist)
+		out.Providers[i].OutStamps = slices.Clone(snap.Providers[i].OutStamps)
+		out.Providers[i].InStamps = slices.Clone(snap.Providers[i].InStamps)
+	}
+	return out
+}
+
+func cloneDrivers(m map[string]string) map[string]string {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }
 
 func tail(h []float64) float64 {
@@ -545,6 +616,21 @@ func tail(h []float64) float64 {
 		return 0
 	}
 	return h[len(h)-1]
+}
+
+// ringAt is ring for a history carrying its instant: a second frame at the
+// instant the newest sample already carries replaces that sample instead of
+// appending a second point for it, the way the live collector's timedRing
+// does. Values and stamps slide together, so the pair is written together:
+// the newest stamp names the slot, and a duplicate instant overwrites the
+// value in it rather than pushing a twin (which would also evict the
+// oldest sample at the cap).
+func ringAt[T any](h []T, ts []time.Time, v T, now time.Time) ([]T, []time.Time) {
+	if n := len(ts); n > 0 && len(h) == n && ts[n-1].Equal(now) {
+		h[n-1] = v
+		return h, ts
+	}
+	return ring(h, v), ring(ts, now)
 }
 
 func ring[T any](h []T, v T) []T {
