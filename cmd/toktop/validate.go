@@ -729,7 +729,11 @@ var frameEnvVars = [...]struct {
 // means default (set is false). Surrounding whitespace is ignored so a value
 // copied with a trailing newline still parses, matching TOKTOP_LOG_LEVEL.
 func frameEnv(name string, least, most int) (n int, set bool, err error) {
-	v := strings.TrimSpace(os.Getenv(name))
+	// ASCII-WS trim like every other config reader in the tree
+	// (core.TrimASCIIWS): strings.TrimSpace also strips Unicode spaces
+	// (U+2003 em space here), forgiving a padding the Atoi-and-bound
+	// oracle does not and silently accepting "\u200380" as 80.
+	v := core.TrimASCIIWS(os.Getenv(name))
 	if v == "" {
 		return 0, false, nil
 	}

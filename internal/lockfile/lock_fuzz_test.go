@@ -75,6 +75,26 @@ func FuzzLockTokenRead(f *testing.F) {
 		}
 		return path
 	}
+	// lockIs used to read the file at path and compare its bytes whole
+	// against the token. The release now claims by rename (unlink.go),
+	// so the comparison rides on the claimed copy: removing via
+	// removeIfStillLockedTo proves the file still carried token, and
+	// the seeded file must be restored afterwards for the later reads.
+	lockIs := func(path, tok string) bool {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return false
+		}
+		removed, rerr := removeIfStillLockedTo(path, tok)
+		if rerr != nil {
+			return false
+		}
+		if removed {
+			_ = os.WriteFile(path, b, 0o600)
+			return true
+		}
+		return false
+	}
 	// An independent reading of the pid a token names, spelled out here so
 	// the expectation does not come from the Sscanf under test: the leading
 	// "toktop-lock" word, blanks, then decimal digits with an optional sign,

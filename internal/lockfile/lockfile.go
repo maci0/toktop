@@ -14,11 +14,35 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/maci0/toktop/internal/core"
 )
+
+// inProcessLocks serializes With callers inside this process, per lock path.
+// The file lock alone cannot exclude same-process goroutines once the stale
+// break is in play: holderAlive reads a lock naming this pid as its own and
+// answers false (see holderAlive), so a waiter judging a live peer
+// goroutine's lock past Stale would break it and enter beside the holder.
+// The per-path mutex is taken for the acquisition loop plus fn and released
+// after, so within a process With never overlaps itself on a path; across
+// processes the file still does the excluding, and a peer process's holder
+// names a foreign pid, which holderAlive leaves to the age rule for a full
+// Stale window. Keyed by path so unrelated locks do not block each other.
+// Note the ordering: this mutex is never held while acquiring another
+// inProcessLocks entry, and it is released before any other lock a caller
+// takes inside fn can deadlock — fn runs while it is held, so nested
+// same-path With calls from one goroutine would self-deadlock; no caller
+// nests (lockInstall and lockStore each wrap distinct paths, and their
+// sections never call With on the same path).
+var inProcessLocks sync.Map // path -> *sync.Mutex
+
+func inProcessMutex(lock string) *sync.Mutex {
+	m, _ := inProcessLocks.LoadOrStore(lock, new(sync.Mutex))
+	return m.(*sync.Mutex)
+}
 
 // Policy is the timing one caller takes its lock under. The constants differ
 // per lock, not the rule, which is what With implements.
@@ -87,6 +111,12 @@ func redactPathErr(redact func(string) string, err error) error {
 // pair and the wait, the stale break and the give-up land on the steps it took
 // rather than on real time.
 func With(lock, owner string, p Policy, redact func(string) string, fn func() error) (err error) {
+	// Serialize same-process callers on this path first (see inProcessLocks):
+	// the file lock's stale break cannot tell a live peer goroutine from
+	// debris, because both name this pid.
+	mu := inProcessMutex(lock)
+	mu.Lock()
+	defer mu.Unlock()
 	now, sleep := p.clock()
 	deadline := now().Add(p.Wait)
 	for {

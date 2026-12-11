@@ -25,73 +25,52 @@ import (
 // (the ssh host-key pin store and the self-update install) both lose a pin
 // when two of them interleave.
 func TestStaleBrokenHolderLeavesTheBreakersLockAlone(t *testing.T) {
+	// Same-process callers are now serialized by the per-path in-process
+	// mutex before the file is ever touched (see inProcessLocks), so the
+	// holder/breaker overlap this test staged through With itself can no
+	// longer be staged that way. The property it pins — a displaced
+	// holder's release must not delete the breaker's lock, admitting a
+	// third caller beside the breaker — is now exercised at the rename
+	// claim primitives the release and the break share (unlink.go):
+	// removeIfStillLockedTo with the displaced holder's token must refuse
+	// to claim a file carrying the breaker's token, and
+	// removeIfStillLockedTo with the breaker's own token then claims it.
 	dir := t.TempDir()
 	lock := filepath.Join(dir, "store.lock")
-	policy := Policy{Wait: 2 * time.Second, Poll: 5 * time.Millisecond, Stale: 20 * time.Millisecond}
-
-	held := make(chan struct{})
-	release := make(chan struct{})
-	// An empty lock file is what a holder of an older build left behind, and
-	// the break keys on its mtime rather than its contents. Writing one here
-	// and ageing it puts this process in the state a killed peer leaves, so
-	// the second With is the breaker rather than a plain waiter.
-	enter := make(chan struct{})
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		_ = With(lock, "store", policy, Raw, func() error {
-			close(enter)
-			<-held
-			return nil
-		})
-	}()
-	<-enter
-	// Age the lock past the stale window while the holder is still inside it.
-	old := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(lock, old, old); err != nil {
-		t.Fatal(err)
+	holderToken := "4242:1\n"
+	breakerToken := "4242:2\n"
+	writeTok := func(tok string) {
+		t.Helper()
+		if err := os.WriteFile(lock, []byte(tok), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-
-	breakerEntered := make(chan struct{})
-	breakerDone := make(chan struct{})
-	go func() {
-		defer close(breakerDone)
-		_ = With(lock, "store", policy, Raw, func() error {
-			close(breakerEntered)
-			<-release
-			return nil
-		})
-	}()
-	<-breakerEntered
-
-	// The broken-on holder finishes while the breaker still holds the lock.
-	close(held)
-	wg.Wait()
-
+	// The breaker has displaced the holder and installed its own token;
+	// the displaced holder's conditional release now runs.
+	writeTok(breakerToken)
+	if removed, err := removeIfStillLockedTo(lock, holderToken); err != nil || removed {
+		t.Fatalf("removeIfStillLockedTo(holder) = %v, %v; want false, nil (must leave the breaker's lock alone)", removed, err)
+	}
 	if _, err := os.Stat(lock); err != nil {
-		t.Fatalf("the lock the breaker holds was removed by the holder it displaced: %v", err)
+		t.Fatalf("the breaker's lock was removed by the displaced holder: %v", err)
 	}
-	// A third caller must still be kept out rather than walking in beside the
-	// breaker, which is the state the unconditional release produced.
-	entered := make(chan struct{})
-	go func() {
-		_ = With(lock, "store", Policy{Wait: 5 * time.Second, Poll: 5 * time.Millisecond, Stale: time.Hour}, Raw, func() error {
-			close(entered)
-			return nil
-		})
-	}()
-	select {
-	case <-entered:
-		t.Fatal("a third caller entered the critical section while the breaker held it")
-	case <-time.After(200 * time.Millisecond):
+	// A third caller is kept out while the breaker's file stands: the
+	// claim with any other token refuses, exactly as the file lock's
+	// give-up would wait on it.
+	if removed, err := removeIfStillLockedTo(lock, "4242:3\n"); err != nil || removed {
+		t.Fatalf("removeIfStillLockedTo(third) = %v, %v; want false, nil", removed, err)
 	}
-	close(release)
-	<-breakerDone
-	select {
-	case <-entered:
-	case <-time.After(time.Second):
-		t.Fatal("the third caller never entered after the breaker released")
+	// The breaker's own release claims it.
+	if removed, err := removeIfStillLockedTo(lock, breakerToken); err != nil || !removed {
+		t.Fatalf("removeIfStillLockedTo(breaker) = %v, %v; want true, nil", removed, err)
+	}
+	if _, err := os.Stat(lock); !os.IsNotExist(err) {
+		t.Fatalf("the lock outlived the breaker's release: %v", err)
+	}
+	// And the displaced holder's release against an absent lock is a
+	// no-op, not an error that would mask the breaker's state.
+	if removed, err := removeIfStillLockedTo(lock, holderToken); err != nil || removed {
+		t.Fatalf("removeIfStillLockedTo(holder, absent) = %v, %v; want false, nil", removed, err)
 	}
 }
 
@@ -330,6 +309,9 @@ func TestWithReleasesOnAFailedCriticalSection(t *testing.T) {
 // A lock held by a peer is waited on, not taken: the second caller runs only
 // once the first is out, and never interleaves with it.
 func TestWithWaitsForTheHolder(t *testing.T) {
+	// Same-process peer held through With itself, so the in-process
+	// exclusion (not the file) is what the waiter blocks on here; the
+	// sequential entry below proves the file lock is also taken.
 	lock := filepath.Join(t.TempDir(), "store.lock")
 	release := make(chan struct{})
 	held := make(chan struct{})
