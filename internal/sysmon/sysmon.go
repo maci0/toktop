@@ -284,11 +284,11 @@ func ParseLoadavg(s string) (l1, l5, l15 float64) {
 func parseLoadavgBytes(b []byte) (l1, l5, l15 float64) {
 	var out [3]float64
 	for i := range out {
-		b = bytes.TrimLeft(b, " \t\r\n")
+		b = bytes.TrimLeft(b, " \t\r\n\v\f")
 		if len(b) == 0 {
 			break
 		}
-		end := bytes.IndexAny(b, " \t\r\n")
+		end := bytes.IndexAny(b, " \t\r\n\v\f")
 		if end < 0 {
 			end = len(b)
 		}

@@ -279,8 +279,8 @@ func linuxUptime() time.Duration {
 // /proc/uptime read pays no string conversion and no Fields slice: the first
 // field is scanned in place. The same non-finite rejection applies.
 func parseUptimeBytes(b []byte) time.Duration {
-	b = bytes.TrimLeft(b, " \t\r\n")
-	end := bytes.IndexAny(b, " \t\r\n")
+	b = bytes.TrimLeft(b, " \t\r\n\v\f")
+	end := bytes.IndexAny(b, " \t\r\n\v\f")
 	if end < 0 {
 		end = len(b)
 	}
