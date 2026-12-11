@@ -215,7 +215,19 @@ func topFlags() []string {
 // schemaFlags are the flags schema accepts. The document is JSON either way;
 // --output still selects the error envelope, and --help / --version keep the
 // meaning they have on every other command.
+// schemaFS declares them so takesValue reads --output as value-taking rather
+// than as missing (Lookup nil => true): topFS's --output is also value-taking,
+// but routing schema through it would complete every top flag as schema's.
 var schemaFlags = []string{"--help", "--json", "--output", "--version"}
+
+var schemaFS = func() *flag.FlagSet {
+	fs := flag.NewFlagSet("toktop schema", flag.ContinueOnError)
+	fs.Bool("help", false, "")
+	fs.Bool("json", false, "")
+	fs.String("output", "", "")
+	fs.Bool("version", false, "")
+	return fs
+}()
 
 func subFlags(sub string) []string {
 	switch sub {
@@ -515,9 +527,11 @@ func subFlagSet(sub string) *flag.FlagSet {
 	switch sub {
 	case "update":
 		return updateFS
-	case "snapshot", "dashboard", "schema":
+	case "snapshot", "dashboard":
 		registerFlags()
 		return topFS
+	case "schema":
+		return schemaFS
 	}
 	return plainSubFS
 }
