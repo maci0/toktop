@@ -121,10 +121,10 @@ func listWindows() ([]raw, error) {
 	}
 	outBytes := out.Bytes()
 	var procs []cimProc
-	if json.Unmarshal(outBytes, &procs) != nil {
+	if err := json.Unmarshal(outBytes, &procs); err != nil {
 		var single cimProc
-		if json.Unmarshal(outBytes, &single) != nil {
-			return nil, errBadJSON
+		if serr := json.Unmarshal(outBytes, &single); serr != nil {
+			return nil, fmt.Errorf("%w: %v", errBadJSON, err)
 		}
 		procs = []cimProc{single}
 	}

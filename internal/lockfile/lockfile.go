@@ -304,23 +304,6 @@ func newToken() string {
 // from the same process carry different tokens.
 var nextToken atomic.Uint64
 
-// lockIs reports whether the lock file at path still carries token, which is
-// this acquisition's whole file: exact bytes, no trimming. The release no
-// longer reads through it (it claims by rename instead, so the read and the
-// removal cannot be split by a peer's break; removeIfStillLockedTo applies
-// the same exact-byte predicate to the claimed file), but the token
-// comparison it spelled is still the judgement a lock file's bytes are held
-// to, and the fuzz harness drives it over arbitrary bytes. A file that
-// cannot be read answers false: never owned, never removed, so a release
-// never removes a lock it cannot name as its own.
-func lockIs(path, token string) bool {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	return string(b) == token
-}
-
 // holderAlive reports whether the lock at path names a holder that is still
 // running on this host. The token's pid is the only name the file carries;
 // anything this process cannot read as another process's pid — no token, a

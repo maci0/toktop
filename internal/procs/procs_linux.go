@@ -177,16 +177,30 @@ func readProcFile(path string) []byte {
 // procStatCPUAndRSS sums utime+stime jiffies (fields 14,15) and reads the
 // resident set in pages (field 24) from one /proc/PID/stat body, respecting
 // the comm parens (a comm may contain spaces).
+//
+// A field that does not parse as an unsigned integer contributes zero
+// rather than discarding the whole line: a kernel stat line is trusted
+// shape, and one garbled field (a racing exit mid-read) must not zero the
+// other two. ParseUint still returns the clamped maximum on a range error,
+// so an absurd page count saturates through MulSatU64 exactly as before;
+// only a syntax error yields the zero the other fields already had.
 func procStatCPUAndRSS(stat string) (ticks uint64, rssBytes uint64) {
 	var utime, stime, pages uint64
+	parse := func(value string) uint64 {
+		v, err := strconv.ParseUint(value, 10, 64)
+		if err != nil && !errors.Is(err, strconv.ErrRange) {
+			return 0
+		}
+		return v
+	}
 	core.WalkProcStat(stat, 24, func(field int, value string) bool {
 		switch field {
 		case 14:
-			utime, _ = strconv.ParseUint(value, 10, 64)
+			utime = parse(value)
 		case 15:
-			stime, _ = strconv.ParseUint(value, 10, 64)
+			stime = parse(value)
 		case 24:
-			pages, _ = strconv.ParseUint(value, 10, 64)
+			pages = parse(value)
 		}
 		return true
 	})

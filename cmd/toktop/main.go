@@ -975,11 +975,6 @@ func settleStoreOnVersion() {
 	remote.CheckStore()
 }
 
-// versionStatus prints the version line after settling the store, keeping
-// the settle on every spelling of a version answer (top-level, subcommand,
-// and update's) rather than only the spelling a reader happens to type.
-func versionStatus(out io.Writer) int { return versionStatusMode(out, "text") }
-
 func versionStatusMode(out io.Writer, mode string) int {
 	settleStoreOnVersion()
 	_, err := fmt.Fprintln(out, "toktop", version)
