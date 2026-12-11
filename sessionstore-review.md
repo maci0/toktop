@@ -16,7 +16,7 @@ Review the following:
 - A `json:"..."` tag or SQLite column name that no sample in the tree exercises: check every field name in every per-tool parser against the captured records, and say which one is unverified (a fuzz corpus is not a captured record; `agentusage/testdata` holds only fuzz corpora today)
 - A counter the vendor renamed, with no alias field, so the value silently becomes zero
 - The value kind (per-message sums versus per-session cumulative, snapshot versus append) chosen wrong for a store that rewrites or rotates its file
-- A new integer field that bypasses the clamping the sibling fields use (`counter[T int|int64]` generic, `counter64` narrowing it, `satAdd`, `satAdd64`, `satSub`, `satAddSpan` in `agentusage/sample.go`), so a negative or absent value subtracts from a total
+- A new integer field that bypasses the clamping the sibling fields use (`counter[T int|int64]` generic, `counter64` narrowing it, `satAdd`, `satAdd64`, `satSub` in `agentusage/sample.go`, plus `core.SatAddSpan` (capped at `core.MaxEventSpan`; `sample.go`'s `maxSaneSpan` is that ceiling locally) for accumulated spans), so a negative or absent value subtracts from a total
 3. Attribution
 - A usage record with no working directory that is dropped from every watcher, or credited to every watcher, with no test pinning which
 - A header or sidecar read on the assumption the vendor always writes it, where a missing header silently empties the count
