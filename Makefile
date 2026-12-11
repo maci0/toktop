@@ -2255,8 +2255,10 @@ scripts-check: ## black, ruff and ty over scripts/ (same pins as CI)
 	$(SCRIPTS_BIN)/ruff check scripts/
 	# The type checker runs over the same target ruff does, from the same
 	# [tool.ty.src] include list, so a Python file ruff passes and ty cannot
-	# resolve fails the gate.
-	$(SCRIPTS_BIN)/ty check --python "$(SCRIPTS_BIN)/python$(if $(OS),.exe)"
+	# resolve fails the gate. --error-on-warning: ty reports some findings
+	# at warning severity and exits 0 on them, so without it a warning
+	# would print and the gate would still pass; the tree passes clean.
+	$(SCRIPTS_BIN)/ty check --error-on-warning --python "$(SCRIPTS_BIN)/python$(if $(OS),.exe)"
 
 .PHONY: screenshot
 screenshot: ## render a tmux capture: make screenshot CAPTURE=.scratch/capture.txt OUT=docs/images/dashboard.png [SCALE COLS ROWS]
