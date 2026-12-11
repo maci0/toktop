@@ -46,9 +46,29 @@ func windowsCPUTicks(kernel, user uint64) uint64 {
 	return core.SatAddU64(kernel, user) / windowsTicksPerJiffy
 }
 
-// windowsShell is the PowerShell CIM runs under, resolved once. See pickShell
-// for why neither implementation can be named outright.
-var windowsShell = sync.OnceValue(func() string {
+// windowsShell is the PowerShell CIM runs under. See pickShell for why
+// neither implementation can be named outright.
+//
+// A resolved path is cached for the life of the process: the shell does
+// not move under a running dashboard, and re-resolving it on every sweep
+// would re-walk PATH per poll. A resolution that finds nothing is not
+// cached. LookPath can miss transiently — PATH edited in another
+// terminal, a shell installed after launch — and caching the miss would
+// pin the process listing to errNoShell for the life of the process,
+// one failed sweep per refresh window, long after the shell appeared.
+// The sampler already throttles sweeps, so retrying the lookup per
+// sweep costs one PATH walk per window, never a spin.
+var (
+	shellMu    sync.Mutex
+	shellCache string
+)
+
+func windowsShell() string {
+	shellMu.Lock()
+	defer shellMu.Unlock()
+	if shellCache != "" {
+		return shellCache
+	}
 	name := pickShell(exec.LookPath, "pwsh", "powershell")
 	if name == "" {
 		return ""
@@ -66,8 +86,9 @@ var windowsShell = sync.OnceValue(func() string {
 	if err != nil {
 		return ""
 	}
+	shellCache = abs
 	return abs
-})
+}
 
 // listWindows queries Win32_Process via PowerShell CIM once per poll.
 // There is no unprivileged pure-Go window into the NT process table with
