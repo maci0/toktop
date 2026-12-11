@@ -137,6 +137,16 @@ const retryAfterNotFound = retryAfterDefault
 // stopped, and the manual 'p' wave is not gated by it.
 const retryAfterAuth = retryAfterDefault
 
+// retryAfterBadRequest is the backoff once every request shape has been
+// refused with 400/422. A shape walk exhausting means the request itself is
+// wrong for this engine/model -- a state no cadence heals -- and without the
+// backoff the --probe tick re-POSTs the whole walk (up to four requests,
+// each counted by a billed gateway) every ProbeBackendGap for the life of
+// the run, the same spend multiplier the 404 and 401/403 floors above close
+// for their statuses. The status stays exposed via Err, and the manual 'p'
+// wave is not gated by it.
+const retryAfterBadRequest = retryAfterDefault
+
 // probeClock is the clock the Retry-After date form is measured against. The generation's own elapsed time stays on
 // the wall clock (real I/O); only the Retry-After date form is measured
 // against this clock, so a replay stepped on a seeded timeline computes
@@ -165,6 +175,15 @@ func Run(ctx context.Context, r Request) core.ProbeSample {
 		// An empty id makes some engines load a default model (VRAM and,
 		// on a billed gateway, tokens). Refuse rather than POST.
 		s.Err = "no model"
+		return s
+	}
+	if skipProbeModel(r.Model) {
+		// Embedding/rerank ids take no prompt tokens and report no decode
+		// rate, so a generation POST to one is billed spend for a number
+		// that cannot exist. SelectModel already skips them; refusing
+		// here too keeps the guard at the call site itself, so no caller
+		// handing Run an engine-supplied id can spend on one.
+		s.Err = "not a generation model"
 		return s
 	}
 	start := time.Now()
@@ -417,6 +436,13 @@ func postJSONKeyed(ctx context.Context, url string, body []byte, idemKey string)
 		}
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 			se.after = retryAfterAuth
+		}
+		// Stamped here, where every non-200 is minted, so a terminal
+		// refusal carries the same floor through both dialects: the
+		// OpenAI walk consumes the intermediate 400/422s as shape
+		// signals and surfaces only the last, which is this stamp.
+		if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity {
+			se.after = retryAfterBadRequest
 		}
 		return nil, se
 	}

@@ -43,7 +43,19 @@ func SelectModel(models []core.ModelInfo) string {
 // core.FoldASCII: strings.ToLower also folds runes whose lowercase is ASCII,
 // so a model id spelled with U+0130 or U+212A would be skipped on a spelling
 // the engine never published.
+//
+// The families are matched as substrings because that is how engines spell
+// them, and the common embedding families that spell neither needle -- bge,
+// e5, gte, voyage, jina-embeddings (caught), minilm -- are named outright so
+// an engine listing one cannot turn a probe into billed spend on a model
+// with no decode rate. Run enforces this too, so the skip holds even for a
+// caller that hands probe.Run an id no SelectModel ever vetted.
 func skipProbeModel(name string) bool {
 	n := core.FoldASCII(name)
-	return strings.Contains(n, "embed") || strings.Contains(n, "rerank")
+	for _, needle := range []string{"embed", "rerank", "bge-", "bge_", "e5-", "e5_", "gte-", "gte_", "voyage", "minilm"} {
+		if strings.Contains(n, needle) {
+			return true
+		}
+	}
+	return false
 }
