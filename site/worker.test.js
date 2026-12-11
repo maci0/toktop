@@ -720,6 +720,40 @@ test("a folded reason caps on code points, never between the halves of one", asy
   }
 });
 
+// The code-point cap can land inside one grapheme cluster: a flag astride
+// the cut kept only its first regional indicator, a ZWJ sequence kept a
+// stranded joiner, and an accented letter kept its bare base. Each backs
+// off by the partial cluster instead of logging half a character.
+test("a folded reason never ends inside a grapheme cluster", async () => {
+  const cases = [
+    // Flag: two regional indicators, one cluster.
+    { text: `${"x".repeat(164)}🇫🇷tail`, kept: "x".repeat(164) },
+    // Family emoji: joined by U+200D, one cluster; a cut after the
+    // joiner or after the next member is inside it.
+    { text: `${"x".repeat(163)}👨‍👩‍👧‍👦tail`, kept: "x".repeat(163) },
+    // Decomposed accent: base plus combining acute, one cluster.
+    { text: `${"x".repeat(164)}étail`, kept: "x".repeat(164) },
+  ];
+  for (const { text, kept } of cases) {
+    const broken = {
+      ASSETS: {
+        fetch: () => Promise.reject(new Error(text)),
+      },
+    };
+    const logs = captureLogs();
+    try {
+      const res = await call({}, { path: "/health", env: broken });
+      expect(res.status).toBe(503);
+      const storeLine = logs.parse().find((l) => l.event === "asset-store-unreadable");
+      expect(storeLine.error).toBe(`the asset store could not be read: ${kept}`);
+      expect(storeLine.error).not.toContain("�");
+      expect(storeLine.error.endsWith("\u200D")).toBe(false);
+    } finally {
+      logs.restore();
+    }
+  }
+});
+
 // A coding the runtime cannot build is a fallback, not a failed request: the
 // next acceptable coding answers, and the client sees a page. It is logged
 // anyway, because the slot then holds that failure for the isolate's life and

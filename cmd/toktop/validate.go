@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/maci0/toktop/agentusage"
 	"github.com/maci0/toktop/internal/bearer"
@@ -835,7 +836,11 @@ func warnMisspelledEnv() {
 	var reported []string
 	for _, kv := range os.Environ() {
 		name, _, ok := strings.Cut(kv, "=")
-		if !ok || len(name) < nearMissMinLen {
+		// Counted in runes, the unit editDistance measures and the
+		// comment on nearMissMinLen states ("at eight characters"):
+		// a byte count admits a short multibyte name (7 runes in 9
+		// bytes) the gate exists to keep out.
+		if !ok || utf8.RuneCountInString(name) < nearMissMinLen {
 			continue
 		}
 		if want, isMisspelling := nearestName(name, known); isMisspelling {

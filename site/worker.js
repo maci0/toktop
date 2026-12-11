@@ -1056,10 +1056,52 @@ const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]+/g;
 // length test comes first because a code point is one or two units, so a
 // string already within the cap in units is within it in points and the array
 // is never built for a line that fits.
+//
+// A cut on a code-point boundary can still land inside one grapheme
+// cluster: a flag is two regional indicators, a family emoji is joined
+// by U+200D, and an accented letter carries its combining mark as a
+// second point. Keeping the first half prints a lone regional
+// indicator, a stranded joiner, or a bare base letter whose accent was
+// cut away (the Go side drops stranded joiners for the same reason in
+// core.TruncateClusters), so on overflow the text is segmented and
+// whole clusters are kept until the cap would split one.
+const graphemeSegmenter =
+  typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null;
+
 function capCodePoints(text, max) {
   if (text.length <= max) return text;
   const points = Array.from(text);
-  return points.length <= max ? text : points.slice(0, max).join("");
+  if (points.length <= max) return text;
+  const keptPoints = points.slice(0, max);
+  if (graphemeSegmenter === null) {
+    // No segmenter: drop points a cut can strand without one (a
+    // trailing joiner, a lone trailing regional indicator, a base
+    // whose combining mark was dropped). A longer cluster can still
+    // split; the halves that print as mojibake cannot survive this.
+    const next = points[max];
+    if (/^\p{M}$/u.test(next) || next === "\u200D") keptPoints.pop();
+    if (keptPoints.at(-1) === "\u200D") keptPoints.pop();
+    if (/^[\u{1F1E6}-\u{1F1FF}]$/u.test(keptPoints.at(-1) ?? "")) {
+      let ris = 0;
+      for (let i = keptPoints.length - 1; i >= 0 && /^[\u{1F1E6}-\u{1F1FF}]$/u.test(keptPoints[i]); i--) ris++;
+      if (ris % 2 === 1) keptPoints.pop();
+    }
+    return keptPoints.join("");
+  }
+  // Whole clusters within the cap, in code points: segment the full
+  // text, accumulate cluster point-counts, stop before the cluster
+  // the cap splits.
+  let used = 0;
+  let out = "";
+  for (const { segment } of graphemeSegmenter.segment(text)) {
+    const n = [...segment].length;
+    if (used + n > max) break;
+    used += n;
+    out += segment;
+  }
+  return out;
 }
 
 function reasonLine(text) {
