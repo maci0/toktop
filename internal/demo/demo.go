@@ -594,9 +594,14 @@ func (s *Source) ProbeAll() {
 	s.probeAllLocked(at)
 }
 
-// probeAllLocked synthesizes one wave of samples stamped at. Caller holds
-// s.mu.
+// probeAllLocked synthesizes one wave of samples stamped at and stamps
+// lastUIProbe with that instant, so every wave producer (the cadence in
+// frame and ProbeAll) registers the instant it occupies. A UI wave at an
+// instant a cadence wave already fired is then a replay and synthesizes
+// nothing; the cadence catch-up calls this directly, so its distinct
+// waves at one instant are unaffected. Caller holds s.mu.
 func (s *Source) probeAllLocked(at time.Time) {
+	s.lastUIProbe = at
 	for i := range s.backends {
 		s.addProbe(synthProbe(s.probeRng, s.backends[i], at, 60, 180, 0.3, 1))
 	}

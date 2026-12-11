@@ -70,3 +70,33 @@ func TestProbeEveryCatchUpKeepsDistinctWaves(t *testing.T) {
 		t.Fatalf("catch-up left %d samples, want %d (five waves kept)", got, want)
 	}
 }
+
+// A cadence wave already fired at the frame instant occupies every
+// backend slot there. A UI wave at that same instant is the same
+// logical wave executed twice and must synthesize nothing.
+func TestCadenceThenUIWaveCountsOnce(t *testing.T) {
+	t0 := time.Unix(1_700_000_000, 0).UTC()
+	s := NewSource(time.Second, 42)
+	s.SetOrigin(t0)
+	s.ProbeEvery(time.Second)
+	s.stepAt(t0)
+
+	s.mu.Lock()
+	one := append([]core.ProbeSample(nil), s.probes...)
+	s.mu.Unlock()
+	if len(one) != len(s.backends) {
+		t.Fatalf("cadence wave left %d samples, want %d", len(one), len(s.backends))
+	}
+	s.ProbeAll()
+	s.mu.Lock()
+	two := append([]core.ProbeSample(nil), s.probes...)
+	s.mu.Unlock()
+	if len(two) != len(one) {
+		t.Fatalf("UI wave after cadence left %d samples, want %d", len(two), len(one))
+	}
+	for i := range one {
+		if two[i] != one[i] {
+			t.Fatalf("UI wave replaced slot %d: %+v vs %+v", i, one[i], two[i])
+		}
+	}
+}
