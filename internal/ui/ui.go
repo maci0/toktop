@@ -123,26 +123,6 @@ type Model struct {
 	sumAt time.Time
 }
 
-// account summarizes the feed once and keeps the result with the instant it
-// was taken at, so the next reader of the same frame reuses it instead of
-// grouping and NFC-normalizing the feed again. A snapshot stamps its own At,
-// so the instant is stable for the life of the frame; one with a zero stamp
-// falls back to the UI clock, which ticks, and the sum is recomputed when it
-// does.
-func (m *Model) account() {
-	if m.sum != nil && m.sumAt.Equal(m.snapNow()) {
-		return
-	}
-	m.sum = nil
-	m.sumAt = m.snapNow()
-	if len(m.snap.Agents) == 0 {
-		m.sum = new(core.AgentSummary)
-		return
-	}
-	s := core.Summarize(m.snap.Agents, m.sumAt)
-	m.sum = &s
-}
-
 // New builds the dashboard model over a snapshot stream. ch carries the
 // collector's frames; a frame that has not arrived yet is what the warm-up
 // glyph stands in for, so the first render is never a frame of zeroes.
@@ -174,6 +154,26 @@ func New(cfg Config, ch <-chan core.Snapshot) Model {
 		m.now = cfg.Now
 	}
 	return m
+}
+
+// account summarizes the feed once and keeps the result with the instant it
+// was taken at, so the next reader of the same frame reuses it instead of
+// grouping and NFC-normalizing the feed again. A snapshot stamps its own At,
+// so the instant is stable for the life of the frame; one with a zero stamp
+// falls back to the UI clock, which ticks, and the sum is recomputed when it
+// does.
+func (m *Model) account() {
+	if m.sum != nil && m.sumAt.Equal(m.snapNow()) {
+		return
+	}
+	m.sum = nil
+	m.sumAt = m.snapNow()
+	if len(m.snap.Agents) == 0 {
+		m.sum = new(core.AgentSummary)
+		return
+	}
+	s := core.Summarize(m.snap.Agents, m.sumAt)
+	m.sum = &s
 }
 
 // SetNow overrides the clock a tick stamps the header with. A tick message

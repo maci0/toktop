@@ -10,7 +10,8 @@
 //
 // The package also owns the plumbing the polling and discovery clients share:
 // the redirect policy they run under (CheckRedirect), which confines a chain
-// to the origin it started on for the same reason, and the body handling that
+// to the origin it started on for the same reason, the one transport they
+// share (EngineTransport, in transport.go), and the body handling that
 // keeps a connection reusable (DrainAndClose, StatusError, in body.go). The
 // probe client swaps in http.ErrUseLastResponse: a redirect it would time.
 package bearer

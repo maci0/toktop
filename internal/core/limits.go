@@ -56,28 +56,28 @@ func SatInt(v float64) int {
 	return int(v)
 }
 
-// MaxSaneMilliC is the largest plausible silicon temperature in
+// maxSaneMilliC is the largest plausible silicon temperature in
 // milli-degrees: no chip runs past 200°C, and a sensor file or vendor
 // feed reporting 1e300 (or a milli-degree count near MaxInt) has no
 // measurement to report. MilliC is an int with the 0-means-absent
 // sentinel every renderer checks, so an absurd magnitude must not
 // saturate to MaxInt and render as a crit-band 9223372036854776°.
-// MinSaneMilliC is the matching floor: hwmon legitimately reports
+// minSaneMilliC is the matching floor: hwmon legitimately reports
 // sub-zero ambient (a cold-start sensor can read -5°C), but -273.15°C
 // is absolute zero and anything below it is junk, not a measurement.
 const (
-	MaxSaneMilliC = 200_000
-	MinSaneMilliC = -100_000
+	maxSaneMilliC = 200_000
+	minSaneMilliC = -100_000
 )
 
 // SatMilliC bounds a milli-degree count a sensor already reported in
-// milli-degrees into [MinSaneMilliC, MaxSaneMilliC], reporting false
+// milli-degrees into [minSaneMilliC, maxSaneMilliC], reporting false
 // outside it so the caller drops the reading rather than rendering a
 // spoofed extreme. The integer hwmon path needs this where SatMilli
 // does not: it parses the stored unit directly, so MaxInt milliC
 // would otherwise reach fmtTempC as a 16-digit temperature.
 func SatMilliC(mc int) (int, bool) {
-	if mc < MinSaneMilliC || mc > MaxSaneMilliC {
+	if mc < minSaneMilliC || mc > maxSaneMilliC {
 		return 0, false
 	}
 	return mc, true
@@ -90,7 +90,7 @@ func SatMilliC(mc int) (int, bool) {
 // still classifies below the warn (or crit) band drawn beside it. Rounding
 // to the nearest milli-degree makes the stored value match what both the
 // band and fmtTempC read. Non-positive and NaN collapse to zero, SatInt's
-// rule. A magnitude past MaxSaneMilliC likewise collapses to zero: it is
+// rule. A magnitude past maxSaneMilliC likewise collapses to zero: it is
 // not absent, but no rendering of it is usable, and zero is the absent
 // sentinel every renderer already drops.
 func SatMilli(deg float64) int {
@@ -98,7 +98,7 @@ func SatMilli(deg float64) int {
 		return 0
 	}
 	mc := SatInt(math.Round(deg * 1000))
-	if mc > MaxSaneMilliC {
+	if mc > maxSaneMilliC {
 		return 0
 	}
 	if out, ok := SatMilliC(mc); ok {
@@ -107,22 +107,22 @@ func SatMilli(deg float64) int {
 	return 0
 }
 
-// MaxSaneLoad is the largest plausible load average: a runnable-queue
+// maxSaneLoad is the largest plausible load average: a runnable-queue
 // average on any real host stays within a few times its core count, and
 // 1e5 leaves generous headroom over a thousand-core box while still
 // bounding a corrupt /proc/loadavg field. Load1/5/15 carry no documented
 // range, so finite() alone admits 1e300; that value then reaches fmtDec
 // as a ~300-digit string and the JSON report verbatim, the same
 // unbounded rendering SatPower bounds for watts.
-const MaxSaneLoad = 100_000
+const maxSaneLoad = 100_000
 
-// SatLoad clamps a load average into [0, MaxSaneLoad], collapsing NaN,
+// SatLoad clamps a load average into [0, maxSaneLoad], collapsing NaN,
 // negatives and +Inf to zero the way SatPower does.
 func SatLoad(v float64) float64 {
 	if !(v > 0) || math.IsInf(v, 0) {
 		return 0
 	}
-	return min(v, MaxSaneLoad)
+	return min(v, maxSaneLoad)
 }
 
 // SatPct clamps a percentage a vendor publishes into 0..100. The fields it

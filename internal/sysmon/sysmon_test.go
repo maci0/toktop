@@ -99,8 +99,9 @@ func TestParseLoadavgRejectsNonFinite(t *testing.T) {
 	}
 	// A finite but absurd field must not reach fmtDec as a 300-digit
 	// load: SatLoad bounds it the way SatPower bounds watts.
-	if a, _, _ := ParseLoadavg("1e300 0 0"); a != core.MaxSaneLoad {
-		t.Errorf("absurd loadavg = %v, want clamped to %v", a, core.MaxSaneLoad)
+	// 100_000 is core's SatLoad ceiling (its unexported maxSaneLoad).
+	if a, _, _ := ParseLoadavg("1e300 0 0"); a != 100_000 {
+		t.Errorf("absurd loadavg = %v, want clamped to %v", a, 100_000)
 	}
 }
 

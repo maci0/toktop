@@ -28,7 +28,9 @@ func FuzzParseMilliC(f *testing.F) {
 	f.Fuzz(func(t *testing.T, b []byte) {
 		v, ok := parseMilliC(b)
 		if ok {
-			if v < core.MinSaneMilliC || v > core.MaxSaneMilliC {
+			// The plausible-silicon bounds SatMilliC accepts (core's
+			// unexported maxSaneMilliC/minSaneMilliC): 200C / -100C.
+			if v < -100_000 || v > 200_000 {
 				t.Fatalf("parseMilliC(%q) = %d outside plausible silicon range", b, v)
 			}
 			// Atoi on the trimmed text must round-trip: the accepted
