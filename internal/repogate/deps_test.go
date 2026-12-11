@@ -268,10 +268,17 @@ func TestArchitectureMapCoversEveryPackage(t *testing.T) {
 // given verbatim, so on Windows the root arrives as "../.." and the path under
 // it as "..\..\internal\core": a byte prefix test misses, and the leftover
 // "..\..\internal\core" matches no tier and reads as a package nobody placed.
-// Both sides are folded to slashes before the prefix comes off.
+// Both sides are folded to slashes before the prefix comes off. The module
+// root itself has no directory under the module path and names no package:
+// the only Go programs are the packages below it, so it is reported as the
+// bare module path rather than "modulePath/" for a stray .go file there.
 func importPathOf(root, path string) string {
 	rel := strings.TrimPrefix(filepath.ToSlash(path), filepath.ToSlash(root))
-	return modulePath + "/" + strings.TrimPrefix(rel, "/")
+	rel = strings.TrimPrefix(rel, "/")
+	if rel == "" {
+		return modulePath
+	}
+	return modulePath + "/" + rel
 }
 
 // packageDirs returns every directory in the module holding Go files, named
@@ -289,6 +296,9 @@ func packageDirs(root string) (map[string]bool, error) {
 		if path != root && (strings.HasPrefix(name, ".") || name == "testdata" || name == "dist" || name == "node_modules") {
 			return filepath.SkipDir
 		}
+		// The module root holds no package: see importPathOf. A .go file
+		// there still registers under the bare module path, so the callers
+		// fail it for having no tier instead of the walk skipping it.
 		entries, err := os.ReadDir(path)
 		if err != nil {
 			return err
