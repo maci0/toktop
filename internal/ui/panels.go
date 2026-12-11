@@ -26,39 +26,42 @@ import (
 func (m Model) providersBody(w, rows int) (string, int) {
 	var b strings.Builder
 	used, shown := 0, 0
-	for _, p := range m.providersByStatus() {
+	forEachProviderByStatus(m.snap.Providers, func(p core.ProviderSnapshot) bool {
 		// The row budget is settled before the block is built. An engine block
 		// is always providerBlockRows rows whatever the engine reports, so the
 		// last engine a short panel does not have room for can be dropped for
 		// the price of a comparison instead of a badge, three styled strings,
 		// a gauge and a clip that are then thrown away.
 		if used+providerBlockRows > rows {
-			break
+			return false
 		}
 		for _, ln := range providerBlock(p, w) {
 			b.WriteString(ln + "\n")
 		}
 		used += providerBlockRows
 		shown++
-	}
+		return true
+	})
 	return b.String(), shown
 }
 
-// providersByStatus lists the failed engines ahead of the healthy ones, each
-// group in the snapshot's own order.
-func (m Model) providersByStatus() []core.ProviderSnapshot {
-	ordered := make([]core.ProviderSnapshot, 0, len(m.snap.Providers))
-	for _, p := range m.snap.Providers {
-		if !p.OK {
-			ordered = append(ordered, p)
+// forEachProviderByStatus visits the failed engines ahead of the healthy
+// ones, each group in the snapshot's own order, stopping when visit
+// reports false. It is providersByStatus's order without materializing
+// the reordered copy: the one caller either draws a prefix within the
+// row budget or nothing, so the copy was an allocation per frame plus a
+// full walk of the fleet past engines the budget had already dropped.
+func forEachProviderByStatus(providers []core.ProviderSnapshot, visit func(core.ProviderSnapshot) bool) {
+	for _, p := range providers {
+		if !p.OK && !visit(p) {
+			return
 		}
 	}
-	for _, p := range m.snap.Providers {
-		if p.OK {
-			ordered = append(ordered, p)
+	for _, p := range providers {
+		if p.OK && !visit(p) {
+			return
 		}
 	}
-	return ordered
 }
 
 // Cells the engine block's first row spends on identity, narrowest pane

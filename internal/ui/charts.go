@@ -68,9 +68,18 @@ func (m Model) rateSeriesPair(w int, cadence time.Duration) (outVals, inVals []f
 	if !m.chartCompressed {
 		return aggHist(m.snap, true, w, cadence), aggHist(m.snap, false, w, cadence), nil
 	}
-	outTV := timedSeries(m.snap, true, cadence)
-	inTV := timedSeries(m.snap, false, cadence)
-	end := newestOf(outTV)
+	// One feed scan serves both directions: agentHistEnd does not depend
+	// on direction, and each timedSeriesPairEnd call would otherwise walk
+	// the retained feed (512 events) to re-derive it. The shared axis is
+	// the newest instant either direction carries, read off the builds:
+	// the out build's end already includes the feed, and the in build's
+	// can only be newer through its own engine stamps.
+	aend := agentHistEnd(m.snap.Agents)
+	outTV, end := timedSeriesPairEnd(m.snap, true, cadence, aend, true)
+	inTV, inEnd := timedSeriesPairEnd(m.snap, false, cadence, aend, true)
+	if inEnd.After(end) {
+		end = inEnd
+	}
 	if len(outTV) == 0 || w <= 0 || end.IsZero() {
 		return nil, nil, nil
 	}
@@ -218,6 +227,18 @@ func lastSampleTime(ts []time.Time, n int) time.Time {
 // carry their own stamps and the charts still place each sample where it was
 // measured.
 func timedSeries(s core.Snapshot, out bool, cadence time.Duration) []timedVal {
+	tv, _ := timedSeriesPairEnd(s, out, cadence, time.Time{}, false)
+	return tv
+}
+
+// timedSeriesPairEnd builds one direction's series and reports the newest
+// instant it carries (engine samples and agent feed alike), so a caller
+// building both directions of a stacked pair reads the shared axis from
+// the builds it already paid for instead of re-walking a series with
+// newestOf. aend is the agent feed's newest unattributed instant when the
+// caller has already scanned for it (feedScanned), else zero/withheld: the
+// pair build scans the feed once and hands each direction the same answer.
+func timedSeriesPairEnd(s core.Snapshot, out bool, cadence time.Duration, aend time.Time, feedScanned bool) ([]timedVal, time.Time) {
 	n := 0
 	for i := range s.Providers {
 		vals, _ := historyOf(s.Providers[i], out)
@@ -249,7 +270,10 @@ func timedSeries(s core.Snapshot, out bool, cadence time.Duration) []timedVal {
 			}
 		}
 	}
-	if aend := agentHistEnd(s.Agents); aend.After(end) {
+	if !feedScanned {
+		aend = agentHistEnd(s.Agents)
+	}
+	if aend.After(end) {
 		end = aend
 	}
 	if !end.IsZero() {
@@ -272,7 +296,7 @@ func timedSeries(s core.Snapshot, out bool, cadence time.Duration) []timedVal {
 			}
 		}
 	}
-	return tv
+	return tv, end
 }
 
 // compressSeries maps samples onto w columns whose covered timespan doubles
