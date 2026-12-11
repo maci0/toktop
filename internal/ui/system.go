@@ -40,9 +40,18 @@ func (m Model) renderSystem() string {
 		vitals = append(vitals, dim("mem n/a"))
 	default:
 		memPct := core.UsedPct(sy.MemUsed, sy.MemTotal)
+		// The gauge shows only a percentage, so its band rode color alone —
+		// the one channel a monochrome or colorblind reader loses
+		// (WCAG 1.4.1). KV rows already spell the word when they fit;
+		// memory does the same, dropping it whole when the strip has no
+		// room rather than clipping the reading it describes. The plain
+		// report already spells it unconditionally.
+		memSeg := "mem " + gaugeBar(memPct, min(max(w/6, 8), 18), memHeat)
+		if word := severityWord(memBand(memPct)); word != "" {
+			memSeg += word
+		}
 		vitals = append(vitals,
-			"mem "+gaugeBar(memPct, min(max(w/6, 8), 18), memHeat)+
-				" "+dim(humanBytesShort(sy.MemUsed)+"/"+humanBytesShort(sy.MemTotal)))
+			memSeg+" "+dim(humanBytesShort(sy.MemUsed)+"/"+humanBytesShort(sy.MemTotal)))
 		if sy.SwapTotal > 0 {
 			swPct := core.UsedPct(sy.SwapUsed, sy.SwapTotal)
 			mb := memBand(swPct)

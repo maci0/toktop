@@ -122,7 +122,10 @@ func (m Model) renderPlain() string {
 	// as nothing, and the drawn frame meets the contrast half of that by
 	// painting cBase behind itself.
 	if m.paused {
-		body += "\n‖ PAUSED"
+		// Word only, no ‖: that glyph is the drawn frame's badge art, and
+		// a screen reader meets it as a nameless symbol before the word
+		// (WCAG 1.1.1). This report's contract is words in reading order.
+		body += "\nPAUSED"
 	}
 	// The pending probe has no line of its own in the report body: the
 	// PROBES section above lists results, and a result has not landed.
@@ -130,7 +133,7 @@ func (m Model) renderPlain() string {
 	// report answers with this line, so the press is not silent until the
 	// result arrives (and an already-probing repeat still gets its notice).
 	if !m.probeReq.IsZero() {
-		body += "\n● probing…"
+		body += "\nprobing…"
 	}
 	if line := m.staleNote(); line != "" {
 		body += "\n" + line

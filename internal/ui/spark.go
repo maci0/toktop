@@ -391,7 +391,14 @@ func gaugeBar(pct float64, w int, heat func(float64) lipgloss.Color) string {
 	// Repeat fills its result byte by byte in a loop and the slice is a
 	// memmove off a constant that is already resident.
 	bar := wrap(sides, gaugeRun(barRunes, '━', filled)) + wrap(fgRun(cDim), gaugeRun(barRunesDim, '─', w-filled))
-	return bar + " " + fmtPct(pct)
+	// The percentage is text, so it needs a foreground that holds 4.5:1 on
+	// the painted cBase backdrop (WCAG 1.4.3). Left unstyled it inherited
+	// the terminal's own fg — and on a light terminal profile that is
+	// near-black text, which reads fine, but on a terminal whose default
+	// fg is mid-grey it fell under the floor with no test able to see it,
+	// because the palette tests only measured styled runs. cText is the
+	// primary text color: always >= 4.5:1 on cBase.
+	return bar + " " + wrap(valueFgRun(cText), fmtPct(pct))
 }
 
 // styleSides splits a style's rendering of one rune into the escape prefix and
