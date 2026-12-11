@@ -13,6 +13,11 @@ permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
+  # A tag pushed twice (a moved tag, a retried release) must not run two
+  # publish jobs over one GitHub release: both would create assets, and
+  # the later upload overwrites the earlier one's checksums. ci.yml
+  # cancels superseded runs; a release is never superseded, it queues.
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -58,6 +63,13 @@ jobs:
       GOINSECURE: ""
       GOSUMDB: "sum.golang.org"
       GOPROXY: "https://proxy.golang.org,direct"
+      CGO_CFLAGS: ""
+      CGO_CPPFLAGS: ""
+      CGO_LDFLAGS: ""
+      CGO_CXXFLAGS: ""
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

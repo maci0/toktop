@@ -65,7 +65,9 @@
   floor the code must keep supporting, not the interpreter it runs on.
 - No go command state to keep. `make` exports `GOENV=off` and clears
   `GOFLAGS`, `GOEXPERIMENT`, `GODEBUG`, `GOPRIVATE`, `GONOSUMDB`,
-  `GONOPROXY` and `GOINSECURE`, and names `GOSUMDB=sum.golang.org`, so the go
+  `GONOPROXY`, `GOINSECURE` and the cgo flag variables (`CGO_CFLAGS`,
+  `CGO_CPPFLAGS`, `CGO_LDFLAGS`, `CGO_CXXFLAGS`), and names
+  `GOSUMDB=sum.golang.org`, so the go
   command reads neither the environment it inherits
   nor `~/.config/go/env`, whatever `go env -w` last wrote there. A value in
   that file is read before the Makefile's exports reach the go command and
@@ -253,7 +255,7 @@ widths match the `srcset` in `site/worker.js`: 768w is the ~720px slot,
 `-q 32` rather than 40 or 50: the capture is flat color and hard edges, and
 the page downscales each candidate, so 32 is where the bytes stop paying:
 10,600 bytes at 768w against 13,563 at `-q 40`, a 22% cut of the image that is
-72% of a phone's 14,741-byte visit, at 30.0 dB PSNR against the resized
+72% of a phone's 14,799-byte visit, at 30.0 dB PSNR against the resized
 source. The gain
 below 32 is not on screen at the size anyone reads it, so compare a crop
 before moving it.

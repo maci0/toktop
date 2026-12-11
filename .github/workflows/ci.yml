@@ -48,6 +48,10 @@ env:
   GOINSECURE: ""
   GOSUMDB: "sum.golang.org"
   GOPROXY: "https://proxy.golang.org,direct"
+  CGO_CFLAGS: ""
+  CGO_CPPFLAGS: ""
+  CGO_LDFLAGS: ""
+  CGO_CXXFLAGS: ""
 
 jobs:
   test:

@@ -221,6 +221,15 @@ export GOFIPS140 := off
 # released artifacts, including vet/staticcheck so they analyze the same
 # net resolver the binaries ship.
 export CGO_ENABLED := 0
+# The cgo flag variables are the same class of hole with cgo on (the race
+# and asan test recipes): CGO_CFLAGS/CPPFLAGS/LDFLAGS/CXXFLAGS inject
+# compiler and linker flags from the environment, so an ambient
+# CGO_LDFLAGS=-L/evil changes the test binary the gate ran. Empty means
+# the toolchain defaults; nothing in this tree sets them.
+export CGO_CFLAGS :=
+export CGO_CPPFLAGS :=
+export CGO_LDFLAGS :=
+export CGO_CXXFLAGS :=
 # Drop ambient GOFLAGS/GOEXPERIMENT so a developer's shell cannot change
 # the artifact (GOFLAGS=-race on make build, extra experiments on codegen).
 export GOFLAGS :=
@@ -1264,7 +1273,7 @@ site-assets: require-encoders require-bun ## rebuild the site dashboard captures
 	magick docs/images/dashboard.png -strip -resize 1200x -colors 128 PNG8:$(SITE_PUBLIC)/dashboard-card.png
 	# avifenc -q 32 is the measured floor for this capture: 10,600 bytes at
 	# 768w against 13,563 at -q 40, a 22% cut of the image that is 72% of a
-	# phone's 14,741-byte visit, at 30.0 dB PSNR against the resized source.
+	# phone's 14,799-byte visit, at 30.0 dB PSNR against the resized source.
 	# The page draws that candidate into about 662 device pixels, so the
 	# browser downscales it, and a 2x crop of the 768w frame shows no artifact a
 	# reader would see. 4:2:0 was measured too and is not smaller here: the
@@ -1665,6 +1674,7 @@ CI_ENV_REQUIRED := \
 	GOTOOLCHAIN=go$(GO_VERSION) \
 	GOAMD64=v1 GOARM64=v8.0 GOFIPS140=off CGO_ENABLED=0 \
 	GOFLAGS= GOEXPERIMENT= GODEBUG= GOENV=off GOWORK=off \
+	CGO_CFLAGS= CGO_CPPFLAGS= CGO_LDFLAGS= CGO_CXXFLAGS= \
 	GOPRIVATE= GONOSUMDB= GONOPROXY= GOINSECURE= GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org,direct
 
 # The toolchain and repository names are not value pins: a workflow cannot
@@ -2341,7 +2351,7 @@ screenshot: ## render a tmux capture: make screenshot CAPTURE=.scratch/capture.t
 	# The renderer prints the faces it resolved after the size line, so the
 	# record of which font files made the bytes lands in the same log as the
 	# render itself rather than in a separate file nobody commits.
-	$(SCRIPTS_BIN)/python scripts/screenshot.py $(CAPTURE) $(OUT) $(SCALE) $(COLS) $(ROWS)
+	PYTHONHASHSEED=0 PYTHONDONTWRITEBYTECODE=1 $(SCRIPTS_BIN)/python scripts/screenshot.py $(CAPTURE) $(OUT) $(SCALE) $(COLS) $(ROWS)
 
 .PHONY: check
 check: ## verify go.mod, gofmt -s formatting, vet, staticcheck, the completion and workflow shell, the workflow YAML and the doc guards (CI parity)
