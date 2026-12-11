@@ -163,14 +163,20 @@ const retryAfterAuth = retryAfterDefault
 // wave is not gated by it.
 const retryAfterBadRequest = retryAfterDefault
 
-// probeClock is the clock the Retry-After date form is measured against. The generation's own elapsed time stays on
-// the wall clock (real I/O); only the Retry-After date form is measured
-// against this clock, so a replay stepped on a seeded timeline computes
-// the same backoff instead of a wait from whenever the process ran.
+// probeClock is the clock the Retry-After date form is measured against and
+// the clock every sample is stamped with. The generation's own elapsed time
+// (from the monotonic start below) stays on the wall clock (real I/O): it is
+// a duration the operator ran, not a position on the run's timeline. The
+// Retry-After date form and the sample stamp, by contrast, are positions on
+// the timeline, so a replay stepped on a seeded timeline computes the same
+// backoff and the same stamp instead of a wait or an instant from whenever
+// the process ran. The collector stamps its waves on its own clock too, and
+// hands that clock here via SetNow, so both land on one timeline.
 var probeClock = core.NewClock()
 
-// SetNow overrides the clock the date-form Retry-After is measured
-// against, restoring the wall clock on a nil func. Safe before a wave.
+// SetNow overrides the clock the Retry-After date form is measured against
+// and samples are stamped with, restoring the wall clock on a nil func.
+// Safe before a wave.
 func SetNow(fn func() time.Time) { probeClock.Set(fn) }
 
 func probeInstant() time.Time { return probeClock.Now() }
@@ -186,7 +192,7 @@ type Request struct {
 // Run performs one probe and returns its sample (OK=false with Err set on failure).
 func Run(ctx context.Context, r Request) core.ProbeSample {
 	r.Model = capModel(r.Model)
-	s := core.ProbeSample{At: time.Now(), Addr: r.Base, Model: r.Model}
+	s := core.ProbeSample{At: probeInstant(), Addr: r.Base, Model: r.Model}
 	if r.Model == "" {
 		// An empty id makes some engines load a default model (VRAM and,
 		// on a billed gateway, tokens). Refuse rather than POST.
@@ -216,9 +222,9 @@ func Run(ctx context.Context, r Request) core.ProbeSample {
 	// newProbeKey.
 	idemKey := newProbeKey()
 	if r.Kind == core.KindOllama {
-		tokens, evalDur, ttft, err = probeOllama(ctx, r, &s, idemKey)
+		tokens, evalDur, ttft, err = probeOllama(ctx, r, start, idemKey)
 	} else {
-		tokens, ttft, err = probeOpenAI(ctx, r, &s, idemKey)
+		tokens, ttft, err = probeOpenAI(ctx, r, start, idemKey)
 	}
 	total := time.Since(start)
 	if err != nil {

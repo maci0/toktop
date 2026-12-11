@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/maci0/toktop/internal/core"
 )
 
 // benchOpenAIStream serves body as one SSE stream and returns the URL of the
@@ -33,10 +31,10 @@ func benchOpenAIStream(b *testing.B, body string) string {
 	return srv.URL
 }
 
-// openAISample is a probe sample with a start instant already set, so the
-// benchmark's ttft measurement costs what a real probe's costs.
-func openAISample() *core.ProbeSample {
-	return &core.ProbeSample{At: time.Now()}
+// openAIStart is the wall-clock start a benchmark passes probeOpenAI, so
+// its ttft measurement costs what a real probe's costs.
+func openAIStart() time.Time {
+	return time.Now()
 }
 
 // BenchmarkOpenAIStreamFrames measures the per-frame cost of parsing an
@@ -53,7 +51,7 @@ func BenchmarkOpenAIStreamFrames(b *testing.B) {
 	b.ReportAllocs()
 	var sink int
 	for b.Loop() {
-		n, ttft, err := probeOpenAI(context.Background(), Request{Base: url, Model: "m"}, openAISample(), "")
+		n, ttft, err := probeOpenAI(context.Background(), Request{Base: url, Model: "m"}, openAIStart(), "")
 		if err != nil {
 			b.Fatalf("probe stream: %v", err)
 		}
@@ -98,7 +96,7 @@ func BenchmarkOpenAIStreamFramesReasoning(b *testing.B) {
 	b.ReportAllocs()
 	var sink int
 	for b.Loop() {
-		n, ttft, err := probeOpenAI(context.Background(), Request{Base: url, Model: "m"}, openAISample(), "")
+		n, ttft, err := probeOpenAI(context.Background(), Request{Base: url, Model: "m"}, openAIStart(), "")
 		if err != nil {
 			b.Fatalf("probe stream: %v", err)
 		}

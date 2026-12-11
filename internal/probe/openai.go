@@ -20,7 +20,7 @@ import (
 // probeOpenAI measures a generation against the OpenAI-compatible chat
 // completions dialect, whose stream is SSE and whose usage field, when the
 // server sends one at all, counts completion tokens rather than decode time.
-func probeOpenAI(ctx context.Context, r Request, s *core.ProbeSample, idemKey string) (tokens int, ttft time.Duration, err error) {
+func probeOpenAI(ctx context.Context, r Request, start time.Time, idemKey string) (tokens int, ttft time.Duration, err error) {
 	url := r.Base + "/v1/chat/completions"
 	resp, err := postOpenAI(ctx, url, r.Model, r.Base, idemKey)
 	if err != nil {
@@ -102,7 +102,7 @@ func probeOpenAI(ctx context.Context, r Request, s *core.ProbeSample, idemKey st
 				tokens++
 				contentBytes += len(text)
 				if ttft == 0 {
-					ttft = time.Since(s.At)
+					ttft = time.Since(start)
 				}
 			}
 			// The same four fields the whole-body path reads, and the

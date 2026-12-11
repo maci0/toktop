@@ -1149,6 +1149,31 @@ func TestRetryAfterDateUsesInjectedClock(t *testing.T) {
 	}
 }
 
+// A sample is stamped on the injected probe clock, so a replay stepped on
+// a seeded timeline carries that timeline's instant in At instead of the
+// wall clock of whenever the process ran. TTFT is the paired half: it is a
+// duration measured from the wall-clock start of the exchange, so a frozen
+// injected clock must not make it negative or enormous.
+func TestRunStampsSampleOnInjectedClock(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte("{\"eval_count\":10,\"eval_duration\":100000000,\"response\":\"hi\"}\n{\"done\":true}\n"))
+	}))
+	defer srv.Close()
+	frozen := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	SetNow(func() time.Time { return frozen })
+	t.Cleanup(func() { SetNow(nil) })
+	s := Run(context.Background(), Request{Kind: core.KindOllama, Base: srv.URL, Model: "m"})
+	if !s.OK {
+		t.Fatalf("probe failed: %s", s.Err)
+	}
+	if !s.At.Equal(frozen) {
+		t.Fatalf("At = %v, want injected %v", s.At, frozen)
+	}
+	if s.TTFTms < 0 || s.TTFTms > 5000 {
+		t.Fatalf("TTFTms = %v, want a sane wall-clock duration near zero on a frozen clock", s.TTFTms)
+	}
+}
+
 func TestRunOpenAIRetryAfterFloorAndCap(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "2")
