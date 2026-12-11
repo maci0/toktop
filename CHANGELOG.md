@@ -13,6 +13,29 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
+### Breaking
+
+- A one-shot demo run that names `--seed` without `--origin` is now refused
+  (`--seed without --origin: ...`): the seed alone never pins the timestamps,
+  so the values repeat while every stamp is the wall clock and the report
+  cannot be replayed byte for byte from the seed. Add `--origin <instant>`
+  to pin the timeline. The interactive dashboard and an unseeded one-shot
+  demo are unchanged.
+- Engine polls no longer honour `HTTP_PROXY`/`HTTPS_PROXY` from the
+  environment. The shared transport confines the environment proxy to
+  `https` fetches of the selfupdate hosts (`github.com`, `api.github.com`,
+  and the `githubusercontent.com` hosts); loopback, LAN and SSH-forwarded
+  engine origins, and every other host, go direct. A deployment that reached
+  an engine only through a proxy must reach it directly instead; selfupdate
+  fetches keep the proxy.
+- A capture path on the site Worker whose asset store answers a status other
+  than 200 or 304 (another 2xx such as 206, or a 3xx such as a redirect) is
+  now rewritten to `502` with the one-line `asset store error` body instead
+  of passing the store status, body and headers through unchanged. Error
+  statuses keep their status with the same rewritten body, and a store
+  `Retry-After` on 429/503 is now forwarded. Clients that read a non-200/304
+  store answer as a capture must now handle 502.
+
 ### Added
 
 - `make check-compile` compiles the binary and every test binary (both
@@ -31,6 +54,13 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   and `schema`); both names already answered with the main help screen,
   so this is the listing catching up, not new topics.
 
+### Changed
+
+- The Python dev toolchain's type check now runs `ty` instead of the
+  previous checker; no CLI surface changed.
+- The repository now ships crisp SVG logos and program icons
+  (`docs/logo-*.svg`, `docs/icon.*`).
+
 ### Fixed
 
 - `make bench` and `make test-alloc` now refuse a `GOFLAGS` spelled on the
@@ -41,7 +71,49 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   any line containing `awk`, which a bench line piped through `awk` used
   to slip past; only a guard's own quoted program is skipped now.
   `make cover` names the build mode its profile was counted in.
-
+- A seeded demo capture now replays from the report alone: an unpinned
+  one-shot demo report carries `demo_origin` (the instant the run started
+  at) beside `demo_seed`, where it before omitted the origin, so handing
+  those two fields to `--seed`/`--origin` reproduces the report byte for
+  byte. The refusal for a seeded one-shot without `--origin` is under
+  Breaking above.
+- Probes now send temperature 0 (with the pinned seed) instead of 0.2 on the
+  shapes that send sampling values; the reasoning shape sends neither, as
+  before. A seed alone did not pin sampling on engines that ignore it or
+  honour it only greedily, so each wave drew fresh samples and tok/s noise
+  read as regressions. Probe readings can shift on upgrade; the request
+  shape a server sees is the change.
+- `toktop --once schema` (and `--once` before the other hand-rolled
+  subcommands) now routes to the `schema` command instead of being refused
+  as an unexpected argument, the same dispatch `help`/`version`/`completion`
+  already had. The `schema` document adds the `description` field its own
+  field list already claimed. The CLI Spec stays `0.3`.
+- The `--` terminator is now honoured by the hand-rolled subcommands
+  (`help`, `version`, `completion`, `schema`): words after it are positional,
+  so `completion -- bash` prints the bash script and `version --` prints the
+  version instead of each being refused. Usage errors in text mode now keep
+  their hint on the line (`see 'toktop --help'`) instead of dropping it.
+- A dead agent feed now reserves its remedy row in the fleet and agents
+  panels (`fix the cause named above, then q and restart toktop`), where the
+  events previously filled the panel and the remedy never appeared; the plain
+  report prints the same line. A timed-out probe (`p` wave with no result in
+  15s) now leaves a `p: probe timed out ...` notice instead of the badge
+  vanishing silently.
+- Held toggle keys no longer toggle twice on auto-repeat (space, `t`, `a`):
+  a repeat inside the repeat window is ignored and a deliberate press after
+  it still toggles. Alt chords no longer dispatch as their plain spelling
+  (alt+q quit, alt+space paused, alt+? opened help); any Alt press answers
+  with the unbound notice and changes nothing pressed. Notices raised
+  before a pause now survive it instead of expiring mid-read.
+- On macOS a failing `lsof` probe (peers, cwd) is now audited once per
+  distinct error instead of silently dropping agents or peer attribution on
+  every sweep; an ordinary exit-1 miss (pid gone, another user) stays
+  silent, and a success re-arms the latch. A provider reply that pauses
+  mid-body after one JSON value no longer holds its poll to the full client
+  timeout draining the tail.
+- An unrecognised GPU vendor now ranks after every known vendor instead of
+  ahead of AMD (the bare map lookup ranked it 0), and a negative hwmon
+  temperature reading is dropped instead of stored.
 - An automatic (`--probe`) wave whose generation a gateway refuses with
   401 or 403 now backs off for 15s instead of re-POSTing the refused
   generation every 10s tick for the life of the run, matching the backoff
@@ -171,13 +243,6 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   before renaming the new one in, restoring it on failure: a rename
   cannot replace a running Windows image, so a reinstall over a live
   dashboard failed outright. `make uninstall` clears the displaced copy.
-
-### Changed
-
-- The Python dev toolchain's type check now runs `ty` instead of the
-  previous checker; no CLI surface changed.
-- The repository now ships crisp SVG logos and program icons
-  (`docs/logo-*.svg`, `docs/icon.*`).
 
 ## [0.29.0] - 2026-12-08
 
