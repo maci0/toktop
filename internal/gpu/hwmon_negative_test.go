@@ -20,7 +20,7 @@ func TestScanAmdHwmonDropsNegativeTemp(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := core.GPUDevice{Vendor: core.VendorAMD}
-	scanAmdHwmon(dir, &d)
+	scanAmdHwmon(make([]byte, sysfsValueCap), dir, &d)
 
 	if d.MilliC < 0 {
 		t.Fatalf("negative MilliC %d stored, want dropped like every SatMilli producer", d.MilliC)
