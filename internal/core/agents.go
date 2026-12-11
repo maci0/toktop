@@ -162,8 +162,13 @@ func (t *tokenAcc) row(agent, via string) AgentRate {
 		secs = t.last.Sub(t.first).Seconds()
 	}
 	if secs > 0 {
-		r.TokPS = float64(t.tokens) / secs
-		r.PromptPS = float64(t.prompt) / secs
+		// SatTokPS: token totals saturate at MaxEventTokens per leg and a
+		// span can be a nanosecond, so the bare quotient (1<<40 tokens over
+		// 1ns reads 1e21 tok/s) would reach the header, charts and JSON
+		// report unbounded, where an engine's own gauge saturates at the
+		// same ceiling in classify.
+		r.TokPS = SatTokPS(float64(t.tokens) / secs)
+		r.PromptPS = SatTokPS(float64(t.prompt) / secs)
 	}
 	return r
 }

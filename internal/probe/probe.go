@@ -259,13 +259,17 @@ func Run(ctx context.Context, r Request) core.ProbeSample {
 	// believable, so the divisor is taken from the result rather than from
 	// evalDur: dividing by that zero would store +Inf as the rate.
 	evalDur = fitEvalDuration(evalDur, total)
+	// SatTokPS: every divisor above is positive but can be a single clock
+	// tick (128 trusted tokens over a 1ns decode window reads 1.28e11 tok/s),
+	// and the rate is stored and rendered verbatim, like the engine gauges
+	// classify already saturates at the same ceiling.
 	switch {
 	case evalDur > 0:
-		s.TokPS = float64(tokens) / evalDur.Seconds()
+		s.TokPS = core.SatTokPS(float64(tokens) / evalDur.Seconds())
 	case total > ttft && tokens > 0:
-		s.TokPS = float64(tokens) / (total - ttft).Seconds()
+		s.TokPS = core.SatTokPS(float64(tokens) / (total - ttft).Seconds())
 	case tokens > 0 && total > 0:
-		s.TokPS = float64(tokens) / total.Seconds()
+		s.TokPS = core.SatTokPS(float64(tokens) / total.Seconds())
 	}
 	return s
 }

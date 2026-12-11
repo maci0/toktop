@@ -159,8 +159,12 @@ func deltaRate(prev, cur Sample, prevN, curN int) (float64, bool) {
 		return 0, false
 	}
 	n := float64(curN - prevN)
+	// SatTokPS on both arms: counters saturate at core.MaxEventTokens and a
+	// span can be a nanosecond, so the bare quotient (1<<40 over 1ns reads
+	// 1e21 tok/s) would publish a rate no producer could measure, where the
+	// engine gauges saturate at the same ceiling in classify.
 	if span := cur.Span - prev.Span; span > 0 {
-		return n / span.Seconds(), true
+		return core.SatTokPS(n / span.Seconds()), true
 	}
 	if prev.At.IsZero() || cur.At.IsZero() {
 		return 0, false
@@ -169,7 +173,7 @@ func deltaRate(prev, cur Sample, prevN, curN int) (float64, bool) {
 	if span <= 0 {
 		return 0, false
 	}
-	return n / span, true
+	return core.SatTokPS(n / span), true
 }
 
 // values is one record's contribution, before it is folded into a [Sample].

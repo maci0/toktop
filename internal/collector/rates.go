@@ -1,7 +1,6 @@
 package collector
 
 import (
-	"math"
 	"net"
 	"net/url"
 	"strconv"
@@ -90,11 +89,15 @@ func ema(prev, raw float64) float64 { return prev*(1-emaAlpha) + raw*emaAlpha }
 // finite check in the metrics parser guards, so a NaN or an overflowed rate is
 // a corrupt reading rather than a missing one, and reading it as no throughput
 // is the honest answer: the same rule the zero-elapsed branch above applies.
+//
+// A finite quotient can still be absurd: a gauge jumping to 1e290 between
+// scrapes a nanosecond apart derives 1e299 tok/s, which no engine produced.
+// The direct gauge this function also passes through already saturates at
+// core.MaxSaneTokPS in classify; the derived delta/interval quotient did
+// not, so one such interval poisoned the EMA, the history rings and the
+// JSON report verbatim. Saturate at the same ceiling.
 func rateOrZero(v float64) float64 {
-	if !(v > 0) || math.IsInf(v, 0) { // also catches NaN: every comparison with it is false
-		return 0
-	}
-	return v
+	return core.SatTokPS(v)
 }
 
 // timedRing is a value history carrying the wall-clock time of every sample,
