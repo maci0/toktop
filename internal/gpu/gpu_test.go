@@ -295,6 +295,13 @@ func TestVendorOrdering(t *testing.T) {
 			t.Fatalf("vendorOrder[%q] = %d, want %d: the dashboard draws panels in rank order", v, rank, i)
 		}
 	}
+	// A vendor outside the table ranks after every known one, never at the
+	// zero the bare map lookup would give it ahead of AMD.
+	for _, v := range []string{"", "unknown"} {
+		if got := vendorRank(v); got != len(vendorOrder) {
+			t.Errorf("vendorRank(%q) = %d, want %d (after every known vendor)", v, got, len(vendorOrder))
+		}
+	}
 }
 
 func TestLookupRetriesExpiredMisses(t *testing.T) {

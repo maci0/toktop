@@ -67,6 +67,16 @@ var vendorOrder = map[string]int{
 	core.VendorApple:  3,
 }
 
+// vendorRank ranks a vendor for panel order. A vendor outside the table
+// ranks after every known one: the bare map lookup ranks it 0, ahead of
+// AMD, which would draw an unrecognized accelerator's panel first.
+func vendorRank(vendor string) int {
+	if rank, ok := vendorOrder[vendor]; ok {
+		return rank
+	}
+	return len(vendorOrder)
+}
+
 // maxXpuDevices caps how many Intel devices one tick spawns a metrics
 // process for.
 const maxXpuDevices = 4
@@ -111,7 +121,7 @@ func Sample(ctx context.Context) []core.GPUDevice {
 	wg.Wait()
 
 	slices.SortStableFunc(devs, func(a, b core.GPUDevice) int {
-		if c := cmp.Compare(vendorOrder[a.Vendor], vendorOrder[b.Vendor]); c != 0 {
+		if c := cmp.Compare(vendorRank(a.Vendor), vendorRank(b.Vendor)); c != 0 {
 			return c
 		}
 		return cmp.Compare(a.Index, b.Index)

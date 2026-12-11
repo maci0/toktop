@@ -25,6 +25,7 @@ func FuzzScanAmdSysfs(f *testing.F) {
 		"99999999999999999999\n18446744073709551615\ninf\nnan\n1e309\nN/A\n",
 		"[N/A]\n[Not Supported]\n250\n-273150\n1e300\n",
 		"1024\n2048\nnan\n58000\nnan\n",
+		"1024\x002048\x0073\x00-5000\x00150000000\x00AMD Radeon\n",
 		"",
 		"garbage",
 		"  12  \n\t34\t\n 73 %\n+58000\n250000000\n  A  B  \n",

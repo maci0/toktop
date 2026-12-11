@@ -127,7 +127,7 @@ func readAmdCards(cards []amdCard) []core.GPUDevice {
 func scanAmdHwmon(hwmonDir string, d *core.GPUDevice) {
 	matches, _ := filepath.Glob(filepath.Join(hwmonDir, "hwmon*"))
 	for _, h := range matches {
-		if v, ok := readI(h, "temp1_input"); ok && d.MilliC == 0 {
+		if v, ok := readI(h, "temp1_input"); ok && v > 0 && d.MilliC == 0 {
 			d.MilliC = v
 		}
 		if b, err := os.ReadFile(filepath.Join(h, "power1_average")); err == nil {
