@@ -241,6 +241,8 @@ func runMain() int {
 		return runVersionMode(os.Stdout, nil, format)
 	case "completion":
 		return runCompletionMode(os.Stdout, remoteTargets, format)
+	case "schema":
+		return runSchema(os.Stdout, remoteTargets, format)
 	}
 	// Targets are parsed here, before the TTY check below, so a malformed
 	// ssh:// URL is named as the mistake it is rather than reported as

@@ -2136,6 +2136,8 @@ func TestInterpretArgs(t *testing.T) {
 		{name: "empty"},
 		{name: "help", args: []string{"help"}, wantCmd: "help"},
 		{name: "help update", args: []string{"help", "update"}, wantCmd: "help", wantN: 1},
+		{name: "schema", args: []string{"schema"}, wantCmd: "schema"},
+		{name: "schema snapshot", args: []string{"schema", "snapshot"}, wantCmd: "schema", wantN: 1},
 		{name: "version", args: []string{"version"}, wantCmd: "version"},
 		{name: "version extra", args: []string{"version", "x"}, wantErr: "toktop version:"},
 		{name: "one ssh", args: []string{"ssh://user@box"}, wantN: 1},

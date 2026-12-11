@@ -675,9 +675,9 @@ func runVersionMode(out io.Writer, args []string, callerMode string) int {
 	return versionStatus(out)
 }
 
-// interpretArgs classifies leftovers after flag.Parse. help/version/completion
-// cover `toktop --once help` (the first-arg dispatch already handled a bare
-// `toktop help`); everything else is an ssh:// target or a usage error.
+// interpretArgs classifies leftovers after flag.Parse. help/version/completion/
+// schema cover `toktop --once help` (the first-arg dispatch already handled a
+// bare `toktop help`); everything else is an ssh:// target or a usage error.
 func interpretArgs(args []string) (cmd string, remotes []string, err error) {
 	if len(args) == 0 {
 		return "", nil, nil
@@ -687,6 +687,8 @@ func interpretArgs(args []string) (cmd string, remotes []string, err error) {
 		return "help", args[1:], nil
 	case "completion":
 		return "completion", args[1:], nil
+	case "schema":
+		return "schema", args[1:], nil
 	case "version":
 		if len(args) > 1 {
 			return "", nil, fmt.Errorf("toktop version: unexpected argument %q (see 'toktop version --help')", args[1])
