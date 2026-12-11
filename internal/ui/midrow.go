@@ -132,7 +132,9 @@ func moreNote(w, hidden int) string {
 // form that fits beside a title of titleWidth cells, on the widest gap that
 // still fits. ok is false when not even the bare count fits there.
 func fitMore(hidden, titleWidth, w int) (form string, gap int, ok bool) {
-	for _, form := range append(moreForms(hidden), bareMoreForm(hidden)) {
+	forms := moreForms(hidden)
+	forms = append(forms, bareMoreForm(hidden))
+	for _, form := range forms {
 		for gap := 2; gap >= 1; gap-- {
 			if titleWidth+widthOf(form)+gap <= w {
 				return form, gap, true

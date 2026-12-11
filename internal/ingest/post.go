@@ -303,9 +303,7 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
 	// A Peek error is not acted on here: a body that cannot be read fails the
 	// first Decode with the same cause, and the decode path already reports
 	// it. Logging it twice would bury the line that names the request.
-	if lead, _ := br.Peek(3); len(lead) == 3 && lead[0] == 0xef && lead[1] == 0xbb && lead[2] == 0xbf {
-		_, _ = br.Discard(3)
-	}
+	core.SkipUTF8BOM(br)
 	dec := json.NewDecoder(br)
 	defer r.Body.Close()
 	replayKey, keyErr := clientEventKey(r)

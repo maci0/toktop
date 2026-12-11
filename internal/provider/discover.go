@@ -93,9 +93,7 @@ var scanClient = &http.Client{Timeout: scanTimeout, Transport: bearer.EngineTran
 // runs over an already-closed body, which is a no-op.
 func decodeScanJSON(ctx context.Context, resp *http.Response, out any) bool {
 	br := bufio.NewReader(io.LimitReader(resp.Body, jsonBodyMax))
-	if lead, _ := br.Peek(3); len(lead) == 3 && lead[0] == 0xef && lead[1] == 0xbb && lead[2] == 0xbf {
-		_, _ = br.Discard(3)
-	}
+	core.SkipUTF8BOM(br)
 	dec := json.NewDecoder(br)
 	ok := dec.Decode(out) == nil
 	if ok {

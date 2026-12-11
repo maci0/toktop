@@ -27,9 +27,9 @@ func TestHelpWheelScrollsAndAnswersAtTheEnds(t *testing.T) {
 	}
 	wheel := func(down bool) tea.MouseMsg {
 		if down {
-			return tea.MouseMsg{Type: tea.MouseWheelDown, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress}
+			return tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress}
 		}
-		return tea.MouseMsg{Type: tea.MouseWheelUp, Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress}
+		return tea.MouseMsg{Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress}
 	}
 	next, _ := m.Update(wheel(true))
 	m = next.(Model)
@@ -57,7 +57,7 @@ func TestHelpWheelScrollsAndAnswersAtTheEnds(t *testing.T) {
 	}
 	// A non-wheel mouse event (a click) is not a scroll input and must
 	// not move the list or answer for a key that never happened.
-	next, _ = m.Update(tea.MouseMsg{Type: tea.MouseLeft, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	next, _ = m.Update(tea.MouseMsg{Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	m = next.(Model)
 	if m.helpScroll != m.helpScrollMax() || m.helpNote != "end of the list" {
 		t.Errorf("a click moved the list or rewrote the note: scroll=%d note=%q", m.helpScroll, m.helpNote)
@@ -71,7 +71,7 @@ func TestDashboardWheelIsNamedNotBound(t *testing.T) {
 	m := New(Config{Version: "t"}, nil)
 	m.w, m.h, m.ready = 90, 35, true
 	m.snap = core.Snapshot{Providers: []core.ProviderSnapshot{{Label: "x", OK: true}}}
-	next, _ := m.Update(tea.MouseMsg{Type: tea.MouseWheelDown, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	next, _ := m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
 	m = next.(Model)
 	if !strings.Contains(m.notice, "wheel down") || !strings.Contains(m.notice, "not bound here") {
 		t.Errorf("dashboard wheel notice = %q, want the wheel named as not bound", m.notice)

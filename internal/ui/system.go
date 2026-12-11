@@ -23,12 +23,12 @@ const shownCPUTemps = 4
 const tempLabelWidth = 7
 
 // cpuTempLabel is a sensor's label as both renderers show it: the first
-// comma-separated field, with the separator Fields needed dropped after the
-// split. Trimming before the width cap matters in the dashboard, which
-// shortens: capping "coretemp," to 7 cells and trimming the comma afterwards
-// rendered six cells of label where seven had been budgeted.
+// comma-separated field. Trimming before the width cap matters in the
+// dashboard, which shortens: capping "coretemp," to 7 cells and trimming the
+// comma afterwards rendered six cells of label where seven had been budgeted.
 func cpuTempLabel(label string) string {
-	return strings.TrimSuffix(strings.Fields(label + ",")[0], ",")
+	first, _, _ := strings.Cut(label, ",")
+	return first
 }
 
 func (m Model) renderSystem() string {

@@ -565,11 +565,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// (the dashboard clips its panels to the pane), so the wheel
 		// keeps the same named silence every unbound key gets there.
 		ev := tea.MouseEvent(msg)
-		if ev.Type != tea.MouseWheelUp && ev.Type != tea.MouseWheelDown &&
-			ev.Button != tea.MouseButtonWheelUp && ev.Button != tea.MouseButtonWheelDown {
+		if ev.Button != tea.MouseButtonWheelUp && ev.Button != tea.MouseButtonWheelDown {
 			return m, nil
 		}
-		down := ev.Button == tea.MouseButtonWheelDown || ev.Type == tea.MouseWheelDown
+		down := ev.Button == tea.MouseButtonWheelDown
 		if !m.help {
 			m.notice, m.noticeAt = "", time.Time{}
 			if down {

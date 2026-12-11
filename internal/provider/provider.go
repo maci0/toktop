@@ -129,9 +129,7 @@ func getJSON(ctx context.Context, url string, out any) error {
 	// encoding/json rejects the BOM as an invalid leading character. Strip
 	// one leading BOM, the ruling the transcript readers already make.
 	br := bufio.NewReader(io.LimitReader(resp.Body, jsonBodyMax))
-	if lead, _ := br.Peek(3); len(lead) == 3 && lead[0] == 0xef && lead[1] == 0xbb && lead[2] == 0xbf {
-		_, _ = br.Discard(3)
-	}
+	core.SkipUTF8BOM(br)
 	dec := json.NewDecoder(br)
 	if err := dec.Decode(out); err != nil {
 		return fmt.Errorf("%s: %w", url, err)
