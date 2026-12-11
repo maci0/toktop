@@ -94,7 +94,7 @@ func agentSummary(rates []core.AgentRate) string {
 		case r.ViaEngine != "":
 			cell += " " + dim("via "+shorten(core.SingleLine(r.ViaEngine), 16))
 		case r.TokPS > 0:
-			cell += " " + styleOK.Render(fmtRate(r.TokPS)) + dim(" tok/s")
+			cell += " " + wrap(fgRun(cGreen), fmtRate(r.TokPS)) + dim(" tok/s") // styleOK run, memoized
 		default:
 			// Measured tokens, but not yet a rate: say so rather than showing 0.
 			cell += " " + dim(fmtCount(r.Tokens)+" tok")
@@ -157,7 +157,7 @@ func agentRows(rates []core.AgentRate, now time.Time) []string {
 		var since string
 		switch d, how := agentIdle(now, r.Last); how {
 		case recencyLive:
-			since = styleOK.Render("● live")
+			since = wrap(fgRun(cGreen), "● live") // styleOK run, memoized
 		case recencyIdle:
 			since = dim("idle " + fmtDur(d))
 		default:

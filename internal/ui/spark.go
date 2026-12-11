@@ -277,6 +277,15 @@ func brailleChart(vals []float64, w, h int, st chartStyle) string {
 	// a Style.Render per column and a map hash per cell, which is a chart's
 	// cells rather than its columns. styleSides is memoized by color instead,
 	// so a column that keeps its color across frames is rendered once ever.
+	// The fade factor is a pure function of column x and width, and the
+	// heat palette has five entries, so the faded color per (column,
+	// width, base color) recurs every frame. fadeClamped itself stays
+	// exact (its tests pin rounded hex at arbitrary factors); the chart
+	// quantizes its factor to 1/256 steps and memoizes the blend, which
+	// moves a blended channel by at most one RGB step from the
+	// unquantized value. The memo is keyed by base color plus the
+	// quantized factor packed into a 7-byte hex-shaped string, and the
+	// floor is the one minGraphicContrast this caller passes.
 	colSides := make([][2]string, w)
 	denom := float64(max(w-1, 1))
 	for cx := range w {
@@ -284,8 +293,11 @@ func brailleChart(vals []float64, w, h int, st chartStyle) string {
 		levels[cx] = frac * float64(dotH)
 		col := st.Heat(frac)
 		if frac > 0.02 {
-			f := 0.30 + 0.70*(float64(cx)/denom)
-			col = fadeClamped(col, f, minGraphicContrast)
+			q := uint64(math.Round((0.30 + 0.70*(float64(cx)/denom)) * 256))
+			key := string(col) + "\x00" + formatHexRGB(q>>8, q&0xff, 0)
+			col = fadeMemo.load(key, func() lipgloss.Color {
+				return fadeClamped(col, float64(q)/256, minGraphicContrast)
+			})
 		}
 		colSides[cx] = sideMemo.loadKey(fgKey(col), func() [2]string {
 			return styleSides(lipgloss.NewStyle().Foreground(col))
@@ -409,6 +421,11 @@ func styleSides(st lipgloss.Style) [2]string {
 // entries, so the same color comes back on the next frame and the run it
 // resolved to is reused rather than re-rendered.
 var sideMemo colorMemo[[2]string]
+
+// fadeMemo holds brailleChart's faded colors, keyed by base color and
+// quantized factor (see brailleChart). Bounded by colorMemoCap like the
+// other memos, so a caller producing fresh keys falls back to computing.
+var fadeMemo colorMemo[lipgloss.Color]
 
 // wrap applies a style's escape run around s. It is Style.Render for text this
 // package has already measured and knows to be a single line of cells: the

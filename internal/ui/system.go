@@ -197,7 +197,7 @@ func hostSegments(sy *core.SysSample, lim hostSegmentLimits, plain bool) []strin
 		if plain {
 			return s
 		}
-		return styleInfo.Render(s)
+		return wrap(fgRun(cCyan), s) // styleInfo run, memoized
 	}
 	muted := func(s string) string {
 		if plain {
@@ -247,7 +247,7 @@ func gpuSegment(g core.GPUDevice) string {
 		b.WriteString(wrap(boldFgRun(tb.color()), tb.markPrefix()+fmtTempC(g.MilliC)) + " ")
 	}
 	if g.UtilPct > 0 {
-		b.WriteString(styleInfo.Render(fmtPct(g.UtilPct)) + " ")
+		b.WriteString(wrap(fgRun(cCyan), fmtPct(g.UtilPct)) + " ") // styleInfo run, memoized
 	}
 	switch {
 	case g.MemTotal > 0:
@@ -257,7 +257,7 @@ func gpuSegment(g core.GPUDevice) string {
 		b.WriteString(dim(shorten(core.SanitizeText(g.Name), 16)))
 	}
 	if g.PowerW > 0 {
-		b.WriteString(" " + styleWarn.Render(fmtDec(g.PowerW, 0)+"W"))
+		b.WriteString(" " + wrap(fgRun(cYellow), fmtDec(g.PowerW, 0)+"W")) // styleWarn run, memoized
 	}
 	return b.String()
 }

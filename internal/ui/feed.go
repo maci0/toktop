@@ -33,7 +33,7 @@ func (m Model) renderFeed() string {
 		// SingleLine, as feedEmptyLines renders it: the reason arrives as its
 		// producer's error text, and a newline left in it is a row the
 		// dashboard reads as its own output.
-		lines = append(lines, styleBad.Render(clip(shorten(core.SingleLine(m.feedDown), w), w)))
+		lines = append(lines, wrap(fgRun(cRed), clip(shorten(core.SingleLine(m.feedDown), w), w))) // styleBad run, memoized
 	}
 	// The stats take what the reason line left, and the event rows take what
 	// is left of that: the panel's shortest split is two lines, so a feed
@@ -87,7 +87,7 @@ func (m Model) feedTitle(w, statsN, nRows int, rates []core.AgentRate) string {
 		// frame "‖ PAUSED", and this title spelled it a fourth way in
 		// parentheses. Two spellings of one state is a state a reader has to
 		// learn twice.
-		add("  " + styleWarn.Render("‖ PAUSED"))
+		add("  " + wrap(fgRun(cYellow), "‖ PAUSED")) // styleWarn run, memoized
 	}
 	if m.feedDown != "" {
 		// Not "ingest down": the feed channel carries whatever took the agent
@@ -96,7 +96,7 @@ func (m Model) feedTitle(w, statsN, nRows int, rates []core.AgentRate) string {
 		// not the subsystem the message itself identifies. A collector
 		// death is not a feed error at all: the numbers froze, so the
 		// badge says so (feedBadge) rather than blaming the feed panel.
-		add("  " + styleBad.Render(feedBadge(m.feedDown)))
+		add("  " + wrap(fgRun(cRed), feedBadge(m.feedDown))) // styleBad run, memoized
 	}
 	if statsN == 0 {
 		if s := agentSummary(rates); s != "" {
@@ -130,7 +130,7 @@ func (m Model) feedEmptyLines(w int) []string {
 		// error text, and a newline left in it becomes a row of the panel that
 		// the dashboard reads as its own output.
 		reason := clip(shorten(core.SingleLine(m.feedDown), w), w)
-		return []string{styleBad.Render(reason)}
+		return []string{wrap(fgRun(cRed), reason)} // styleBad run, memoized
 	}
 	// The panel title on the line above already carries the endpoint, so this
 	// clause points at it rather than repeating the address.
@@ -219,7 +219,7 @@ func (m Model) staleNote() string {
 // dashboard when the box closes.
 func (m Model) withStale(body string) string {
 	if line := m.staleNote(); line != "" {
-		return styleBad.Render(shorten(line, max(m.w, 1))) + "\n" + body
+		return wrap(fgRun(cRed), shorten(line, max(m.w, 1))) + "\n" + body // styleBad run, memoized
 	}
 	return body
 }
@@ -231,15 +231,20 @@ func (m Model) withStale(body string) string {
 // (WCAG 1.4.1 Use of Color, 1.1.1). A kind missing from the table reads
 // as dim with a middot and its own sanitized word rather than being
 // dropped.
+// The color, not the style: feedLine wraps through fgRun's memoized run
+// (the same bytes the style's Render wrote), so a row's kind word costs a
+// concatenation instead of a Style.Render. styleOK and friends remain the
+// plain-profile spelling elsewhere; fgRun resolves to an empty run on a
+// colorless profile exactly as their Render does.
 var kindMarks = map[string]struct {
-	icon string
-	word string
-	st   lipgloss.Style
+	icon  string
+	word  string
+	color lipgloss.Color
 }{
-	core.AgentKindTurn:  {"▸", core.AgentKindTurn, styleOK},
-	core.AgentKindTool:  {"⚙", core.AgentKindTool, styleInfo},
-	core.AgentKindError: {"✗", core.AgentKindError, styleBad},
-	core.AgentKindNote:  {"✎", core.AgentKindNote, styleWarn},
+	core.AgentKindTurn:  {"▸", core.AgentKindTurn, cGreen},
+	core.AgentKindTool:  {"⚙", core.AgentKindTool, cCyan},
+	core.AgentKindError: {"✗", core.AgentKindError, cRed},
+	core.AgentKindNote:  {"✎", core.AgentKindNote, cYellow},
 }
 
 // feedLines renders the newest n events oldest-first, so a feed panel reads
@@ -261,12 +266,12 @@ func feedLine(ev core.AgentEvent, sim bool) string {
 	mark := kindMarks[ev.Kind]
 	if mark.icon == "" {
 		mark = struct {
-			icon string
-			word string
-			st   lipgloss.Style
-		}{"·", core.SingleLine(ev.Kind), styleDim}
+			icon  string
+			word  string
+			color lipgloss.Color
+		}{"·", core.SingleLine(ev.Kind), cDim}
 	}
-	icon, word, st := mark.icon, mark.word, mark.st
+	icon, word, col := mark.icon, mark.word, mark.color
 	name := shorten(core.SingleLine(ev.Agent), 16)
 	// ▲ output / ▼ prompt, same directions as the header rates. Output
 	// first so a feed row scans like the header: out, then in.
@@ -279,20 +284,20 @@ func feedLine(ev core.AgentEvent, sim bool) string {
 		// zone (or none, which decodes as UTC); render the viewer's clock
 		// on a live run, and the timeline's own zone on a simulated one,
 		// so a replayed feed reads the same bytes in every zone.
-		styleDim.Render(fmtClock(displayTime(ev.At, sim))),
+		dim(fmtClock(displayTime(ev.At, sim))),
 		// The kind word rides after the name, styled as the glyph is:
 		// glyph + color alone left the kind to color and to glyphs a
 		// screen reader skips, where the plain report already spelled
 		// turn/tool/error/note.
-		st.Render(icon + " " + name + " " + word),
-		styleDim.Render(shorten(core.SingleLine(ev.Model), 20)),
+		wrap(fgRun(col), icon+" "+name+" "+word),
+		dim(shorten(core.SingleLine(ev.Model), 20)),
 		tok,
 	}
 	if ev.ViaEngine != "" {
 		parts = append(parts, dim("via "+shorten(core.SingleLine(ev.ViaEngine), 18)))
 	}
 	if ev.Note != "" {
-		parts = append(parts, styleWarn.Render(shorten(core.SingleLine(ev.Note), 28)))
+		parts = append(parts, wrap(fgRun(cYellow), shorten(core.SingleLine(ev.Note), 28))) // styleWarn run, memoized
 	}
 	return strings.Join(parts, "  ")
 }

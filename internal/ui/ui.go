@@ -855,7 +855,7 @@ func (m Model) draw() string {
 		}
 		// Same glyph the probe panel uses for work in progress: the status
 		// vocabulary stays monochrome terminal glyphs, no color emoji.
-		return "\n  " + styleWarn.Render("● "+plain)
+		return "\n  " + wrap(fgRun(cYellow), "● "+plain) // styleWarn run, memoized
 	}
 	// Account the agent feed once, before any consumer reads it.
 	m.account()

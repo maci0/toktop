@@ -120,7 +120,7 @@ func (m Model) throughputTitle(w int, peak float64) string {
 	if !m.chartCompressed {
 		mode = dim(" · uniform ")
 	}
-	tail := mode + styleInfo.Render("[t]")
+	tail := mode + wrap(fgRun(cCyan), "[t]") // styleInfo run, memoized
 	if !m.canTimescale() {
 		// t has nothing to act on here (no chart data yet): canTimescale is
 		// the footer/help gate, so the title must not advertise a key the
@@ -139,7 +139,7 @@ func (m Model) throughputTitle(w int, peak float64) string {
 // promptTitle is the PROMPT heading: the current input rate, plus the window
 // peak when there is room for it. Same rule as throughputTitle.
 func promptTitle(w int, peak, now float64) string {
-	title := "PROMPT " + styleInfo.Render("▼ "+fmtRate(now)+" tok/s")
+	title := "PROMPT " + wrap(fgRun(cCyan), "▼ "+fmtRate(now)+" tok/s") // styleInfo run, memoized
 	if peak > 0 {
 		if p := dim(" · peak ▼") + wrap(valueFgRun(cText), fmtRate(peak)) + dim(" tok/s"); widthOf(title)+widthOf(p) <= w {
 			title += p

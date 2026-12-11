@@ -46,7 +46,7 @@ func (m Model) renderHeader() string {
 	}
 
 	outV := wrap(valueFgRun(heatColor(norm(m.aggLast, m.aggMax))), "▲ "+fmtRate(m.aggLast))
-	inV := styleInfo.Render("▼ " + fmtRate(m.aggIn()))
+	inV := wrap(fgRun(cCyan), "▼ "+fmtRate(m.aggIn())) // styleInfo run, memoized
 	segs = append(segs,
 		headerSeg{text: outV + " " + dim("tok/s out"), shed: 10},
 		headerSeg{text: inV + " " + dim("in"), shed: 20},
@@ -70,17 +70,17 @@ func (m Model) renderHeader() string {
 			segs = append(segs, headerSeg{text: styleBad.Render(
 				strip(dotBad) + " ssh " + core.SingleLine(target) + ": " + core.SingleLine(m.snap.Sys.RemoteErr))})
 		case m.snap.Sys.RemoteHost != "":
-			segs = append(segs, headerSeg{text: styleInfo.Render("via ssh:" + core.SanitizeText(m.snap.Sys.RemoteHost))})
+			segs = append(segs, headerSeg{text: wrap(fgRun(cCyan), "via ssh:"+core.SanitizeText(m.snap.Sys.RemoteHost))}) // styleInfo run, memoized
 		}
 	}
 
 	right := ""
 	if m.paused {
-		right += styleWarn.Render("‖ PAUSED ") + dim("│ ")
+		right += wrap(fgRun(cYellow), "‖ PAUSED ") + dim("│ ") // styleWarn run, memoized
 	}
 	// Ticks and snapshot stamps may carry UTC or a sender offset; show the
 	// viewer's clock, matching feedLine.
-	right += styleDim.Render(fmtClock(displayTime(m.clock, m.simClock())))
+	right += dim(fmtClock(displayTime(m.clock, m.simClock())))
 	left := fitSegments(segs, m.w-widthOf(right)-1)
 	return joinSpread(left, right, m.w)
 }

@@ -76,7 +76,7 @@ func Discover() []Process {
 		if err != nil {
 			continue // exited, or another user's process
 		}
-		out = append(out, Process{PID: pid, Tool: tool, Dir: cwd, Started: startedAt(pid), AllDirs: tool == "dsh" && dshHostLine(line)})
+		out = append(out, Process{PID: pid, Tool: tool, Dir: cwd, Started: r.startedAt(), AllDirs: tool == "dsh" && dshHostLine(line)})
 	}
 	// os.ReadDir sorts entry names as strings, which orders pids 1, 10, 100,
 	// 11, 2. A caller listing agents would read that as a broken listing, so
@@ -241,11 +241,29 @@ const linuxClkTck = 100
 // treats a changed Started as PID reuse, which would stop the watcher and
 // drop the attach baseline. starttime+btime is fixed for the process
 // lifetime and does not move when the wall clock steps.
+// startedAt on a procReader reads the stat through the walk's own buffer:
+// discovery already opens and reads two files per process, and Started is
+// only taken for the handful that matched an agent, so a fresh
+// os.ReadFile there was a third open plus a stat-sized grow per agent per
+// pass. The package-level startedAt below stays for the one caller that
+// has no reader (and its tests), sharing startedFromStat.
+func (r *procReader) startedAt() time.Time {
+	b, err := r.read("stat")
+	if err != nil {
+		return time.Time{}
+	}
+	return startedFromStat(b)
+}
+
 func startedAt(pid int) time.Time {
 	b, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
 	if err != nil {
 		return time.Time{}
 	}
+	return startedFromStat(b)
+}
+
+func startedFromStat(b []byte) time.Time {
 	ticks, ok := procStartTicks(string(b))
 	if !ok {
 		return time.Time{}

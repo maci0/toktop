@@ -133,7 +133,7 @@ func providerBlock(p core.ProviderSnapshot, w int) []string {
 	line1 := clip(row, w)
 	block := []string{line1}
 	if !p.OK {
-		return append(block, styleBad.Render("  "+clip(shorten(core.SingleLine(p.Err), w-3), w-3)))
+		return append(block, wrap(fgRun(cRed), "  "+clip(shorten(core.SingleLine(p.Err), w-3), w-3))) // styleBad run, memoized
 	}
 	// The stats get first claim on the width and the kv bar takes what is
 	// left: sizing the bar from the pane alone pushed "wait 12" off the right
@@ -144,7 +144,7 @@ func providerBlock(p core.ProviderSnapshot, w int) []string {
 	// word is what the plain report already spells for the same reading
 	// (WCAG 1.4.1). It yields before the queue counts do, for the same
 	// reason the in-rate does below.
-	stats := styleDim.Render(engineStats(p, w-2))
+	stats := dim(engineStats(p, w-2))
 	if p.HasKV {
 		if bar := min(w-2-widthOf(stats)-1-3-4, maxGaugeBar); bar >= minGaugeBar {
 			line := "  kv " + gaugeBar(p.KVPct, bar, kvHeat)
@@ -227,7 +227,7 @@ func (m Model) gaugesBody(w, rows int) (string, int) {
 		if shown > 0 {
 			b.WriteString("\n")
 		}
-		name := styleDim.Render(clip(shorten(core.SingleLine(p.Label), w-6), w-6))
+		name := dim(clip(shorten(core.SingleLine(p.Label), w-6), w-6))
 		block := []string{name}
 		if p.HasKV {
 			kv := "kv  " + gaugeBar(p.KVPct, min(max(w-10, 4), 20), kvHeat)
@@ -303,7 +303,7 @@ func procLine(p core.ProviderSnapshot) string {
 // nothing has been measured, so a view with no probes yet says nothing.
 func (m Model) probeReadout() string {
 	if !m.probeReq.IsZero() {
-		return styleWarn.Render("● probing…")
+		return wrap(fgRun(cYellow), "● probing…") // styleWarn run, memoized
 	}
 	last, ok := m.lastProbe()
 	if !ok {
@@ -315,13 +315,13 @@ func (m Model) probeReadout() string {
 		// bare "probe failed" with no way to learn why. The compact strip
 		// clips the line, and the AGENTS title drops the whole part if it does
 		// not fit, so a narrow pane keeps the badge alone.
-		out := styleBad.Render("probe failed")
+		out := wrap(fgRun(cRed), "probe failed") // styleBad run, memoized
 		if msg := strings.TrimSpace(core.SingleLine(last.Err)); msg != "" {
 			out += " " + dim(shorten(msg, 24))
 		}
 		return out
 	}
-	return dim("probe") + " " + fmtMs(last.TTFTms) + " " + styleOK.Render(fmtRate(last.TokPS)+" tok/s")
+	return dim("probe") + " " + fmtMs(last.TTFTms) + " " + wrap(fgRun(cGreen), fmtRate(last.TokPS)+" tok/s") // styleOK run, memoized
 }
 
 // probesTitle is the PROBES heading, built the way feedTitle and the AGENTS
@@ -343,7 +343,7 @@ func (m Model) probesTitle(w int) string {
 		}
 	}
 	if !m.probeReq.IsZero() {
-		add("  " + styleWarn.Render("● probing…"))
+		add("  " + wrap(fgRun(cYellow), "● probing…")) // styleWarn run, memoized like dim
 		return title
 	}
 	last, ok := m.lastProbe()
@@ -353,10 +353,10 @@ func (m Model) probesTitle(w int) string {
 	if !last.OK {
 		// A failed last result used to print "last - 0.0/s" in the success
 		// color, which reads as a measurement of nothing.
-		add(" " + styleBad.Render("last failed"))
+		add(" " + wrap(fgRun(cRed), "last failed")) // styleBad run, memoized
 		return title
 	}
-	rate := styleOK.Render(fmtRate(last.TokPS) + " tok/s")
+	rate := wrap(fgRun(cGreen), fmtRate(last.TokPS)+" tok/s") // styleOK run, memoized
 	// The short form stands in for the long one, not beside it: a pane wide
 	// enough for "last <ttft> <rate>" printed the rate a second time, because
 	// the fallback was appended after the full reading had already joined.
@@ -385,13 +385,13 @@ func probeOutcome(p core.ProbeSample, w int) string {
 		// Match the plain frame and ENGINES: name the failure and keep the
 		// reason. Printing 0.0/s in the same shape as a success hides why the
 		// probe did not land.
-		out := styleBad.Render("failed")
+		out := wrap(fgRun(cRed), "failed") // styleBad run, memoized
 		if msg := strings.TrimSpace(core.SanitizeText(p.Err)); msg != "" {
 			out += " " + dim(shorten(msg, max(w-24, 8)))
 		}
 		return out
 	}
-	full := fmtRate(p.TokPS) + " tok/s " + dim("ttft") + " " + fmtMs(p.TTFTms)
+	full := fmtRate(p.TokPS) + " tok/s " + dim("ttft") + " " + fmtMs(p.TTFTms) // unchanged text
 	if widthOf(full) > w {
 		return fmtRate(p.TokPS) + "/s " + fmtMs(p.TTFTms)
 	}
@@ -407,15 +407,15 @@ func (m Model) probesBody(w, h int) string {
 	for i := len(m.snap.Probes) - 1; i >= 0 && shown < maxProbeRows; i-- {
 		p := m.snap.Probes[i]
 		outcome := probeOutcome(p, w)
-		mark := styleOK.Render("✓")
+		mark := wrap(fgRun(cGreen), "✓") // styleOK run, memoized
 		if !p.OK {
-			mark = styleBad.Render("✗")
+			mark = wrap(fgRun(cRed), "✗") // styleBad run, memoized
 		}
 		line := mark + " " + outcome
 		// "✓ " and the separating space are the two cells the mark spends
 		// before the measurement starts.
 		if cells := w - 2 - widthOf(outcome) - 1; cells >= probeModelMin {
-			line = mark + " " + styleDim.Render(shorten(core.SingleLine(p.Model), cells)) + " " + outcome
+			line = mark + " " + dim(shorten(core.SingleLine(p.Model), cells)) + " " + outcome
 		}
 		out.WriteString(clip(line, w) + "\n")
 		shown++
@@ -426,7 +426,7 @@ func (m Model) probesBody(w, h int) string {
 		// cells, 16 of them body width. The longer spellings ended in an
 		// ellipsis on every narrow dashboard, so the one instruction the empty
 		// panel has was the one thing that could not be read.
-		out.WriteString(dim("press ") + styleInfo.Render("p") + dim(" to probe") + "\n")
+		out.WriteString(dim("press ") + wrap(fgRun(cCyan), "p") + dim(" to probe") + "\n") // styleInfo run, memoized
 		// The automatic route spelled as a sentence where the column has room
 		// for one, the way the empty setup card spells the same flags: "quit,
 		// --probe N" alone reads as two unrelated words on a column this narrow.
