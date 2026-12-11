@@ -132,3 +132,96 @@ func TestBenchGateRefusesAlwaysSkippingBenchmark(t *testing.T) {
 		t.Errorf("refusal does not name the skipping benchmark:\n%s", out)
 	}
 }
+
+// TestBenchGateRefusesSubBenchmarkSkip plants a parent benchmark whose
+// one sub-benchmark always skips while the other still measures. The
+// remaining case keeps both the deduped total and the distinct
+// top-level count whole, and the skipped case leaves the 1x calibration
+// too, so the totals alone read as a full run. The gate must refuse by
+// naming the skipped sub-benchmark.
+func TestBenchGateRefusesSubBenchmarkSkip(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skipf("make unavailable: %v", err)
+	}
+	runBenchProbe(t, "BenchmarkZZGateProbeSubSkip",
+		"func BenchmarkZZGateProbeSubSkip(b *testing.B) {\n"+
+			"\tb.Run(\"measured\", func(b *testing.B) {\n"+
+			"\t\tfor b.Loop() {\n\t\t}\n\t})\n"+
+			"\tb.Run(\"skipped\", func(b *testing.B) {\n"+
+			"\t\tb.Skip(\"gate probe: planted sub-benchmark skip\")\n\t})\n}\n",
+		"BenchmarkZZGateProbeSubSkip/skipped")
+}
+
+// TestBenchGatePassesEmptySubBenchmarkParent documents the residual the
+// line counts cannot close: a parent whose sub-benchmark table is empty
+// prints a parent-only result line indistinguishable from a plain
+// benchmark's line, and internal/ui mixes both shapes in one package
+// (BenchmarkStaticFrame has subs and no parent line; the TimedSeries
+// benchmarks are plain). Refusing every parent-only line would fail the
+// plain benchmarks; refusing none leaves the empty parent reading as a
+// measured case. The test pins the pass so a future source-level check
+// (b.Run present but never reached) is added deliberately: a run over
+// the planted empty parent must still pass today.
+func TestBenchGatePassesEmptySubBenchmarkParent(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skipf("make unavailable: %v", err)
+	}
+	runBenchProbePass(t, "BenchmarkZZGateProbeEmpty",
+		"func BenchmarkZZGateProbeEmpty(b *testing.B) {\n"+
+			"\tvar cases []string\n"+
+			"\tfor _, name := range cases {\n"+
+			"\t\tb.Run(name, func(b *testing.B) {\n"+
+			"\t\t\tfor b.Loop() {\n\t\t\t}\n\t\t})\n\t}\n}\n")
+}
+
+// runBenchProbe plants one extra benchmark file in internal/ui, drives
+// make bench over that package, and requires the run to refuse while
+// naming want. The file is removed on cleanup.
+func runBenchProbe(t *testing.T, benchName, benchBody, want string) {
+	t.Helper()
+	probeName := "zzgateprobe_" + benchName + "_test.go"
+	probe := filepath.Join(moduleRoot, "internal", "ui", probeName)
+	if _, err := os.Stat(probe); err == nil {
+		t.Skip("gate probe path already exists; not overwriting it")
+	}
+	body := "// Copyright (C) 2026 Marcel W. Wysocki\n" +
+		"// SPDX-License-Identifier: MIT\n\npackage ui\n\nimport \"testing\"\n\n" +
+		benchBody
+	if err := os.WriteFile(probe, []byte(body), 0o600); err != nil {
+		t.Skipf("cannot plant probe file: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Remove(probe) })
+	cmd := exec.Command("make", "--no-print-directory", "bench", "PKG=./internal/ui", "BENCHTIME=10x")
+	cmd.Dir = moduleRoot
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("make bench passed over %s; its figure run measured less than the list named:\n%s", benchName, out)
+	}
+	if !strings.Contains(string(out), want) {
+		t.Errorf("refusal does not name %s (%q):\n%s", benchName, want, out)
+	}
+}
+
+// runBenchProbePass is runBenchProbe's mirror: the planted benchmark
+// must not make make bench refuse.
+func runBenchProbePass(t *testing.T, benchName, benchBody string) {
+	t.Helper()
+	probeName := "zzgateprobe_" + benchName + "_test.go"
+	probe := filepath.Join(moduleRoot, "internal", "ui", probeName)
+	if _, err := os.Stat(probe); err == nil {
+		t.Skip("gate probe path already exists; not overwriting it")
+	}
+	body := "// Copyright (C) 2026 Marcel W. Wysocki\n" +
+		"// SPDX-License-Identifier: MIT\n\npackage ui\n\nimport \"testing\"\n\n" +
+		benchBody
+	if err := os.WriteFile(probe, []byte(body), 0o600); err != nil {
+		t.Skipf("cannot plant probe file: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Remove(probe) })
+	cmd := exec.Command("make", "--no-print-directory", "bench", "PKG=./internal/ui", "BENCHTIME=10x")
+	cmd.Dir = moduleRoot
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("make bench refused the planted parent-only benchmark %s:\n%s", benchName, out)
+	}
+}
