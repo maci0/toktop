@@ -92,13 +92,29 @@ func displayTagFromEnvLookup(category string, getenv func(string) string) langua
 		v = strings.SplitN(v, ".", 2)[0]
 		v = strings.SplitN(v, "@", 2)[0]
 		v = strings.ReplaceAll(v, "_", "-")
-		if v == "" || strings.EqualFold(v, "C") || strings.EqualFold(v, "POSIX") {
+		if v == "" {
+			// A value that is nothing but a codeset or modifier
+			// (".UTF-8", "@euro") names no language at this level:
+			// fall through to the next variable rather than pinning
+			// the category to the root, the same rule an empty
+			// value follows.
+			continue
+		}
+		// C and POSIX are valid values, not malformed ones: they pin
+		// this category to the root and stop the fallthrough, so
+		// LC_ALL=C over a de_DE LANG still reads as the root here.
+		if strings.EqualFold(v, "C") || strings.EqualFold(v, "POSIX") {
 			return language.Und
 		}
 		if tag, err := language.Parse(v); err == nil {
 			return tag
 		}
-		return language.Und
+		// A malformed value names no language either, so it falls
+		// through like an empty one: LC_NUMERIC=garbage over a
+		// de_DE LANG reads de-DE numeric formatting, not the root.
+		// Pinning here would silently drop every user whose shell
+		// exports a value this parser rejects.
+		continue
 	}
 	return language.Und
 }

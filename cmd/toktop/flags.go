@@ -66,7 +66,7 @@ func resetTopFlags() *cliFlags {
 func registerFlags() *cliFlags {
 	flagsOnce.Do(func() {
 		topFS.BoolVar(&cli.demo, "demo", false, "run against a simulated fleet instead of real backends")
-		topFS.IntVar(&cli.probeSecs, "probe", 0, "auto-probe every N seconds (0=off, max "+core.FormatInt(probeSecsMax)+"; each engine is probed at most every "+probeCadenceFloor.String()+"; with --demo, every N simulated seconds)")
+		topFS.IntVar(&cli.probeSecs, "probe", 0, "auto-probe every N seconds (0=off, max "+core.FormatInt(probeSecsMax)+"; each engine is probed at most every "+core.FormatInt(int64(probeCadenceFloor/time.Second))+"s; with --demo, every N simulated seconds)")
 		topFS.DurationVar(&cli.interval, "interval", time.Second, "poll interval as a Go duration such as 1s or 500ms (min 50ms, max 1h)")
 		topFS.StringVar(&cli.ingest, "ingest", "127.0.0.1:8420", "agent event ingest listen address (host:port)")
 		topFS.BoolVar(&cli.noIngest, "no-ingest", false, "disable the agent event HTTP endpoint")

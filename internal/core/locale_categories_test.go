@@ -29,6 +29,11 @@ func TestDisplayTagCategories(t *testing.T) {
 		{"POSIX spelling without codeset", map[string]string{"LANG": "de_DE"}, "LC_NUMERIC", "de-DE"},
 		{"modifier stripped", map[string]string{"LANG": "de_DE@euro"}, "LC_NUMERIC", "de-DE"},
 		{"malformed is root", map[string]string{"LANG": ".UTF-8"}, "LC_NUMERIC", "und"},
+		{"malformed category falls through to LANG", map[string]string{"LC_NUMERIC": "!!!", "LANG": "de_DE.UTF-8"}, "LC_NUMERIC", "de-DE"},
+		{"malformed category falls through to LC_ALL", map[string]string{"LC_TIME": "not a locale", "LC_ALL": "fr_FR.UTF-8", "LANG": "en_US.UTF-8"}, "LC_TIME", "fr-FR"},
+		{"codeset-only category falls through", map[string]string{"LC_COLLATE": ".UTF-8", "LANG": "de_DE.UTF-8"}, "LC_COLLATE", "de-DE"},
+		{"POSIX LC_ALL pins over LANG", map[string]string{"LC_ALL": "POSIX", "LANG": "de_DE.UTF-8"}, "LC_NUMERIC", "und"},
+		{"C.UTF-8 pins category over LANG", map[string]string{"LC_NUMERIC": "C.UTF-8", "LANG": "de_DE.UTF-8"}, "LC_NUMERIC", "und"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
