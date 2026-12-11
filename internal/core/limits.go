@@ -313,6 +313,27 @@ func SatTokPS(v float64) float64 {
 // verbatim.
 const MaxSaneTTFTms = 24 * 60 * 60 * 1000 // one day
 
+// MaxSaneCtxMax is the largest plausible context window an engine can
+// report, in tokens: the largest deployed windows are a few million, so a
+// reported length past this, up to the int64 a listing field can carry,
+// is a junk or hostile count, not a model. CtxMax renders verbatim in the
+// dashboard and the --json report, so the unbounded int64 decode bound the
+// listing paths had would let one engine claim a 2^63-token window as
+// fact. The ceiling is an order of magnitude over any shipped window, so
+// no real model collapses.
+const MaxSaneCtxMax = 100_000_000
+
+// SatCtxMax bounds an engine-reported context length into
+// [0, MaxSaneCtxMax], collapsing a past-ceiling count to zero (the absent
+// sentinel every renderer already drops) rather than clamping it to a
+// plausible-but-invented window, the way SatPower treats a corrupt gauge.
+func SatCtxMax(n uint64) uint64 {
+	if n > MaxSaneCtxMax {
+		return 0
+	}
+	return n
+}
+
 // SatTTFTms clamps an engine-reported TTFT mean into [0, MaxSaneTTFTms],
 // collapsing NaN, negatives and +Inf to zero the way SatPower does.
 func SatTTFTms(v float64) float64 {

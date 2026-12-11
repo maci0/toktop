@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 	"sync"
 
@@ -70,7 +69,7 @@ func (o *openAICompat) poll(ctx context.Context) (*Metrics, error) {
 			if name := core.ModelName(d.ID); name != "" {
 				mi := core.ModelInfo{Name: name}
 				if n := max(d.ContextLength, d.MaxContextLen); n > 0 {
-					mi.CtxMax = uint64(n)
+					mi.CtxMax = core.SatCtxMax(uint64(n))
 				}
 				m.Models = append(m.Models, mi)
 			}
@@ -183,7 +182,7 @@ func enrichLMStudio(ctx context.Context, base string, m *Metrics) (bool, error) 
 		}
 		mi := core.ModelInfo{Name: name}
 		if d.MaxContextLen > 0 {
-			mi.CtxMax = uint64(d.MaxContextLen)
+			mi.CtxMax = core.SatCtxMax(uint64(d.MaxContextLen))
 		}
 		m.Models = append(m.Models, mi)
 	}
@@ -219,11 +218,12 @@ func enrichLemonade(ctx context.Context, base string, m *Metrics) (bool, error) 
 			}
 			mi := core.ModelInfo{Name: name}
 			if mm.CtxSize > 0 {
-				// CtxMax is rendered as an int64, so a float ctx_size
-				// past that range would read back as a negative context
-				// length. The two listings above decode an int64 and so
-				// cannot reach it; this one arrives as a float.
-				mi.CtxMax = min(core.SatUint(mm.CtxSize), uint64(math.MaxInt64))
+				// SatCtxMax, not SatUint: the float spelling can carry
+				// 1e300, and SatUint would saturate it to MaxUint64
+				// (clamped to MaxInt64 here) — a 2^63-token window
+				// presented as fact. Past the sane ceiling the reading
+				// collapses to unknown, like the int64 listings above.
+				mi.CtxMax = core.SatCtxMax(core.SatUint(mm.CtxSize))
 			}
 			m.Models = append(m.Models, mi)
 		}
