@@ -7,34 +7,6 @@ import (
 	"time"
 )
 
-func TestHasAgentID(t *testing.T) {
-	events := []AgentEvent{
-		{ID: "a", Agent: "coder"},
-		{ID: "b", Agent: "coder"},
-		{Agent: "no-id"},
-	}
-	if !hasAgentID(events, "a") || !hasAgentID(events, "b") {
-		t.Fatal("present ids must match")
-	}
-	if hasAgentID(events, "c") {
-		t.Fatal("unknown id matched")
-	}
-	if hasAgentID(events, "") {
-		t.Fatal("empty id must never match")
-	}
-	if hasAgentID(nil, "a") {
-		t.Fatal("empty feed matched")
-	}
-	nfcEvent := []AgentEvent{{ID: "caf\u00e9", Agent: "coder"}}
-	if !hasAgentID(nfcEvent, "cafe\u0301") {
-		t.Fatal("NFD id must match NFC event id")
-	}
-	nfdEvent := []AgentEvent{{ID: "cafe\u0301", Agent: "coder"}}
-	if !hasAgentID(nfdEvent, "caf\u00e9") {
-		t.Fatal("NFC id must match NFD event id")
-	}
-}
-
 func TestAgentCmp(t *testing.T) {
 	t0 := time.Unix(1_000, 0)
 	t1 := time.Unix(2_000, 0)

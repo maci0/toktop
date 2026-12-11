@@ -432,13 +432,11 @@ func countsAssistant(payload []byte) bool {
 }
 
 // assertPlaceholdersAgree checks the whole (n, fold, bounded) space the
-// statement and its arguments span. dirSpellings yields one spelling on Linux
-// and up to ten on macOS, so the memo covers a handful and the rest is built
-// fresh on every poll: a form past the memo's bound that paired its
-// placeholders wrongly would only show up there.
+// statement and its arguments span, past the ten spellings dirSpellings
+// yields on macOS as well as within them.
 func assertPlaceholdersAgree(t *testing.T) {
 	t.Helper()
-	dirs := make([]string, maxCachedQuerySpellings+4)
+	dirs := make([]string, 12)
 	for i := range dirs {
 		dirs[i] = "/work/" + strings.Repeat("d", i)
 	}

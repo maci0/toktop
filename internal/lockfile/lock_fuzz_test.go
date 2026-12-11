@@ -14,8 +14,7 @@ import (
 
 // FuzzLockTokenRead drives the two readers of the lock file's contents over
 // arbitrary file bytes: removeIfStillLockedTo, which decides whether a
-// releasing holder still owns the lock it took, and holderAlive, which
-// decides whether a
+// releasing holder still owns the lock it took, and holderAlive, which decides whether a
 // stale lock naming a live holder must be left alone. The bytes are whatever
 // any process with write access to the lock's directory left there -- a peer
 // toktop, a killed predecessor, a hand-edited file, a token from another
@@ -76,26 +75,6 @@ func FuzzLockTokenRead(f *testing.F) {
 		}
 		return path
 	}
-	// lockIs used to read the file at path and compare its bytes whole
-	// against the token. The release now claims by rename (unlink.go),
-	// so the comparison rides on the claimed copy: removing via
-	// removeIfStillLockedTo proves the file still carried token, and
-	// the seeded file must be restored afterwards for the later reads.
-	lockIs := func(path, tok string) bool {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return false
-		}
-		removed, rerr := removeIfStillLockedTo(path, tok)
-		if rerr != nil {
-			return false
-		}
-		if removed {
-			_ = os.WriteFile(path, b, 0o600)
-			return true
-		}
-		return false
-	}
 	// An independent reading of the pid a token names, spelled out here so
 	// the expectation does not come from the Sscanf under test: the leading
 	// "toktop-lock" word, blanks, then decimal digits with an optional sign,
@@ -141,6 +120,22 @@ func FuzzLockTokenRead(f *testing.F) {
 		dir := t.TempDir()
 		path := write(t, dir, data)
 
+		// removeIfStillLockedTo removes only for the exact bytes the
+		// holder wrote: the token is compared whole, so a file carrying
+		// this token among other bytes, or a token this acquisition
+		// never wrote, must not read as owned. The claim is destructive
+		// on a match, so each check rewrites the file first.
+		lockedTo := func() bool {
+			removed, err := removeIfStillLockedTo(write(t, dir, data), token)
+			if err != nil {
+				t.Fatalf("removeIfStillLockedTo(%q bytes, token %q): %v", data, token, err)
+			}
+			return removed
+		}
+		if got := lockedTo(); got != (string(data) == token) {
+			t.Fatalf("removeIfStillLockedTo(%q bytes, token %q) = %v, want exact-byte equality", data, token, got)
+		}
+		_ = write(t, dir, data) // restore for holderAlive below
 		// A lock this process took itself is the age rule's business, never
 		// the alive check's: a self-named pid answers not-alive whatever the
 		// counter says, so the stale break's fallback stays age alone.
@@ -189,6 +184,7 @@ func FuzzLockTokenRead(f *testing.F) {
 				t.Fatalf("removeIfStillLockedTo(%q bytes, token %q) removed=false but file changed: %q err=%v", data, token, after, ferr)
 			}
 		}
+		_ = write(t, dir, data)
 		// A path that does not exist names nobody and is owned by nobody:
 		// the release leaves it alone and the stale break falls back to age.
 		missing := filepath.Join(dir, "gone.lock")

@@ -14,7 +14,6 @@
 package core
 
 import (
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -194,21 +193,6 @@ func nfcCompare(a, b string) int {
 		return 0
 	}
 	return strings.Compare(norm.NFC.String(a), norm.NFC.String(b))
-}
-
-// hasAgentID reports whether events already contain this id. The empty string
-// never matches, so events without an id are not treated as duplicates of
-// each other. IDs are compared under NFC normalization.
-func hasAgentID(events []AgentEvent, id string) bool {
-	if id == "" {
-		return false
-	}
-	// norm.NFC.String(e.ID) is the identity on already-normalized ids and
-	// allocates nothing for them, so composing id once and comparing
-	// directly is the original cost; nfcCompare's IsNormalString probe
-	// allocates per element and made this scan slower.
-	id = norm.NFC.String(id)
-	return slices.ContainsFunc(events, func(e AgentEvent) bool { return norm.NFC.String(e.ID) == id })
 }
 
 // AgentCmp compares two AgentEvents for newest-last ordering. Time is the

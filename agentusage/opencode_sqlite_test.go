@@ -914,16 +914,11 @@ func TestOpenCodeDBSkipsMalformedPayloads(t *testing.T) {
 // Every directory value still travels as a bound parameter, so a path is never
 // spliced into the statement.
 func TestUsageQueryForPlaceholderCount(t *testing.T) {
-	orig := foldSessionDirectory.Load()
-	t.Cleanup(func() { foldSessionDirectory.Store(orig) })
-
-	foldSessionDirectory.Store(false)
-	if n := strings.Count(usageQueryFor(2), "?"); n != 3 {
-		t.Errorf("unfolded usageQueryFor(2) has %d placeholders, want 3 (2 dirs + time)", n)
+	if n := strings.Count(usageQuery(2, false, true), "?"); n != 3 {
+		t.Errorf("unfolded usageQuery(2) has %d placeholders, want 3 (2 dirs + time)", n)
 	}
-	foldSessionDirectory.Store(true)
-	if n := strings.Count(usageQueryFor(2), "?"); n != 5 {
-		t.Errorf("folded usageQueryFor(2) has %d placeholders, want 5 (2 dirs twice + time)", n)
+	if n := strings.Count(usageQuery(2, true, true), "?"); n != 5 {
+		t.Errorf("folded usageQuery(2) has %d placeholders, want 5 (2 dirs twice + time)", n)
 	}
 }
 
@@ -1481,7 +1476,7 @@ func TestUsageQueryStartsAtSession(t *testing.T) {
 	foldSessionDirectory.Store(false)
 	t.Cleanup(func() { foldSessionDirectory.Store(orig) })
 
-	plan := explainQueryPlan(t, db, usageQueryFor(1), "/work", start.UnixMilli())
+	plan := explainQueryPlan(t, db, usageQuery(1, false, true), "/work", start.UnixMilli())
 	first, _, _ := strings.Cut(plan, "\n")
 	if !strings.Contains(strings.ToLower(first), "session") {
 		t.Fatalf("outer loop is not session:\n%s", plan)

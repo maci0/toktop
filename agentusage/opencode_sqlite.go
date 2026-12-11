@@ -16,7 +16,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -500,7 +499,7 @@ func openCodeSourcePath(path string, dirs []string) string {
 // Cached reads are deliberately absent: they are cache hits, not billed
 // prompt. tokens.input, when present, is billed prompt and is summed.
 // Only assistant messages carry tokens; other roles are prompts. The JSON
-// paths and the directory list are spliced in by usageQueryFor, since SQL has
+// paths and the directory list are spliced in by usageQuery, since SQL has
 // no placeholder for either. MAX(CAST(…), 0) floors a negative stored counter
 // at zero so one malformed row cannot subtract from sessions that read fine.
 //
@@ -586,62 +585,10 @@ func init() {
 	foldSessionDirectory.Store(runtime.GOOS == "windows" || runtime.GOOS == "darwin")
 }
 
-// usageQueryFor builds the bounded query for n directory spellings: the one
-// that filters on a since instant. Only the number of placeholders varies:
-// every value still travels as a bound parameter.
-func usageQueryFor(n int) string {
-	return usageQuery(n, foldSessionDirectory.Load(), true)
-}
-
-// usageQuery is usageQueryFor with the directory folding and the presence of a
-// since bound fixed by the caller. Both decide how many placeholders the
-// statement carries and how many arguments are bound to them, so one read of
-// them has to govern both: a statement built folded against a flat argument
-// list, or a bounded statement bound to an unbounded argument list, binds a
-// directory where the timestamp belongs and reads another directory's usage as
-// this one's.
-//
-// Memoized on (n, fold, bounded): those are a directory-spelling count and two
-// bools, so the statement is one of a handful for the life of the process,
-// while the un-memoized form spent five Sprintf calls building it on every
-// poll of every opencode watcher. The cache is bounded by n, which is the
-// number of spellings dirSpellings produced (one or two off macOS, up to ten
-// on it), and a count above the bound is built and discarded rather than
-// retained.
+// usageQuery builds the statement for n directory spellings. Folding and
+// boundedness decide placeholder count, so the caller that binds arguments
+// passes both it uses.
 func usageQuery(n int, fold, bounded bool) string {
-	if n < 0 || n > maxCachedQuerySpellings {
-		return buildUsageQuery(n, fold, bounded)
-	}
-	key := queryKey{n: n, fold: fold, bounded: bounded}
-	queryCacheMu.Lock()
-	defer queryCacheMu.Unlock()
-	if q, ok := queryCache[key]; ok {
-		return q
-	}
-	q := buildUsageQuery(n, fold, bounded)
-	queryCache[key] = q
-	return q
-}
-
-// maxCachedQuerySpellings bounds the memo: dirSpellings yields the resolved
-// spelling and the caller's own, and on macOS the other normalization and case
-// forms of each, so a mixed-form accented path behind a symlinked working
-// directory reaches ten. A watcher over such a path rebuilds the statement
-// every poll, which costs one Sprintf per spelling and keeps no state.
-const maxCachedQuerySpellings = 8
-
-type queryKey struct {
-	n       int
-	fold    bool
-	bounded bool
-}
-
-var (
-	queryCacheMu sync.Mutex
-	queryCache   = map[queryKey]string{}
-)
-
-func buildUsageQuery(n int, fold, bounded bool) string {
 	return fmt.Sprintf(usageQueryFormat,
 		jsonToken("$.tokens.output"),
 		jsonToken("$.tokens.reasoning"),
