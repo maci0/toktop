@@ -128,6 +128,7 @@ func checksumsName(version string) string {
 
 var client = &http.Client{
 	Timeout:       5 * time.Minute,
+	Transport:     bearer.EngineTransport(),
 	CheckRedirect: githubRedirect,
 }
 

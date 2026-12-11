@@ -62,7 +62,7 @@ func CandidatePorts() []int {
 	return out
 }
 
-var scanClient = &http.Client{Timeout: scanTimeout, CheckRedirect: bearer.CheckRedirect}
+var scanClient = &http.Client{Timeout: scanTimeout, Transport: bearer.EngineTransport(), CheckRedirect: bearer.CheckRedirect}
 
 // decodeScanJSON decodes a scan response under the same cap every other
 // engine body in this package gets. Discovery talks to whatever is listening

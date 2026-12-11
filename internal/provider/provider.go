@@ -74,7 +74,7 @@ type Provider struct {
 	Poll  func(ctx context.Context) (*Metrics, error)
 }
 
-var httpClient = &http.Client{Timeout: PollTimeout, CheckRedirect: bearer.CheckRedirect}
+var httpClient = &http.Client{Timeout: PollTimeout, Transport: bearer.EngineTransport(), CheckRedirect: bearer.CheckRedirect}
 
 // get issues one authorized GET and returns a 200 response whose body the
 // caller must close. A redirect error carries the last response along, so

@@ -246,3 +246,46 @@ func TestWalkTranscriptsIgnoresAVanishedFile(t *testing.T) {
 		t.Fatalf("listed %d transcripts, want 1", len(got))
 	}
 }
+
+// TestSourceBaseStaysCappedOverASessionChurn pins the bound on the
+// session-baseline map: a store that keeps starting sessions while the
+// dashboard runs must not retain one baseline per session forever. The
+// stalest (least recently named by a since-bounded read) go first, and a
+// session the read still names is never the one released while an unnamed
+// one remains.
+func TestSourceBaseStaysCappedOverASessionChurn(t *testing.T) {
+	w := &Watcher{
+		sourceBase:     map[string]map[string]sessionCounts{"store": {}},
+		sourceBaseSeen: map[string]map[string]uint64{"store": {}},
+		hasSessionBase: true,
+		since:          time.Now(),
+	}
+	for i := range sourceBaseCap + 64 {
+		id := fmt.Sprintf("sess-%d", i)
+		ss := churnSource{cur: map[string]map[string]sessionCounts{"store": {id: {output: 10}}}}
+		if _, ok := w.readSessionSource(ss, false); !ok {
+			t.Fatal("poll failed")
+		}
+		w.sourceBase["store"][id] = sessionCounts{output: 1}
+		w.sourceBaseSeen["store"][id] = w.sourceBasePoll
+		w.pruneSourceBase()
+		if len(w.sourceBase["store"]) > sourceBaseCap {
+			t.Fatalf("baseline held %d sessions, over the %d cap", len(w.sourceBase["store"]), sourceBaseCap)
+		}
+	}
+	if _, live := w.sourceBase["store"]["sess-0"]; live {
+		t.Fatal("the stalest baseline survived while newer ones were released")
+	}
+	last := fmt.Sprintf("sess-%d", sourceBaseCap+63)
+	if _, ok := w.sourceBase["store"][last]; !ok {
+		t.Fatalf("the most recently named baseline was released")
+	}
+}
+
+type churnSource struct {
+	cur map[string]map[string]sessionCounts
+}
+
+func (s churnSource) sessions([]string, time.Time) (map[string]map[string]sessionCounts, bool) {
+	return s.cur, true
+}

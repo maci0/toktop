@@ -27,6 +27,22 @@ import (
 // simply not reused, which is what closing an undrained body did anyway.
 const DrainCap = 64 << 10
 
+// EngineTransport returns the one transport every long-lived engine client
+// shares (poll, scan, probe, update). Naming the shared pool in one place
+// keeps idle connections pooled once rather than per client if a client is
+// ever given its own transport clone: separate clones would each keep up
+// to MaxIdleConnsPerHost idle connections aging out independently, and a
+// discovered engine that never answers again would pin its half-dead
+// connection in each pool that touched it. One transport, one pool, one
+// idle timeout: a connection a peer closed mid-poll is evicted once and
+// the next poll redials instead of reusing a corpse from a second pool.
+func EngineTransport() *http.Transport {
+	if tr, ok := http.DefaultTransport.(*http.Transport); ok {
+		return tr
+	}
+	return &http.Transport{Proxy: http.ProxyFromEnvironment}
+}
+
 // DrainAndClose reads out the tail of a body the caller stopped reading and
 // then closes it. net/http only returns a connection to the idle pool when its
 // body is closed at EOF, so a decode that stops at the end of the JSON value

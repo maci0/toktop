@@ -4,6 +4,7 @@
 package agentusage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -111,6 +112,14 @@ type Watcher struct {
 	// poll would count the whole store as growth.
 	sourceBase     map[string]map[string]sessionCounts
 	hasSessionBase bool
+	// sourceBaseSeen records, per store, the poll count at which each
+	// session id was last named by a since-bounded read. It is the age the
+	// sourceBase cap orders by: a session the store still names is recent,
+	// one it stopped naming has aged out of the since window. Kept beside
+	// sourceBase so the two are pruned together and neither outlives the
+	// other.
+	sourceBaseSeen map[string]map[string]uint64
+	sourceBasePoll uint64
 
 	// pollMu serializes reads: the ticker goroutine and a caller's final
 	// synchronous Poll both walk the same offsets and counters.
@@ -794,6 +803,32 @@ func (w *Watcher) readSessionSource(ss sessionSource, rebase bool) (values, bool
 	if !ok {
 		return values{}, false
 	}
+	// Bound the baseline. It is adopted unbounded at attach and then only
+	// ever grows (a rebase writes a row, an adoption adds a store), so a
+	// long-lived dashboard retained one entry per session the store ever
+	// held. Pruning against cur alone is wrong: the since-bounded read
+	// omits sessions that predate w.since, whose baselines are what keep a
+	// later update from counting pre-attach tokens. So a session is aged by
+	// polls since it was last NAMED, and only released past the cap, least
+	// recently named first, mirroring trimOwned in candidates.go. A session
+	// in cur refreshes its age every poll and is never the one released
+	// while an unnamed one remains. Stores absent from cur keep their rows
+	// whole: an absent store proved nothing about its sessions.
+	w.sourceBasePoll++
+	if w.sourceBaseSeen == nil {
+		w.sourceBaseSeen = map[string]map[string]uint64{}
+	}
+	for path, sess := range cur {
+		seen := w.sourceBaseSeen[path]
+		if seen == nil {
+			seen = map[string]uint64{}
+			w.sourceBaseSeen[path] = seen
+		}
+		for id := range sess {
+			seen[id] = w.sourceBasePoll
+		}
+	}
+	w.pruneSourceBase()
 	var outN, inN, thinkN, contextN int64
 	for path, sess := range cur {
 		base, known := w.sourceBase[path]
@@ -847,6 +882,42 @@ func (w *Watcher) readSessionSource(ss sessionSource, rebase bool) (values, bool
 	}
 	v := values{output: counter64(outN), input: counter64(inN), thinking: counter64(thinkN), total: counter64(contextN)}
 	return v, true
+}
+
+// sourceBaseCap bounds sourceBase the way stateCap bounds the per-file
+// bookkeeping in candidates.go: same value, same least-recently-active
+// first release. A session the since-bounded read still names refreshes its
+// age every poll, so releasing the stalest unnamed rows first keeps every
+// baseline a live session can still grow against, and spends the cap on
+// the sessions least likely to be heard from again. Releasing a row costs
+// that session's pre-attach history if it grows again after release, which
+// is trimOwned's price for a released transcript.
+const sourceBaseCap = stateCap
+
+// pruneSourceBase releases the stalest session baselines past sourceBaseCap
+// per store. A store cur did not name has no seen entry this poll, so its
+// rows age together and are released only past the cap, oldest first: an
+// absent store is not proof its sessions are gone.
+func (w *Watcher) pruneSourceBase() {
+	for path, base := range w.sourceBase {
+		if len(base) <= sourceBaseCap {
+			continue
+		}
+		seen := w.sourceBaseSeen[path]
+		type stale struct {
+			id string
+			at uint64
+		}
+		cut := make([]stale, 0, len(base))
+		for id := range base {
+			cut = append(cut, stale{id: id, at: seen[id]})
+		}
+		slices.SortFunc(cut, func(a, b stale) int { return cmp.Compare(a.at, b.at) })
+		for _, s := range cut[:len(cut)-sourceBaseCap] {
+			delete(base, s.id)
+			delete(seen, s.id)
+		}
+	}
 }
 
 // Poll reads whatever the transcripts have gained since the last read and
