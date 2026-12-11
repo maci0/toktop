@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -412,14 +413,7 @@ func newProbeKey() string {
 	if _, err := rand.Read(b[:]); err != nil {
 		return ""
 	}
-	const hexdigits = "0123456789abcdef"
-	var sb strings.Builder
-	sb.Grow(2 * len(b))
-	for _, c := range b {
-		sb.WriteByte(hexdigits[c>>4])
-		sb.WriteByte(hexdigits[c&0x0f])
-	}
-	return sb.String()
+	return hex.EncodeToString(b[:])
 }
 
 // postJSONKeyed POSTs body carrying idemKey, the Idempotency-Key minted
