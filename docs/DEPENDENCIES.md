@@ -87,11 +87,13 @@ hold both halves of it: the version and the reason.
 
 An action is a package too: it runs with the job's token and its network. Every
 `uses:` in `.github/workflows/` is pinned to a 40-character commit id, and
-`TestWorkflowActionsAreCommitPinned` is what holds that line. All six are MIT.
+`TestWorkflowActionsAreCommitPinned` is what holds that line. All seven are MIT.
 
 - `actions/checkout` fetches the tree every job builds from.
 - `actions/setup-go` resolves the Go version from go.mod and restores the module cache.
 - `oven-sh/setup-bun` installs the pinned bun for the Worker lint.
+- `actions/cache` restores bun's global cache in the site job, so `make site-lint`'s
+  `bun x` biome download is not paid on every cold runner.
 - `astral-sh/setup-uv` installs the uv the Python tool env is built with.
 - `softprops/action-gh-release` uploads the release assets.
 - `actions/attest-build-provenance` writes one SLSA provenance entry per published

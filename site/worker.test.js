@@ -2073,7 +2073,9 @@ test("a store status that is neither 200 nor 304 is rewritten to the error envel
       [301, { location: "/elsewhere" }],
       [201, {}],
     ]) {
-      const env = { ASSETS: { fetch: () => Promise.resolve(new Response("slice", { status, headers })) } };
+      const env = {
+        ASSETS: { fetch: () => Promise.resolve(new Response("slice", { status, headers })) },
+      };
       const res = await call({}, { path: "/dashboard.png", env });
       expect(res.status).toBe(502);
       expect(await res.text()).toBe("asset store error\n");
@@ -2099,7 +2101,9 @@ test("a 429 or 503 from the store forwards its Retry-After, other errors do not"
       [429, null, null],
     ]) {
       const headers = wait ? { "retry-after": wait } : {};
-      const env = { ASSETS: { fetch: () => Promise.resolve(new Response("busy", { status, headers })) } };
+      const env = {
+        ASSETS: { fetch: () => Promise.resolve(new Response("busy", { status, headers })) },
+      };
       const res = await call({}, { path: "/dashboard.png", env });
       expect(res.status).toBe(status);
       expect(res.headers.get("retry-after")).toBe(want);

@@ -1388,6 +1388,17 @@ site-fmt: require-bun ## rewrite the included files with the BIOME formatter, th
 # published perfectly. curl is the one tool this path takes from the machine
 # without naming it, so it is named here; the check is a command -v, so it
 # costs nothing and the health poll's own --max-time still bounds the rest.
+#
+# Each poll attempt names why it failed rather than collapsing DNS, TLS,
+# HTTP-status and timeout into one silent retry: `-sS` prints curl's own
+# error (exit code and message) to stderr, and the body is compared only
+# when curl succeeded, so an attempt line reads "no ok from … (curl: (7)
+# Failed to connect …)" or "…(HTTP 502 …)" instead of a bare "no ok" six
+# times over. A deploy that published but whose custom domain still
+# answers 502/503 while Cloudflare propagates, and a machine whose DNS or
+# proxy cannot reach the domain at all, both read as the same bare retry
+# without the error line, and the operator cannot tell propagation from a
+# network fault from the log the recipe leaves.
 define SITE_GUARD
 # The lock below is a directory under $(SITE_STATE)/, so $(SITE_STATE)/ has to
 # exist first.
@@ -1404,6 +1415,11 @@ mkdir -p $(SITE_STATE) || { \
 command -v curl >/dev/null 2>&1 || { \
 	echo "make: curl is not on PATH; it is what reads $(SITE_HEALTH_URL) to confirm the site is serving" >&2; \
 	echo "  install it, or the health poll below cannot distinguish a broken deploy from a missing curl" >&2; \
+	exit 1; \
+}; \
+command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || { \
+	echo "make: neither sha256sum nor shasum is on PATH; site-deploy hashes the Worker and its captures into the deploy manifest" >&2; \
+	echo "  install one (coreutils on Linux, perl on macOS), or the manifest write fails after wrangler has uploaded" >&2; \
 	exit 1; \
 }; \
 if [ -n "$${CLOUDFLARE_API_TOKEN:-}" ] && [ -z "$${CLOUDFLARE_ACCOUNT_ID:-}" ]; then \
@@ -1429,11 +1445,21 @@ fi; \
 trap 'rmdir $(SITE_LOCK) 2>/dev/null || true' EXIT; \
 wait_for_site() { \
 	for i in $$(seq 1 $(SITE_HEALTH_TRIES)); do \
-		if [ "$$(curl -fsS --max-time 10 $(SITE_HEALTH_URL))" = "ok" ]; then \
+		body=$$(curl -sS --max-time 10 -w '\n%{http_code}' $(SITE_HEALTH_URL) 2>&1); \
+		rc=$$?; \
+		code=$$(printf '%s\n' "$$body" | tail -n 1); \
+		text=$$(printf '%s\n' "$$body" | sed '$$d'); \
+		if [ $$rc -eq 0 ] && [ "$$code" = "200" ] && [ "$$text" = "ok" ]; then \
 			echo "$(SITE_HEALTH_URL) answered ok after $${i} attempt(s)"; \
 			return 0; \
 		fi; \
-		echo "attempt $$i/$(SITE_HEALTH_TRIES): no ok from $(SITE_HEALTH_URL)"; \
+		if [ $$rc -ne 0 ]; then \
+			echo "attempt $$i/$(SITE_HEALTH_TRIES): no ok from $(SITE_HEALTH_URL) ($$text)"; \
+		elif [ "$$code" != "200" ]; then \
+			echo "attempt $$i/$(SITE_HEALTH_TRIES): no ok from $(SITE_HEALTH_URL) (HTTP $$code)"; \
+		else \
+			echo "attempt $$i/$(SITE_HEALTH_TRIES): no ok from $(SITE_HEALTH_URL) (body: $$text)"; \
+		fi; \
 		sleep $(SITE_HEALTH_WAIT); \
 	done; \
 	echo "$(SITE_HEALTH_URL) never answered ok" >&2; \
@@ -2231,14 +2257,19 @@ check-site-rollback-states: ## fail unless site-rollback tells an already-undone
 #
 # The order is checked here so a reordering cannot reintroduce the shape
 # silently. $(SITE_GUARD) is a define, so it is read off the Makefile the same
-# way the two recipes above are: the curl check before the lock, and both
-# before anything the deploy itself does. A check moved after the wrangler
-# call is a deploy that has already uploaded by the time the missing tool is
-# noticed, which is the half of this no ordering rule below can undo.
+# way the two recipes above are: the curl and digest-tool checks before the
+# lock, and both before anything the deploy itself does. A check moved after
+# the wrangler call is a deploy that has already uploaded by the time the
+# missing tool is noticed, which is the half of this no ordering rule below
+# can undo. The digest tool is checked the same way for the same reason:
+# SITE_DEPLOYINFO hashes the Worker into the deploy manifest with
+# sha256sum or shasum, and a machine with neither fails that write after
+# wrangler has already uploaded.
 .PHONY: check-site-tools
-check-site-tools: ## fail unless the site deploy path names curl before taking the lock
+check-site-tools: ## fail unless the site deploy path names curl and a digest tool before taking the lock
 	@guard=$$(awk '/^define SITE_GUARD/ { inguard = 1 } /^endef/ { inguard = 0 } inguard { print }' $(MAKEFILE_LIST)); \
 	curl_line=$$(printf '%s\n' "$$guard" | grep -F -n 'command -v curl' | head -1 | cut -d: -f1 || true); \
+	sha_line=$$(printf '%s\n' "$$guard" | grep -F -n 'command -v sha256sum' | head -1 | cut -d: -f1 || true); \
 	lock_line=$$(printf '%s\n' "$$guard" | grep -F -n 'mkdir $$(SITE_LOCK)' | head -1 | cut -d: -f1 || true); \
 	cred_line=$$(printf '%s\n' "$$guard" | grep -F -n 'CLOUDFLARE_API_TOKEN' | head -1 | cut -d: -f1 || true); \
 	if [ -z "$$curl_line" ]; then \
@@ -2255,6 +2286,18 @@ check-site-tools: ## fail unless the site deploy path names curl before taking t
 	if [ "$$curl_line" -gt "$$lock_line" ]; then \
 		echo "make check-site-tools: \$$(SITE_GUARD) takes the deploy lock before it checks for curl, so a machine" >&2; \
 		echo "  missing curl holds the lock and a second deploy on the same checkout waits on it" >&2; \
+		exit 1; \
+	fi; \
+	if [ -z "$$sha_line" ]; then \
+		echo "make check-site-tools: the site deploy path does not check for a digest tool" >&2; \
+		echo "  SITE_DEPLOYINFO hashes the Worker into the deploy manifest with sha256sum or shasum, so a machine" >&2; \
+		echo "  with neither writes no manifest and the deploy fails its record step. Add 'command -v sha256sum'" >&2; \
+		echo "  (with the shasum fallback) to \$$(SITE_GUARD), before the lock" >&2; \
+		exit 1; \
+	fi; \
+	if [ "$$sha_line" -gt "$$lock_line" ]; then \
+		echo "make check-site-tools: \$$(SITE_GUARD) takes the deploy lock before it checks for a digest tool, so a machine" >&2; \
+		echo "  with neither sha256sum nor shasum holds the lock for a manifest it cannot write" >&2; \
 		exit 1; \
 	fi; \
 	if [ -z "$$cred_line" ]; then \

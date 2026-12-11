@@ -214,6 +214,19 @@ jobs:
           # the upstream's release instead of its own.
           RELEASE_REPO: ${{ github.repository }}
 
+      # release-verify downloads every published asset into
+      # dist/release-verify/<version>/ (`make clean` removes it locally, but
+      # a job that ends here leaves the directory behind for the log). The
+      # publish step above already consumed dist/'s top level, so sweeping
+      # the verify tree on every exit path — including a failed publish,
+      # where the restore step never ran — just drops the downloaded copies
+      # rather than leaving a second copy of the release beside the built
+      # one. `if: always()` covers the cancelled and failed outcomes the
+      # default success-only run would skip.
+      - name: drop the downloaded release copies
+        if: always()
+        run: rm -rf dist/release-verify
+
   attest:
     # Provenance for the bytes the release job published, in its own job so
     # the token that signs them is never in the job that builds them:
