@@ -866,48 +866,6 @@ func warnMisspelledEnv() {
 	}
 }
 
-// nearestName returns the known name name is a misspelling of, and whether it
-// is one, within the env pass's fixed budget (nearMissMaxDist). flagSuggestion
-// and wordSuggestion share the same unique-nearest rule via nearestNameWithin.
-func nearestName(name string, known []string) (string, bool) {
-	return nearestNameWithin(name, known, nearMissMaxDist)
-}
-
-// editDistance is the optimal string alignment distance between two variable
-// names: the fewest single-character edits (insert, delete, substitute) plus
-// the transposition of two adjacent characters, which is one more edit than
-// plain Levenshtein counts and the shape a mistyped name usually takes
-// (XDG_DATA_HMOE). Case is significant, because the readers compare the name
-// exactly: on Windows the lookup folds case and a name spelled in another case
-// is read, so folding here would report a variable that is in force.
-func editDistance(a, b string) int {
-	ar, br := []rune(a), []rune(b)
-	if len(ar) == 0 {
-		return len(br)
-	}
-	prev := make([]int, len(br)+1)
-	prev2 := make([]int, len(br)+1)
-	for j := range prev {
-		prev[j] = j
-	}
-	for i := 1; i <= len(ar); i++ {
-		cur := make([]int, len(br)+1)
-		cur[0] = i
-		for j := 1; j <= len(br); j++ {
-			cost := 1
-			if ar[i-1] == br[j-1] {
-				cost = 0
-			}
-			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
-			if i > 1 && j > 1 && ar[i-1] == br[j-2] && ar[i-2] == br[j-1] {
-				cur[j] = min(cur[j], prev2[j-2]+1)
-			}
-		}
-		prev, prev2 = cur, prev
-	}
-	return prev[len(br)]
-}
-
 // maxReportedName caps one externally supplied name printed in a startup
 // warning. The names come from a definitions file and from the environment,
 // so a wrapper or a supervisor can put a megabyte-long key in one, and the

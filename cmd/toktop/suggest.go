@@ -7,7 +7,7 @@ import (
 
 // This file gives unknown-flag and unknown-word errors a "did you mean"
 // suggestion, the way the environment pass already does for a mistyped
-// TOKTOP_* name (nearestName, validate.go). An unknown flag is the most
+// TOKTOP_* name (nearestName, below). An unknown flag is the most
 // common spelling mistake at this CLI (`--demmo`, `--outpu json`) and the
 // flag package's answer names nothing that would work; the help-hint tests
 // pin that a name with no near neighbour stays bare, so the suggestion is
@@ -89,6 +89,48 @@ func flagMisspellingHint(name string, known []string) string {
 // word is operator-supplied; the candidate names are this program's own.
 func wordSuggestion(word string, known []string) (string, bool) {
 	return nearestNameWithin(word, known, suggestionBudget(word))
+}
+
+// nearestName returns the known name name is a misspelling of, and whether it
+// is one, within the env pass's fixed budget (nearMissMaxDist). flagSuggestion
+// and wordSuggestion share the same unique-nearest rule via nearestNameWithin.
+func nearestName(name string, known []string) (string, bool) {
+	return nearestNameWithin(name, known, nearMissMaxDist)
+}
+
+// editDistance is the optimal string alignment distance between two variable
+// names: the fewest single-character edits (insert, delete, substitute) plus
+// the transposition of two adjacent characters, which is one more edit than
+// plain Levenshtein counts and the shape a mistyped name usually takes
+// (XDG_DATA_HMOE). Case is significant, because the readers compare the name
+// exactly: on Windows the lookup folds case and a name spelled in another case
+// is read, so folding here would report a variable that is in force.
+func editDistance(a, b string) int {
+	ar, br := []rune(a), []rune(b)
+	if len(ar) == 0 {
+		return len(br)
+	}
+	prev := make([]int, len(br)+1)
+	prev2 := make([]int, len(br)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ar); i++ {
+		cur := make([]int, len(br)+1)
+		cur[0] = i
+		for j := 1; j <= len(br); j++ {
+			cost := 1
+			if ar[i-1] == br[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+			if i > 1 && j > 1 && ar[i-1] == br[j-2] && ar[i-2] == br[j-1] {
+				cur[j] = min(cur[j], prev2[j-2]+1)
+			}
+		}
+		prev, prev2 = cur, prev
+	}
+	return prev[len(br)]
 }
 
 // flagSuggestion is flagMisspellingHint against a FlagSet's names.
