@@ -224,6 +224,19 @@ func TestTranscriptSymlinkOutsideRootIsIgnored(t *testing.T) {
 	if got := w.Sample().Output; got != 0 {
 		t.Fatalf("followed a symlink out of the store: %d", got)
 	}
+	// Positive control: a regular transcript for this project created the
+	// same way is counted, so the zero above is the symlink refusal and
+	// not a watcher that counts nothing at all (a broken harness, a
+	// skipped store) passing vacuously. The link target must stay unread.
+	real := filepath.Join(store, "real.jsonl")
+	append_(t, real, claudeLine(work, 10))
+	// Poll forces the fresh walk: the first poll cached this instant's
+	// listing, and a plain poll inside rescanEvery would reuse it and
+	// miss the file just created, reading as a broken refusal instead.
+	w.Poll()
+	if got := w.Sample().Output; got != 10 {
+		t.Fatalf("regular transcript counted %d, want 10: the zero above could be a watcher counting nothing, not the refusal", got)
+	}
 }
 
 func TestExistingContentIsNotCounted(t *testing.T) {

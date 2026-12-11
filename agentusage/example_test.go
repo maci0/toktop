@@ -331,21 +331,31 @@ func ExampleWatcher_SetPacer() {
 	}
 	pace := agentusage.NewVirtualPacer()
 	now := time.Date(2026, time.March, 1, 9, 0, 0, 0, time.UTC)
+	// The injected clock is the driver's: it must advance with each Fire,
+	// or passes stamped at one instant reuse the listing cached at attach
+	// (rescanEvery) and never see the file this example creates.
 	w.SetNow(func() time.Time { return now })
 	w.SetPacer(pace)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	seen := make(chan int, 8)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		w.Run(ctx, agentusage.DefaultPollInterval, func(cur agentusage.Sample) {
-			fmt.Println(cur.Output)
+			seen <- cur.Output
 		})
 	}()
-
+	// The loop registers its ticker on its own goroutine; firing before
+	// that would drop the step, so wait for the registration.
+	for pace.Live() == 0 {
+	}
 	// One pass per step, with the transcript written in between, so every
-	// callback sees the same readings whatever the wall clock did.
+	// callback sees the same readings whatever the wall clock did. The
+	// transcript is created after attach (an earlier file is baseline, not
+	// counted), and each Fire is joined by draining its callback before
+	// the next write, so the sequence is the driver's and not a race.
 	path := filepath.Join(dir, "session.jsonl")
 	f, err := os.Create(path)
 	if err != nil {
@@ -358,10 +368,22 @@ func ExampleWatcher_SetPacer() {
 			fmt.Println(err)
 			return
 		}
-		pace.Fire(now.Add(time.Duration(step) * agentusage.DefaultPollInterval))
+		if err := f.Sync(); err != nil {
+			fmt.Println(err)
+			return
+		}
+		// Step past the listing-cache window (rescanEvery) so the pass
+		// re-walks the store instead of reusing the attach listing.
+		now = now.Add(5 * agentusage.DefaultPollInterval)
+		pace.Fire(now)
+		fmt.Println(<-seen)
 	}
 	cancel()
 	<-done
+	// Output:
+	// 10
+	// 30
+	// 60
 }
 
 // The engine-overlap check: endpoints an engine is advertised on, and the

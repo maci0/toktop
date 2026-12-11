@@ -1,12 +1,12 @@
 // Copyright (C) 2026 Marcel W. Wysocki
 // SPDX-License-Identifier: MIT
 
-//go:build sqlite
-
 package agentusage
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -20,6 +20,42 @@ func resetStoreReadState(t *testing.T) {
 		storeReadState.order = nil
 		storeReadState.Unlock()
 	})
+}
+
+// auditStoreLeak is the only caller-facing behavior of store_leak.go with no
+// other pin: every close failure in the sqlite handles funnels through it,
+// and none needs a real kernel-refused close to happen in a test. Pin its
+// three observable claims directly - first failure logs once naming the
+// agent, path and error; a repeat for the same store is latched silent; a
+// different store is a new outage. A broken markStoreFailed call (logging
+// every poll, or never) or a dropped field passes the latch tests below
+// while spamming or hiding the leak line in production.
+func TestAuditStoreLeakLogsOncePerStore(t *testing.T) {
+	resetStoreReadState(t)
+	lines := captureAudit(t)
+	path := "/tmp/leak-store.db"
+	err := errors.New("close failed")
+
+	auditStoreLeak("crush", path, err)
+	got := lines.String()
+	if n := strings.Count(got, "store handle not closed"); n != 1 {
+		t.Fatalf("first leak logged %d times, want 1; got:\n%s", n, got)
+	}
+	for _, want := range []string{"crush", path, "close failed"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("leak line omits %q; got:\n%s", want, got)
+		}
+	}
+
+	auditStoreLeak("crush", path, err)
+	if n := strings.Count(lines.String(), "store handle not closed"); n != 1 {
+		t.Errorf("repeat leak for same store logged %d times total, want latched at 1; got:\n%s", n, lines.String())
+	}
+
+	auditStoreLeak("crush", "/tmp/other.db", err)
+	if n := strings.Count(lines.String(), "store handle not closed"); n != 2 {
+		t.Errorf("a different store's leak logged %d times total, want 2 (new outage); got:\n%s", n, lines.String())
+	}
 }
 
 // A table full of stores that are all still failing has no quiet entry to
