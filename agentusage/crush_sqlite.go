@@ -27,7 +27,11 @@ import (
 // update trigger writes `strftime('%s','now')`, which is seconds: a row can
 // hold either depending on who touched it last. The since predicate compares
 // the column as stored (milliseconds against Unix ms, seconds against Unix
-// seconds) rather than wrapping it, so an index on updated_at can be used.
+// seconds) rather than wrapping it, so an index on updated_at can be used. A
+// NULL updated_at has no unit to compare and no instant to order, so a
+// bounded read keeps the row the unbounded baseline counted, where the
+// column permits NULL at all; dropping it would lose that session growth
+// on every poll for as long as the column stays NULL.
 //
 // The only JSONL crush writes is `.crush/logs/crush.log`, and it carries no
 // counters, so there is nothing for the file adapters to tail.
@@ -182,8 +186,18 @@ const crushSessionsQuery = `
 	SELECT id, CAST(completion_tokens AS INTEGER), CAST(prompt_tokens AS INTEGER)
 	FROM sessions`
 
+// An updated_at a store declares NOT NULL can hold no NULL, and spelling the
+// IS NULL branch into the statement anyway costs the index: SQLite reads the
+// branch as provably false and plans a scan, where the two dated branches
+// alone plan a MULTI-INDEX OR. So the undated branch joins the statement only
+// where the column permits the value it matches. readCrushSessions probes
+// pragma_table_info for that permission, the same probe the opencode reader
+// runs for its optional columns, rather than assuming either declaration.
 const crushSessionsSinceQuery = crushSessionsQuery + `
 	WHERE updated_at >= ? OR (updated_at <= ? AND updated_at >= ?)`
+
+const crushSessionsUndatedSinceQuery = crushSessionsQuery + `
+	WHERE updated_at IS NULL OR updated_at >= ? OR (updated_at <= ? AND updated_at >= ?)`
 
 // sessions returns each database's current per-session completion and prompt
 // tokens. Watch snapshots this at attach so a continued session contributes
@@ -245,6 +259,15 @@ func readCrushSessions(path string, since time.Time) (_ map[string]sessionCounts
 	var args []any
 	if !since.IsZero() {
 		query = crushSessionsSinceQuery
+		// The undated branch joins only where the column permits NULL: on a
+		// NOT NULL column it matches nothing and costs the updated_at index
+		// (see the query constants). A probe that finds no column leaves
+		// the dated statement to fail on the missing column as it does now.
+		var notNull int64
+		probe := db.QueryRowContext(ctx, `SELECT "notnull" FROM pragma_table_info('sessions') WHERE name = 'updated_at'`)
+		if err := probe.Scan(&notNull); err == nil && notNull == 0 {
+			query = crushSessionsUndatedSinceQuery
+		}
 		ms := since.UnixMilli()
 		args = append(args, ms, crushMillisCutoff, since.Unix())
 	}

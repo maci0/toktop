@@ -141,6 +141,46 @@ func TestCrushSourceAcceptsSecondsAndMilliseconds(t *testing.T) {
 	}
 }
 
+// A row whose updated_at is NULL carries no instant the since bound can
+// order, so a bounded read must still see it: the unbounded baseline already
+// counts it, and a poll that dropped it would lose that session's growth
+// for as long as the column stays NULL, while every other session reads.
+func TestCrushSourceReadsSessionWithoutUpdatedAt(t *testing.T) {
+	dir := t.TempDir()
+	since := time.Now()
+	// The fixture table declares updated_at NOT NULL, so the undated row is
+	// planted in its own store shaped like the nullable one the fuzz harness
+	// and a store crush declared without the constraint both permit.
+	path := filepath.Join(dir, ".crush", "crush.db")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE sessions (
+		id TEXT PRIMARY KEY,
+		prompt_tokens INTEGER,
+		completion_tokens INTEGER,
+		updated_at INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(
+		`INSERT INTO sessions (id, completion_tokens, prompt_tokens, updated_at) VALUES ('s', 40, 0, ?), ('undated', 7, 3, NULL)`,
+		since.Add(time.Minute).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	out, in, ok := crushSessionSum([]string{dir}, since)
+	if !ok {
+		t.Fatal("a session row with no updated_at failed the whole read of the store")
+	}
+	if out != 47 || in != 3 {
+		t.Fatalf("output %d input %d, want the 47/3 of the dated and undated sessions", out, in)
+	}
+}
+
 // A row whose id is NULL is a row the schema permits: SQLite lets any PRIMARY
 // KEY other than INTEGER PRIMARY KEY hold NULL unless it is declared NOT NULL,
 // which crush's sessions table does not. The other two columns are already read
