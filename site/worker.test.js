@@ -1498,12 +1498,27 @@ test("the logo wordmark is ink with an accent cursor, like the page brand", () =
 // The favicon is the shipped mark at small size: frame, stepped trace capped
 // by the cursor block, throughput bars. A bare accent rectangle is the
 // placeholder glyph any template ships, and it passed every palette check
-// above because its colors were the palette's.
+// above because its colors were the palette's. The trace stroke is pinned
+// too: icon.svg draws it 9 wide in a 256 box, so 4 in this 100 box; the SVG
+// default of 1 passed every shape check above while drawing a hairline
+// that vanished at tab size, leaving the generic bars-and-block glyph.
 test("the favicon carries the dashboard trace, not a placeholder block", async () => {
   const body = await (await call({}, { path: "/favicon.ico" })).text();
-  for (const shape of ["<path ", "M20 66", "#4cc38a", "#e3b341", "#7d8895"]) {
+  for (const shape of ["<path ", "M20 66", "#4cc38a", "#e3b341", "#7d8895", "stroke-width='4'"]) {
     expect(body, `favicon has no ${shape}`).toContain(shape);
   }
+});
+
+// The hero capture is a --demo frame. The figcaption says so where it can be
+// seen; the alt text and the share card's alt are the copies that travel
+// without it, so they carry the label too, or a reader who never sees the
+// caption meets a simulated fleet dressed as a live one.
+test("the hero capture is labelled simulated in its alt text", async () => {
+  const heroAlt = identityBody.match(/<img[^>]*\balt="([^"]*)"/)?.[1] ?? "";
+  expect(heroAlt).toContain("--demo");
+  expect(identityBody).toContain('og:image:alt" content="toktop --demo ');
+  const readme = readFileSync(join(import.meta.dir, "..", "README.md"), "utf8");
+  expect(readme).toContain('alt="toktop dashboard on a simulated fleet (toktop --demo)"');
 });
 
 test("accessibility contracts: skip link, motion preferences, focus indicators, and landmarks", () => {
@@ -1779,7 +1794,7 @@ test("recorded transfer sizes stay inside the initial congestion window", async 
     .byteLength;
   const brotli = new Uint8Array(await (await call({ "accept-encoding": "br" })).arrayBuffer())
     .byteLength;
-  // Recorded sizes: identity 14595, gzip 5294, br 4492 bytes.
+  // Recorded sizes: identity 14595, gzip 5277, br 4480 bytes.
   expect(identity).toBeLessThan(budget);
   expect(gzipped).toBeLessThan(budget);
   expect(brotli).toBeLessThan(budget);
@@ -1815,7 +1830,7 @@ test("the READMEs record the transfer sizes the page actually ships", async () =
   }
   // The same pair the phone test bounds above, stated as the whole visit.
   expect(visit).toEqual([[stated[2], stated[2] + assetBytes("dashboard-768.avif")]]);
-  // Recorded phone-visit total: 15_092 bytes.
+  // Recorded phone-visit total: 15_080 bytes.
   for (const name of ["CONTRIBUTING.md", "Makefile"]) {
     const quoted = readFileSync(join(import.meta.dir, "..", name), "utf8").match(VISIT_TOTAL_RE);
     expect(`${name} quotes ${quoted?.[1]}`).toBe(
@@ -1877,7 +1892,7 @@ test("a phone's visit is the document and the 768w capture, and fits in 25 KB", 
   const brotli = new Uint8Array(await (await call({ "accept-encoding": "br" })).arrayBuffer())
     .byteLength;
   const visit = brotli + assetBytes("dashboard-768.avif");
-  // Recorded phone-visit total: 15_092 bytes.
+  // Recorded phone-visit total: 15_080 bytes.
   expect(visit).toBeLessThan(25_000);
 });
 

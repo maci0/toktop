@@ -81,12 +81,16 @@ const LIGHT = {
 // the drawing the page and logos already use. Fills read DARK, so no hex is
 // spelled twice. Inlined base64 below: percent-encoding this much markup
 // cost more bytes than the base64 alphabet does, and the identity-size test
-// holds the page inside the 14 KB initial window.
+// holds the page inside the 14 KB initial window. The trace carries the
+// icon's stroke weight scaled to this viewBox (9 in 256 there, 4 in 100
+// here; cap and join defaults already match the icon's square/miter): the
+// SVG default width of 1 drew the shipped mark as a hairline that vanished
+// at tab size, leaving the bars and cursor block of a generic glyph.
 const FAVICON_SVG =
   `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>` +
   `<rect width='100' height='100' fill='${DARK.bg}'/>` +
   `<rect x='11' y='11' width='78' height='78' fill='${DARK.panel}'/>` +
-  `<path d='M20 66h13v-7h9v4h11V45h9v5h9V34h8' fill='none' stroke='${DARK.accent}'/>` +
+  `<path d='M20 66h13v-7h9v4h11V45h9v5h9V34h8' fill='none' stroke='${DARK.accent}' stroke-width='4'/>` +
   `<rect x='76' y='31' width='7' height='7' fill='${DARK.accent}'/>` +
   `<rect x='20' y='76' width='13' height='5' fill='${DARK.accent}'/>` +
   `<rect x='36' y='76' width='19' height='5' fill='${DARK.warm}'/>` +
@@ -130,7 +134,7 @@ const HTML = htmlForWire(`<!doctype html>
 <meta property="og:image" content="https://toktop.ai${SHARE_CARD_PATH}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="704">
-<meta property="og:image:alt" content="toktop running in a terminal: engine rows with throughput and KV-cache pressure beside an agent feed">
+<meta property="og:image:alt" content="toktop --demo in a terminal: engine rows, throughput and KV-cache pressure beside an agent feed">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://toktop.ai${SHARE_CARD_PATH}">
 <!-- The browser's own chrome, painted from the same two palettes: without it
@@ -502,7 +506,7 @@ const HTML = htmlForWire(`<!doctype html>
       <source type="image/avif" srcset="${HERO_AVIF_SRCSET}" sizes="${HERO_SIZES}">
       <source type="image/webp" srcset="${HERO_WEBP_SRCSET}" sizes="${HERO_SIZES}">
       <img src="/dashboard.png" width="3240" height="1900"
-           alt="The toktop terminal dashboard: a row of inference engines, two throughput charts, a GPU and host strip, and an agent feed."
+           alt="toktop --demo dashboard: inference engines, throughput charts, a GPU and host strip, and an agent feed."
            fetchpriority="high">
     </picture>
   </figure>

@@ -370,8 +370,14 @@ func (b band) word() string {
 	return ""
 }
 
-// wordmark is TOKTOP in the site accent. Static: built once, reused every frame.
-var wordmark = lipgloss.NewStyle().Bold(true).Foreground(cGreen).Render("TOKTOP")
+// wordmark is the brand the way the site bar, the page heading and
+// docs/logo-*.svg draw it: the word in ink, the accent spent on the
+// trailing cursor alone. A whole-word accent here was a second brand —
+// the same product reading phosphor-green in the terminal and ink on
+// every other surface. Case stays the dashboard's: panel titles are
+// uppercase, the web brand is not. Static: built once, reused every frame.
+var wordmark = lipgloss.NewStyle().Bold(true).Foreground(cText).Render("TOKTOP") +
+	lipgloss.NewStyle().Bold(true).Foreground(cGreen).Render("_")
 
 // linearChannel maps an 8-bit channel to its WCAG linear value. A table,
 // because the chart fade recomputes luminance thousands of times per frame

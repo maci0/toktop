@@ -101,12 +101,17 @@ func TestChartFadeHoldsNonTextContrast(t *testing.T) {
 	}
 }
 
-// The wordmark is one accent, not a per-letter gradient: the site's identity
-// is phosphor green on cool dark, and the dashboard has to match it.
+// The wordmark is the site brand drawn in the terminal: ink word, accent
+// cursor, the way the site bar and docs/logo-*.svg draw it. A whole-word
+// accent was a second brand, and a per-letter gradient would be a third.
 func TestWordmarkUsesSiteAccent(t *testing.T) {
-	want := lipgloss.NewStyle().Bold(true).Foreground(cGreen).Render("TOKTOP")
+	want := lipgloss.NewStyle().Bold(true).Foreground(cText).Render("TOKTOP") +
+		lipgloss.NewStyle().Bold(true).Foreground(cGreen).Render("_")
 	if got := wordmark; got != want {
-		t.Errorf("wordmark = %q, want single-accent TOKTOP", got)
+		t.Errorf("wordmark = %q, want ink TOKTOP with accent cursor", got)
+	}
+	if plain := strip(wordmark); plain != "TOKTOP_" {
+		t.Errorf("wordmark text = %q, want TOKTOP_", plain)
 	}
 }
 
