@@ -77,6 +77,11 @@ func TestTheRunbookSaysHowThePinStoreIsBackedUp(t *testing.T) {
 		// hands back the rejected key. The round trip below proves it by
 		// running tar, so the section itself has to name the exclusion too.
 		{"a staging file excluded from the archive", "--exclude 'toktop/.known_hosts-*'"},
+		// A claim-aside staging file is the same evidence class: a crash
+		// between the claim and the put-back leaves it beside the store,
+		// and archiving it carries unverified lock content into a restored
+		// directory. The backup section names its exclusion.
+		{"a lock-claim staging file excluded from the archive", "--exclude 'toktop/.toktop-lock-claim-*'"},
 		// A damaged store is restored from the copy beside it, so the section
 		// has to verify that file parses and not only the store: an archive
 		// whose copy is garbage verifies clean against known_hosts alone and
@@ -160,12 +165,18 @@ func TestTheDocumentedBackupAndRestoreRoundTrip(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(store, ".known_hosts-dead"), []byte(line), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// A claim staging file a crashed release left beside the store is the
+	// third mark: archiving it carries a private name into a restored
+	// directory beside the real lock.
+	if err := os.WriteFile(filepath.Join(store, ".toktop-lock-claim-dead"), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	// The backup step, as the section spells it: the directory, under the
 	// directory above it, so the archive holds "toktop/known_hosts", with
 	// the live lock excluded the way the section spells it.
 	archive := filepath.Join(home, "store.tgz")
-	out, err := exec.Command("tar", "-czf", archive, "-C", config, "--exclude", "toktop/known_hosts.lock", "--exclude", "toktop/.known_hosts-*", "toktop").CombinedOutput()
+	out, err := exec.Command("tar", "-czf", archive, "-C", config, "--exclude", "toktop/known_hosts.lock", "--exclude", "toktop/.known_hosts-*", "--exclude", "toktop/.toktop-lock-claim-*", "toktop").CombinedOutput()
 	if err != nil {
 		t.Fatalf("the documented backup step does not run: %v: %s", err, out)
 	}
@@ -188,6 +199,9 @@ func TestTheDocumentedBackupAndRestoreRoundTrip(t *testing.T) {
 	}
 	if strings.Contains(string(listing), ".known_hosts-") {
 		t.Errorf("the archive holds a staging file, so the restored directory carries interrupted-write evidence it never earned: %s", listing)
+	}
+	if strings.Contains(string(listing), ".toktop-lock-claim-") {
+		t.Errorf("the archive holds a lock-claim staging file, so the restored directory carries private staging it never earned: %s", listing)
 	}
 	// The copy beside the store is what a damaged store is restored from, so
 	// an archive whose copy does not parse is a backup that verifies clean

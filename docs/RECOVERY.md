@@ -18,6 +18,7 @@ somebody else's data.
 | a copy of the store, refreshed by every write, and rewritten from the store by the next run that finds it missing, damaged or older than the store | the same path plus `.bak` (`writeBackup`, `checkStoreCopy`) | `writeBackup` |
 | the store a killed Windows update left behind | the store path plus `.displaced` (`replaceFile`), removed by the replacement that supersedes it, by the next run once that replacement is in place (`clearSupersededCopy`), or by the restore that recovered the store from it (`clearInterruptedWrite`) | `replaceFile` |
 | the cross-process write lock, while a write holds it | the store path plus `.lock` (`storeLockSuffix`, created and removed by `internal/lockfile/lockfile.go`, which `lockStore` and `lockInstall` both take), removed on release, broken when older than a minute | `lockStore` |
+| a lock claimed aside mid-release or mid-break | a `.toktop-lock-claim-*` file beside the store or the binary (`internal/lockfile/unlink.go`, `ClaimPrefix`), removed by the put-back or the drop that ends the claim; one a crash between the claim and the put-back left behind is swept by the next acquisition once it is older than `StaleTempAge`, and a sweep that cannot remove it is reported rather than left silently | `claimAside`, `SweepStaleTemps` in `lockfile.With` |
 | a download being installed | a `.toktop-update-*` file beside the binary (`internal/selfupdate/install.go`, `updateTempPrefix`), removed on success and swept on the next run; a failed run that could not delete it says where it is | `install` |
 | the install lock, while a replacement holds it | the installed binary plus `.lock` (`internal/selfupdate/install.go`, `installLockSuffix`), removed on release, broken when older than a minute | `lockInstall` |
 | the previous binary, during a Windows install | the installed binary plus `.old` (`internal/selfupdate/install.go`, `installDisplacing`) | `installDisplacing` |
@@ -79,10 +80,12 @@ installed binary with it:
   is removed by that restore (`clearInterruptedWrite`).
 - `known_hosts.lock` is removed on release and broken as stale after a minute
   (`lockStore`). It is the only file toktop creates and deletes in one write.
-- `.known_hosts-*` and `.toktop-update-*` are removed by the rename that
+- `.known_hosts-*`, `.toktop-update-*` and `.toktop-lock-claim-*` are removed by the rename that
   supersedes them, by the failure that reports where one was left, by the
   restore that recovered the store the staging file belonged to, and by
-  `SweepStaleTemps` once they are older than `StaleTempAge` (24 hours). A
+  `SweepStaleTemps` once they are older than `StaleTempAge` (24 hours); the
+  claim staging files are swept by the next lock acquisition, not by the
+  store or install writes. A
   staging file younger than that belongs to a write in progress, and the age
   gate is what keeps the sweep from taking it. A file the sweep cannot remove
   is reported rather than left silently: the store write warns and carries on,
@@ -136,7 +139,12 @@ the same way (`--exclude 'toktop/.known_hosts-*'`): it is the mark
 `interruptedWrite` reads, and archiving it carries that false evidence into
 the restored directory, where the next deletion of the store would read as
 another interrupted write and hand back the rejected key; a fresh staging
-file from a live write is likewise evidence about nothing.
+file from a live write is likewise evidence about nothing. A
+`.toktop-lock-claim-*` file is excluded the same way
+(`--exclude 'toktop/.toktop-lock-claim-*'`): it is private staging a
+release or stale break created beside the store, and a crash between the
+claim and the put-back leaves it as unverified content in the restored
+directory; the next lock acquisition sweeps it once it has aged out.
 
 ```sh
 store=~/.config/toktop        # or $XDG_CONFIG_HOME/toktop
@@ -152,7 +160,8 @@ mkdir -p "$backup_dir"
 archive="$backup_dir/toktop-store-$(date '+%F-%H%M%S').tgz"
 staging="$archive.tmp.$$"
 tar -czf "$staging" -C "$(dirname "$store")" \
-  --exclude 'toktop/known_hosts.lock' --exclude 'toktop/.known_hosts-*' toktop \
+  --exclude 'toktop/known_hosts.lock' --exclude 'toktop/.known_hosts-*' \
+  --exclude 'toktop/.toktop-lock-claim-*' toktop \
   && mv "$staging" "$archive" && echo "backup: $archive"
 ```
 

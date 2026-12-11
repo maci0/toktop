@@ -348,9 +348,23 @@ func installDisplacing(tmpName, self string) error {
 	// a rename error naming the running binary, not the undeletable .old.
 	if derr := os.Remove(displaced); derr != nil && !os.IsNotExist(derr) {
 		return fmt.Errorf("cannot remove previous update %s: %w", displaced, derr)
+	} else if derr == nil {
+		if serr := core.SyncDir(filepath.Dir(self)); serr != nil {
+			return fmt.Errorf("removed previous update %s, but the removal is not durable: %w", core.RedactHome(displaced), serr)
+		}
 	}
 	if err := os.Rename(self, displaced); err != nil {
 		return fmt.Errorf("cannot displace %s: %w", self, err)
+	}
+	// The displace is what a crash then recovers from: until the new binary
+	// is renamed in, the displaced name holds the only copy of the installed
+	// binary, so its directory entry is flushed before tmpName is touched.
+	// Unflushed, a crash in the window loses the entry and leaves neither
+	// name installed, which is the state restoreDisplaced exists to end and
+	// cannot end when the displaced entry itself is gone.
+	if serr := core.SyncDir(filepath.Dir(self)); serr != nil {
+		return fmt.Errorf("displaced %s, but the rename is not durable and a crash can lose the only copy: %w",
+			core.RedactHome(self), serr)
 	}
 	if err := os.Rename(tmpName, self); err != nil {
 		// Put the running binary back rather than leaving nothing installed.

@@ -11,6 +11,14 @@ import (
 	"time"
 )
 
+// ClaimPrefix names the private staging files claimAside renames a claimed
+// lock to. A crash between the claim and the put-back leaves one behind.
+// Only the lock path itself is ever read as a lock, so the leftover can
+// never pose as a live holder; it is unverified content beside the store
+// or the binary all the same, and the next acquisition sweeps it once it
+// has aged out, like every other staging file beside a protected file.
+const ClaimPrefix = ".toktop-lock-claim-"
+
 // removeIfStillLockedTo unlinks path only if the file it names still
 // carries expect, reporting whether it removed that file.
 //
@@ -53,7 +61,7 @@ func removeIfStillLockedTo(path, expect string) (bool, error) {
 // claimAside renames path to a fresh private name beside it and returns
 // that name. A path that vanished before the rename reports ("", nil).
 func claimAside(path string) (string, error) {
-	f, err := os.CreateTemp(filepath.Dir(path), ".toktop-lock-claim-*")
+	f, err := os.CreateTemp(filepath.Dir(path), ClaimPrefix+"*")
 	if err != nil {
 		return "", err
 	}

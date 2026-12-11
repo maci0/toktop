@@ -291,6 +291,38 @@ func TestWithRunsAndReleases(t *testing.T) {
 	}
 }
 
+// A claimAside crash leaves its private staging file beside the lock, and
+// nothing else ever removes it: the put-back that ends a claim never runs
+// for a dead process. The next acquisition sweeps an aged-out leftover
+// before it takes the lock, and spares a fresh one, which may belong to a
+// peer mid-claim. A sweep that cannot unlink names the leftover rather
+// than reporting a clean acquisition beside it.
+func TestWithSweepsAgedClaimLeftoversAndSparesFreshOnes(t *testing.T) {
+	dir := t.TempDir()
+	lock := filepath.Join(dir, "store.lock")
+	old := time.Now().Add(-25 * time.Hour)
+	aged := filepath.Join(dir, ClaimPrefix+"dead")
+	if err := os.WriteFile(aged, []byte("toktop-lock 1 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(aged, old, old); err != nil {
+		t.Fatal(err)
+	}
+	fresh := filepath.Join(dir, ClaimPrefix+"live")
+	if err := os.WriteFile(fresh, []byte("toktop-lock 2 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := With(lock, "store", testPolicy(), Raw, func() error { return nil }); err != nil {
+		t.Fatalf("With beside claim leftovers: %v", err)
+	}
+	if _, err := os.Stat(aged); !os.IsNotExist(err) {
+		t.Errorf("aged claim leftover survived the sweep: %v", err)
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Errorf("a fresh claim staging file was swept while its peer may be mid-claim: %v", err)
+	}
+}
+
 // fn's own failure is the caller's answer, and the release still happens: a
 // lock kept past a failed critical section is the wedge the whole package
 // exists to avoid.

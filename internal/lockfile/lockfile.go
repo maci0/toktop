@@ -119,6 +119,18 @@ func With(lock, owner string, p Policy, redact func(string) string, fn func() er
 	defer mu.Unlock()
 	now, sleep := p.clock()
 	deadline := now().Add(p.Wait)
+	// A claimAside crash leaves its private staging file beside the lock.
+	// This sweep runs under the lock this call has yet to take only in the
+	// sense that the acquisition loop below has not started; it therefore
+	// runs here, before the loop, aged against the wall clock rather than
+	// the policy clock: a virtual clock's origin need not share a timeline
+	// with the mtimes on disk, and sweeping against it could read a live
+	// peer's fresh staging file as aged (or spare a dead run's forever).
+	// The age gate is what keeps it from deleting a peer's in-flight
+	// claim, whose file is seconds old at most.
+	if serr := core.SweepStaleTemps(filepath.Dir(lock), ClaimPrefix, time.Now()); serr != nil {
+		err = errors.Join(err, fmt.Errorf("sweeping staging files beside %s: %w", redact(lock), serr))
+	}
 	for {
 		// The token names this acquisition, and the release below removes the
 		// lock only while the file still carries it.
@@ -293,10 +305,14 @@ func newToken() string {
 var nextToken atomic.Uint64
 
 // lockIs reports whether the lock file at path still carries token, which is
-// this acquisition's whole file: exact bytes, no trimming. A file that cannot
-// be read answers false, so a release never removes a lock it cannot name
-// as its own; the production release path uses the rename-claim in
-// removeIfStillLockedTo, which needs the same predicate on the claimed file.
+// this acquisition's whole file: exact bytes, no trimming. The release no
+// longer reads through it (it claims by rename instead, so the read and the
+// removal cannot be split by a peer's break; removeIfStillLockedTo applies
+// the same exact-byte predicate to the claimed file), but the token
+// comparison it spelled is still the judgement a lock file's bytes are held
+// to, and the fuzz harness drives it over arbitrary bytes. A file that
+// cannot be read answers false: never owned, never removed, so a release
+// never removes a lock it cannot name as its own.
 func lockIs(path, token string) bool {
 	b, err := os.ReadFile(path)
 	if err != nil {
