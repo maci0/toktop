@@ -13,6 +13,13 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
+### Changed
+
+- The Python dev toolchain's type check now runs `ty` instead of the
+  previous checker; no CLI surface changed.
+- The repository now ships crisp SVG logos and program icons
+  (`docs/logo-*.svg`, `docs/icon.*`).
+
 ## [0.29.0] - 2026-12-08
 
 ### Fixed
