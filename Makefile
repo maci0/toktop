@@ -1004,10 +1004,18 @@ test-alloc: ## run the allocation-budget tests on the shipped (uninstrumented) a
 # having asserted nothing, the same empty-pass shape CHECK_RUN_MATCHES
 # refuses for a pattern that matches no test. test-pkg therefore refuses a
 # named budget test under race before either run, naming test-alloc (run it
-# with RACE=0) as the verdict. A full `make test` run is unchanged: it may
-# leave the budgets out because test-alloc asserts them separately and says
-# so in its own output.
+# with RACE=0) as the verdict. The refusal keys on the names the `-list`
+# check matched (`$$names` in CHECK_RUN_MATCHES), not on the pattern text:
+# a pattern-text match let `RUN=Budget`, `RUN=Test.*Budget` or
+# `RUN=Alloc` through, and each of those selected the budget test, skipped
+# it under -race and reported ok over nothing asserted. A full `make test`
+# run is unchanged: it may leave the budgets out because test-alloc asserts
+# them separately and says so in its own output.
 RUN_PATTERN  := $(or $(RUN),$(TEST))
+# The part of RUN_PATTERN before any `/`: the top-level test a subtest
+# pattern selects. CHECK_RUN_MATCHES' budget refusal keys on this when the
+# full pattern carries a `/` and so cannot be listed by top-level name.
+RUN_TOP      := $(firstword $(subst /, ,$(RUN_PATTERN)))
 RUN_TO_CHECK := $(if $(findstring /,$(RUN_PATTERN)),,$(RUN_PATTERN))
 .PHONY: test-pkg
 test-pkg: ## one package/test: PKG=./internal/ui [RUN=TestName] [TESTTAGS=sqlite] [RACE=0]
@@ -1018,10 +1026,10 @@ test-pkg: ## one package/test: PKG=./internal/ui [RUN=TestName] [TESTTAGS=sqlite
 		exit 1; \
 	fi
 	@if [ "$(RACE)" != "0" ]; then $(call NEED_CC,go test -race,$(RACE_CC_HINT)); fi
-	@if [ "$(RACE)" != "0" ] && [ -n "$(RUN_PATTERN)" ]; then \
+	@if [ "$(RACE)" != "0" ] && [ -n "$(RUN_TOP)" ] && [ -z "$(RUN_TO_CHECK)" ]; then \
 		for name in TestStaticFrameAllocBudget TestSummarizeAllocBudget TestRedactAnyUserHomeCopiesOnceForAMatch TestFoldScratchReuseStopsAllocatingPerProcess TestReadSensorsCheaperThanAReadFilePerSensor; do \
-			case "$(RUN_PATTERN)" in *"$$name"*) \
-				echo "make test-pkg: RUN=$(RUN_PATTERN) names $$name, an allocation-budget test that skips itself under -race (its count reads the instrumented allocator, so nothing would be asserted and go test would still report ok)" >&2; \
+			case "$(RUN_TOP)" in *"$$name"*) \
+				echo "make test-pkg: RUN=$(RUN_PATTERN) selects $$name, an allocation-budget test that skips itself under -race (its count reads the instrumented allocator, so nothing would be asserted and go test would still report ok)" >&2; \
 				echo "  assert it on the shipped allocator with: make test-alloc RACE=0" >&2; \
 				echo "  or run this one test uninstrumented with: make test-pkg PKG=$(PKG) RUN=$(RUN_PATTERN) RACE=0" >&2; \
 				exit 1 ;; \
@@ -1069,6 +1077,15 @@ matched() { tags="$(ZONE_TAG)"; [ -n "$$1" ] && tags="$$1 $(ZONE_TAG)"; $(GO) te
 		printf '%s\n' "$$names" | sed 's/^/  matched: /' >&2; \
 		echo "  run a benchmark with: make bench PKG=$(PKG) BENCH='<name>'" >&2; \
 		exit 1; \
+	fi; \
+	if [ "$(RACE)" != "0" ] && [ -n "$$names" ]; then \
+		if printf '%s\n' "$$names" | grep -Eq '^(TestStaticFrameAllocBudget|TestSummarizeAllocBudget|TestRedactAnyUserHomeCopiesOnceForAMatch|TestFoldScratchReuseStopsAllocatingPerProcess|TestReadSensorsCheaperThanAReadFilePerSensor)$$'; then \
+			echo "make test-pkg: RUN=$(RUN_PATTERN) matches an allocation-budget test above, which skips itself under -race (its count reads the instrumented allocator, so nothing would be asserted and go test would still report ok):" >&2; \
+			printf '%s\n' "$$names" | grep -E '^(TestStaticFrameAllocBudget|TestSummarizeAllocBudget|TestRedactAnyUserHomeCopiesOnceForAMatch|TestFoldScratchReuseStopsAllocatingPerProcess|TestReadSensorsCheaperThanAReadFilePerSensor)$$' | sed 's/^/  matched: /' >&2; \
+			echo "  assert it on the shipped allocator with: make test-alloc RACE=0" >&2; \
+			echo "  or run this one test uninstrumented with: make test-pkg PKG=$(PKG) RUN=$(RUN_PATTERN) RACE=0" >&2; \
+			exit 1; \
+		fi; \
 	fi; \
 	if [ -z "$$names" ]; then \
 		echo "make test-pkg: no test in $(PKG) matches RUN=$(RUN_PATTERN); the run would report success without testing anything" >&2; \
@@ -1788,6 +1805,37 @@ check-ci-tags: ## fail if a workflow's go test/vet/staticcheck line does not car
 		exit 1; \
 	fi
 
+# A test (or source) file whose only positive build constraint is a tag no
+# gate sets runs nowhere: `go test ./...` collects it only under a tag nobody
+# passes, the way a `//go:build neverbuilt` file above was collected by no
+# run and named by no gate. The sqlite orphans above are the same shape for
+# one named tag; this is the general case. A constraint counts as covered
+# when any positive identifier in it is a tag a gate can set: the tags the
+# Makefile and workflows pass (sqlite, timetzdata), the toolchain's own
+# (race, msan, asan, cgo, the go1.x release tags, goexperiment.*), or a
+# GOOS/GOARCH the CI matrix builds. A negated unknown (`!neverbuilt`) is
+# satisfied by every normal build and is not an orphan.
+BUILD_TAGS_KNOWN := sqlite timetzdata race msan asan cgo gc gccgo unix \
+	linux darwin windows freebsd netbsd openbsd dragonfly solaris illumos aix \
+	android ios js wasip1 plan9 \
+	amd64 arm64 arm 386 ppc64 ppc64le mips mipsle mips64 mips64le s390x riscv64 loong64 wasm
+.PHONY: check-orphan-tags
+check-orphan-tags: ## fail if a Go file's only positive build tag is one no gate sets, so its tests run nowhere
+	@fail=0; \
+	for f in $$(grep -rl --include='*.go' -e '^//go:build' . 2>/dev/null); do \
+		if awk -v known=" $(BUILD_TAGS_KNOWN) " -f scripts/build-tag-coverage.awk "$$f"; then \
+			echo "make check-orphan-tags: $$f is constrained only by a build tag no gate sets, so no 'go test' or 'go vet' run collects it and its tests run nowhere" >&2; \
+			fail=1; \
+		elif [ $$? -ne 1 ]; then \
+			echo "make check-orphan-tags: scripts/build-tag-coverage.awk failed on $$f; refusing rather than reading it as covered" >&2; \
+			exit 1; \
+		fi; \
+	done; \
+	if [ "$$fail" = 1 ]; then \
+		echo "  drop the tag, or add the tag to a gate that sets it (and to BUILD_TAGS_KNOWN above)" >&2; \
+		exit 1; \
+	fi
+
 # The build job in ci.yml carries its own copy of PLATFORMS so each platform
 # gets its own runner. A copy is a second place to forget: adding a platform
 # here leaves the CI matrix vetting and compiling the old set while the release
@@ -1796,6 +1844,32 @@ check-ci-tags: ## fail if a workflow's go test/vet/staticcheck line does not car
 # The matrix entries only, so the `matrix.goos` uses in the step bodies and the
 # uppercase GOOS/GOARCH in their env blocks do not read as platforms.
 CI_WORKFLOW := .github/workflows/ci.yml
+
+# `make install` copies exactly one file: $(HOST_BINARY) to
+# $(PREFIX)/bin/$(INSTALL_NAME). Nothing enumerated that set against the
+# declared deliverable, so a second `install` line (or a staged glob) would
+# ship a tool or test binary to every `make install` user with no gate
+# noticing. check-install-set drives the real install into a scratch prefix
+# under dist/ and compares the whole installed set with the declared
+# deliverables: exactly $(INSTALL_NAME), nothing else. It depends on the
+# normal build, so a clean tree builds first; it installs nothing outside
+# the scratch prefix and removes it.
+INSTALL_DELIVERABLES = $(INSTALL_NAME)
+.PHONY: check-install-set
+check-install-set: ## fail if make install delivers anything but the declared binary into an empty prefix
+	@scratch=$$(mktemp -d dist/.install-set-XXXXXX) || exit 1; \
+	trap 'rm -rf "$$scratch"' EXIT INT TERM; \
+	$(MAKE) --no-print-directory install PREFIX="$$scratch" >/dev/null || { echo "make check-install-set: install into an empty prefix failed" >&2; exit 1; }; \
+	found=$$(cd "$$scratch" && find . -type f | sort); \
+	want="./bin/$(INSTALL_NAME)"; \
+	if [ "$$found" != "$$want" ]; then \
+		echo "make check-install-set: installing into an empty prefix delivered:" >&2; \
+		printf '%s\n' "$$found" >&2; \
+		echo "  want exactly the declared deliverable(s): $$want" >&2; \
+		echo "  a second installed file is work every 'make install' user pays for and nobody declared; remove it from the install recipe or declare it in INSTALL_DELIVERABLES" >&2; \
+		exit 1; \
+	fi; \
+	echo "make check-install-set: empty-prefix install delivered exactly $$want"
 
 # Every build input this Makefile exports, with the value a released artifact
 # depends on. A workflow step that runs go directly (ci.yml's gofmt, go mod
@@ -2541,6 +2615,8 @@ check: ## verify go.mod, gofmt -s formatting, vet, staticcheck, the completion a
 	@$(MAKE) --no-print-directory check-ci-env
 	@$(MAKE) --no-print-directory check-ci-platforms
 	@$(MAKE) --no-print-directory check-install-prefix
+	@$(MAKE) --no-print-directory check-install-set
+	@$(MAKE) --no-print-directory check-orphan-tags
 	@$(MAKE) --no-print-directory check-yaml
 	@$(MAKE) --no-print-directory check-help-docs
 	@$(MAKE) --no-print-directory check-site-records

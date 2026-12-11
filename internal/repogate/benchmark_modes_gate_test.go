@@ -1,0 +1,96 @@
+// Copyright (C) 2026 Marcel W. Wysocki
+// SPDX-License-Identifier: MIT
+
+package repogate
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestBenchmarkModesGuardRefusesWrongModeSpellings drives
+// check-benchmark-modes with synthetic workflow lines, the way
+// TestWorkflowGuardsRefuseEmptyWorkflowSet drives it with an empty set.
+// The guard's awk matches go's flag spellings (`-bench Name` and
+// `-bench=Name`, `-race=true`, `-cpuprofile=x`, `-gcflags=all=-N`), and a
+// spelling it stopped matching would take an instrumented figure past it
+// unchecked, the same empty-pass shape the empty-set test refuses. Each
+// line below is a wrong-mode or stray figure line the guard must refuse by
+// name; a clean workflow must still pass, so a guard that refuses
+// everything fails here too.
+func TestBenchmarkModesGuardRefusesWrongModeSpellings(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skipf("make unavailable: %v", err)
+	}
+	cases := []struct {
+		name string
+		line string
+		want string // substring of the refusal naming the line, "" = must pass
+	}{
+		{"bench equals race", "      run: go test -bench=BenchmarkX -race=true ./...\n", "bench=BenchmarkX"},
+		{"benchmem race", "      run: go test -benchmem -bench=. -race ./...\n", "-benchmem"},
+		{"cpuprofile asan", "      run: go test -cpuprofile=cpu.out -asan ./...\n", "-cpuprofile=cpu.out"},
+		{"bench gcflags", "      run: go test -bench=. -gcflags=all=-N ./...\n", "-gcflags=all=-N"},
+		{"stray bench", "      run: go test -bench=. ./...\n", "outside 'make bench'"},
+		{"stray profile", "      run: go test -cpuprofile=cpu.out ./...\n", "outside 'make bench'"},
+		{"plain test passes", "      run: go test -tags timetzdata -race -shuffle=on ./...\n", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			wf := filepath.Join(dir, "synth.yml")
+			body := "name: synth\njobs:\n  a:\n    steps:\n" + tc.line
+			if err := os.WriteFile(wf, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("make", "--no-print-directory", "WORKFLOWS="+wf, "check-benchmark-modes")
+			cmd.Dir = moduleRoot
+			out, err := cmd.CombinedOutput()
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("guard refused a plain test line: %v\n%s", err, out)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("guard passed a wrong-mode line %q; the figure would be read against optimized runs unchecked:\n%s", tc.line, out)
+			}
+			if !strings.Contains(string(out), tc.want) {
+				t.Errorf("refusal does not name the offending line (%q):\n%s", tc.want, out)
+			}
+		})
+	}
+}
+
+// TestOrphanTagsGuardRefusesUnknownTagOnlyFile drives check-orphan-tags
+// with a file constrained only by a tag no gate sets. Such a file is
+// collected by no go test or go vet run, so its tests run nowhere and no
+// gate names them; the guard must refuse by file name, and the clean tree
+// must pass.
+func TestOrphanTagsGuardRefusesUnknownTagOnlyFile(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skipf("make unavailable: %v", err)
+	}
+	orphan := filepath.Join(moduleRoot, "internal", "core", "zorphan_neverbuilt_test.go")
+	// Never clobber a real file of that name.
+	if _, err := os.Stat(orphan); err == nil {
+		t.Skip("orphan probe path already exists; not overwriting it")
+	}
+	body := "//go:build neverbuilt\n\npackage core\n\nimport \"testing\"\n\nfunc TestOrphanNeverbuiltProbe(t *testing.T) {}\n"
+	if err := os.WriteFile(orphan, []byte(body), 0o600); err != nil {
+		t.Skipf("cannot plant probe file: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Remove(orphan) })
+	cmd := exec.Command("make", "--no-print-directory", "check-orphan-tags")
+	cmd.Dir = moduleRoot
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("check-orphan-tags passed over a neverbuilt-tagged test file; its tests run nowhere:\n%s", out)
+	}
+	if !strings.Contains(string(out), "zorphan_neverbuilt_test.go") {
+		t.Errorf("refusal does not name the orphan file:\n%s", out)
+	}
+}

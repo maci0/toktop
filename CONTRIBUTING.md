@@ -196,6 +196,19 @@ or if a `//go:build sqlite` test file sits outside the packages the sqlite
 half names (`SQLITE_PKGS` in the Makefile), so its tests run nowhere, or if
 a positive-sqlite source file or an unpaired `!sqlite` stub does the same.
 
+`make check-orphan-tags` is the same refusal for every other tag: a file
+constrained only by a tag no gate sets (`//go:build neverbuilt`) is collected
+by no run and named by no gate. It reads `scripts/build-tag-coverage.awk`
+against `BUILD_TAGS_KNOWN`, and a run that fails to read a file refuses
+rather than passing it as covered.
+
+An allocation-budget test asked for by name under `-race` skips itself (its
+count reads the instrumented allocator), so `test-pkg` refuses it before
+either run, naming `make test-alloc RACE=0`. The refusal keys on the names
+the `-list` check matched, not on the pattern text: `RUN=Budget`,
+`RUN=Test.*Budget` or `RUN=Alloc` selected the budget test, skipped it under
+`-race` and reported ok over nothing asserted.
+
 To see the dashboard render without an interactive terminal, keep the sized
 frame with `-o text`: a piped `--once` is JSON by default, so `--frames` and
 the size variables are ignored there (the startup line warns about both).
@@ -321,6 +334,8 @@ in day-to-day work:
 | `make check-ci-env` | fail unless every workflow env block pins the build inputs the Makefile exports, name and value (`make check` runs it) |
 | `make check-ci-platforms` | fail unless the `ci.yml` build matrix and the Makefile's `PLATFORMS` are the same set (`make check` runs it) |
 | `make check-install-prefix` | fail unless `PREFIX` resolves to an installable prefix on every platform `PLATFORMS` ships a binary for: it reads `HOME` then `USERPROFILE`, and a Windows shell names the home directory with the second and leaves the first unset (`make check` runs it) |
+| `make check-install-set` | fail if installing into an empty prefix delivers anything but the declared binary (`bin/$(INSTALL_NAME)`); a second installed file is work every `make install` user pays for and nobody declared (`make check` runs it) |
+| `make check-orphan-tags` | fail if a Go file is constrained only by a build tag no gate sets (`scripts/build-tag-coverage.awk`), so its tests run nowhere (`make check` runs it) |
 | `make check-yaml` | fail unless every workflow in `.github/workflows/`, `.github/dependabot.yml`, `docs/openapi.yaml` and `docs/openapi-site.yaml` are valid YAML and pass the `.yamllint` rule set, at the `yamllint` pin in `scripts/requirements-dev.txt` (`make check` runs it) |
 | `make check-site-tools` | fail unless the site deploy path checks for `curl` and a digest tool (`sha256sum`/`shasum`) before it takes the lock, since the `/health` poll and the deploy-manifest hashes are tools the Makefile would otherwise take from the machine unnamed (`make check` runs it) |
 | `make check-shell` | fail unless `shellcheck` (at or above the Makefile's `SHELLCHECK_MIN`) clears the bash completion script and `zsh -n` / `fish --no-execute` parse the zsh and fish ones; all three are generated, so a copy kept beside the Go source cannot go stale (`make check` runs it, on the Linux CI leg) |
@@ -366,7 +381,7 @@ CI (`.github/workflows/ci.yml`) runs gofmt -s and `go mod tidy -diff` on
 Linux only, plus `make govulncheck` for both sqlite tag halves on Linux, and
 the Linux leg of the test job runs twelve of the `make check` guards
 (`check-ci-tags`, `check-ci-env`, `check-test-flags`, `check-ci-platforms`,
-`check-install-prefix`, `check-help-docs`, `check-site-records`,
+`check-install-prefix`, `check-install-set`, `check-orphan-tags`, `check-help-docs`, `check-site-records`,
 `check-site-rollback-states`,
 `check-site-tools`, `check-changelog-structure`, `check-changelog-covers`,
 `check-shell`). `check-workflow-shell` also runs there, and
