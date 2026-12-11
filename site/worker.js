@@ -1100,7 +1100,11 @@ async function captureUnavailable(request, env) {
     const res = await env.ASSETS.fetch(
       new Request(new URL(captureProbePath, request.url).toString(), { method: "HEAD" }),
     );
-    if (res.status < 400) return null;
+    // Only 200 and 304 are served answers at a capture path (see the image
+    // route below), so the probe accepts those and nothing else: a store
+    // answering another 2xx or a 3xx serves no capture, and a probe that
+    // still said ok would describe a site whose every image is a 502.
+    if (res.status === 200 || res.status === 304) return null;
     return reasonLine(`the share card answered ${res.status} from the asset store`);
   } catch (err) {
     // The reason does not carry the exception's own text. It is returned to

@@ -675,9 +675,29 @@ test("/health reports degraded when the store cannot serve the share card", asyn
 
 // The cap on a folded line counts code points, not UTF-16 code units. A store
 // message long enough to reach the cap with an astral character astride the
-// cut used to lose half of it, and the line then carried a lone surrogate: it
-// reads as U+FFFD in the answer and as an escape in the log. The padding puts
-// the high surrogate exactly on the boundary the old unit-counting cut fell on.
+// cut used to lose half of it, and the line then carried a lone surrogate:
+// it reads as U+FFFD in the answer and as an escape in the log. The padding
+// puts the high surrogate exactly on the boundary the old unit-counting cut
+// fell on.
+
+// Only 200 and 304 are served at a capture path, so a store answering any
+// other status below 400 (another 2xx, a 3xx) serves no capture there --
+// the image route rewrites it to 502. The probe must agree: degraded, not
+// ok, naming the status the store gave.
+test("/health reports degraded when the store answers a non-served status below 400", async () => {
+  for (const status of [201, 301]) {
+    const store = {
+      ASSETS: { fetch: () => Promise.resolve(new Response("", { status })) },
+    };
+    const res = await call({}, { path: "/health", env: store });
+    expect(res.status, `store ${status}`).toBe(503);
+    expect(await res.text(), `store ${status}`).toBe(
+      `degraded: the share card answered ${status} from the asset store; ` +
+        "the dashboard captures are not served\n",
+    );
+  }
+});
+
 test("a folded reason caps on code points, never between the halves of one", async () => {
   const padding = "x".repeat(164);
   const broken = { ASSETS: { fetch: () => Promise.reject(new Error(`${padding}😀tail`)) } };
@@ -2606,4 +2626,19 @@ test("the site OpenAPI declares every served path and its statuses", () => {
     spec.indexOf("operationId: headFavicon"),
   );
   expect(getFavicon).toContain("#/components/headers/ContentLength");
+  // Every answer carries the security header set, so the info description
+  // states it by name the way the ingest spec states its own: a generated
+  // client or scanner reading only this spec reads the same set off either
+  // operation. The CSP value's script hash is checked against the page in
+  // the CSP test above; here the set is pinned by header name and the
+  // directives the Worker sets, not the hash.
+  for (const header of [
+    "X-Content-Type-Options: nosniff",
+    "X-Frame-Options: DENY",
+    "Strict-Transport-Security: max-age=31536000; includeSubDomains",
+    "Referrer-Policy: strict-origin-when-cross-origin",
+    "Content-Security-Policy",
+  ]) {
+    expect(spec).toContain(header);
+  }
 });
