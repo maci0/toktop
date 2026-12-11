@@ -41,16 +41,28 @@ func (m Model) renderFeed() string {
 	// at all, which is why the reason is drawn first. statsN is the number
 	// actually drawn: the title counts against it, and a count it was not
 	// given is a "+N more" that names rows nobody can see.
+	// A dead feed reserves its remedy row here the way the agents view
+	// prints it under its reason: this panel's rows otherwise fill it
+	// exactly, so the reason printed with no next action anywhere — the
+	// badge said down and nothing said what to do. A two-row panel keeps
+	// reason plus one row instead, as before.
+	remedyRows := 0
+	if m.feedDown != "" && feedIn >= 3 {
+		remedyRows = 1
+	}
 	if statsN > 0 {
-		if room := feedIn - len(lines); room > 0 {
+		if room := feedIn - len(lines) - remedyRows; room > 0 {
 			statsN = min(statsN, room)
 			lines = append(lines, rows[:statsN]...)
 		} else {
 			statsN = 0
 		}
 	}
-	rest := feedIn - len(lines)
+	rest := feedIn - len(lines) - remedyRows
 	lines = append(lines, feedLines(m.snap.Agents, rest, w, m.simClock())...)
+	if m.feedDown != "" && len(lines) < feedIn {
+		lines = append(lines, dim("fix the cause named above, then q and restart toktop"))
+	}
 	if len(lines) == 0 {
 		lines = append(lines, m.feedEmptyLines(w)...)
 	}

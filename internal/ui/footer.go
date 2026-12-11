@@ -582,6 +582,9 @@ func (m Model) compactNotice(w int) string {
 	if _, ok := strings.CutPrefix(m.notice, "a: enlarge window, there"); ok {
 		forms = append(forms, "a: enlarge window")
 	}
+	if strings.HasPrefix(m.notice, "p: probe timed out") {
+		forms = append(forms, "p: probe timed out")
+	}
 	// An unbound key on a pane that cannot carry the whole sentence keeps
 	// the way out ("press ?") over the reason it arrived at it.
 	if strings.HasSuffix(m.notice, "press ? for keys") {

@@ -135,8 +135,10 @@ func (m Model) renderPlain() string {
 	if m.feedDown != "" {
 		// The drawn frame puts the degraded-stream message in the feed panel.
 		// The plain report has no panel titles to point at it, so it says
-		// which subsystem failed on its own line.
-		body += "\nfeed: " + core.SingleLine(m.feedDown)
+		// which subsystem failed on its own line, with the same remedy the
+		// drawn feed panels carry under the reason.
+		body += "\nfeed: " + core.SingleLine(m.feedDown) +
+			"\nfix the cause named above, then q and restart toktop"
 	}
 	return body + "\n" + m.renderFooter()
 }

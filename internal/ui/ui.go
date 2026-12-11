@@ -447,6 +447,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.probeReq.IsZero() && core.Age(m.clock, m.probeReq) > probeTimeout {
 			m.probeReq = time.Time{}
 			probeExpired = true
+			// The badge vanishing is the only sign a timed-out probe
+			// gave, and it reads as the press having been dropped. Say
+			// it timed out, on the footer line every inert key uses.
+			// Stamped on the tick clock like setNotice, so the sweep
+			// below sees a fresh stamp and cannot wipe it this tick.
+			at2 := m.tickAt
+			if at2.IsZero() {
+				at2 = m.clock
+			}
+			m.notice, m.noticeAt = "p: probe timed out, no result in 15s; press p to retry", at2
 		}
 		// A notice is read, not watched: while paused the frame is frozen
 		// on purpose, so the reader may still be reading a notice raised

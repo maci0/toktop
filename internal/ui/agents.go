@@ -259,11 +259,19 @@ func (m Model) renderAgentsOnly() string {
 	if m.feedDown != "" {
 		feed = append(feed, m.feedEmptyLines(w)...)
 	}
-	feed = append(feed, feedLines(m.snap.Agents, max(feedIn-len(feed), 0), w, m.simClock())...)
+	// Reserve the remedy row on a panel tall enough to keep an event beside
+	// it: the events otherwise fill the panel exactly and the remedy that
+	// was printed "in the slack" never appeared. Same reserve renderFeed
+	// keeps for the same reason.
+	remedyRows := 0
+	if m.feedDown != "" && feedIn >= 3 {
+		remedyRows = 1
+	}
+	feed = append(feed, feedLines(m.snap.Agents, max(feedIn-len(feed)-remedyRows, 0), w, m.simClock())...)
 	if m.feedDown != "" && len(feed) < feedIn {
-		// The way out, in the slack the events left: this view has no setup
-		// card to carry it. It names no subsystem: the remedy differs by
-		// cause, and the reason above names the cause.
+		// The way out: this view has no setup card to carry it. It names no
+		// subsystem: the remedy differs by cause, and the reason above
+		// names the cause.
 		feed = append(feed, dim("fix the cause named above, then q and restart toktop"))
 	}
 	if len(feed) == 0 {
