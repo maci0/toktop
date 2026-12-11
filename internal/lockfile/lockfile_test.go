@@ -250,6 +250,33 @@ func TestStaleLockBreaksOnTheFirstPollOfAVirtualTimeline(t *testing.T) {
 	}
 }
 
+// A lock stamped after now is a clock that stepped forward while the holder
+// was inside its section: its age reads past Stale at once, and breaking it
+// on age alone would put two holders in the section together. Never broken
+// on age while the stamp is in the future; the holderAlive pid check is the
+// only break that can still name a live holder then, and it answers false
+// for a dead one, so the lock waits out the deadline instead.
+func TestFutureStampedLockNeverBreaksOnAgeAlone(t *testing.T) {
+	lock := filepath.Join(t.TempDir(), "store.lock")
+	holdLock(t, lock)
+	future := virtualOrigin.Add(time.Hour)
+	if err := os.Chtimes(lock, future, future); err != nil {
+		t.Fatal(err)
+	}
+	clock := newVirtualClock()
+	p := Policy{Wait: 50 * time.Millisecond, Poll: 5 * time.Millisecond, Stale: time.Minute}
+	ran := false
+	if err := With(lock, "store", clock.onClock(p), Raw, func() error {
+		ran = true
+		return nil
+	}); err == nil {
+		t.Fatal("With broke a future-stamped lock on age alone")
+	}
+	if ran {
+		t.Error("fn ran while a future-stamped lock stood")
+	}
+}
+
 // holdLock takes the lock the way a peer process would and leaves it behind,
 // so a test can contend with a holder that never releases.
 func holdLock(t *testing.T, lock string) {

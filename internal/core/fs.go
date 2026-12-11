@@ -79,7 +79,12 @@ func SweepStaleTemps(dir, prefix string, now time.Time) error {
 			continue
 		}
 		info, err := e.Info()
-		if err != nil || info.ModTime().After(cutoff) {
+		// Kept when the mtime is after now too: a forward clock step between
+		// a peer's CreateTemp and this sweep makes an in-flight staging file
+		// look aged at once, and unlinking it deletes the peer's work before
+		// its rename. A future-stamped mtime is the step's signature, not
+		// age, so it waits for a later sweep (see the doc above).
+		if err != nil || !info.ModTime().Before(cutoff) || info.ModTime().After(now) {
 			continue
 		}
 		name := filepath.Join(dir, e.Name())

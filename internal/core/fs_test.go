@@ -134,6 +134,29 @@ func TestSweepStaleTempsRemovesOnlyAgedStagingFiles(t *testing.T) {
 // A directory the caller cannot read is not a reason to fail the write that
 // is about to happen: the sweep runs before it. So it is not an error either,
 // and the write below reports its own cause if it cannot write there.
+// A staging file stamped in the future is a clock that stepped forward
+// between its writer's CreateTemp and the sweep: aged by the step, it would
+// be unlinked under a live peer's rename. Kept until a later sweep reads it
+// as merely old; a crashed writer's leftover waits one extra sweep instead.
+func TestSweepStaleTempsKeepsFutureStampedFiles(t *testing.T) {
+	dir := t.TempDir()
+	sweep := time.Now()
+	future := filepath.Join(dir, "known_hosts.tmp-future")
+	if err := os.WriteFile(future, []byte("partial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	when := sweep.Add(time.Hour)
+	if err := os.Chtimes(future, when, when); err != nil {
+		t.Fatal(err)
+	}
+	if err := SweepStaleTemps(dir, "known_hosts.tmp", sweep); err != nil {
+		t.Errorf("SweepStaleTemps: %v", err)
+	}
+	if _, err := os.Stat(future); err != nil {
+		t.Errorf("a future-stamped staging file was swept: %v", err)
+	}
+}
+
 func TestSweepStaleTempsOnMissingDir(t *testing.T) {
 	if err := SweepStaleTemps(filepath.Join(t.TempDir(), "absent"), "toktop.tmp", time.Now()); err != nil {
 		t.Errorf("a directory the sweep cannot list reported %v, want nil", err)

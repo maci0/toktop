@@ -198,7 +198,7 @@ func With(lock, owner string, p Policy, redact func(string) string, fn func() er
 		// machine names a pid that means nothing here, and holderAlive
 		// answers false for it, which leaves the age rule in charge exactly
 		// as it was.
-		if info, serr := os.Stat(lock); serr == nil && core.Age(now(), info.ModTime()) > p.Stale && !holderAlive(lock) {
+		if info, serr := os.Stat(lock); serr == nil && !info.ModTime().After(now()) && core.Age(now(), info.ModTime()) > p.Stale && !holderAlive(lock) {
 			if breakErr = os.Remove(lock); breakErr == nil {
 				// An unflushed break resurrects beside the acquisition
 				// that replaced it, so two holders stand at once: flush
