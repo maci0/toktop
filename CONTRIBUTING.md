@@ -336,7 +336,7 @@ in day-to-day work:
 `toktop.ai`, and both drive wrangler, which needs a Cloudflare credential.
 Either export `CLOUDFLARE_API_TOKEN` (an API token with Workers Scripts
 edit permission) and `CLOUDFLARE_ACCOUNT_ID` for the account that owns the
-Worker, or run `bunx wrangler@4.126.0 login` once and let wrangler keep the
+Worker, or run `bun x wrangler@4.126.0 login` once and let wrangler keep the
 OAuth token in `~/.wrangler`. The two come from the Cloudflare dashboard
 (My Profile, API Tokens) and from the account's Workers overview; nothing
 about them belongs in this repository, and no CI job deploys the site.

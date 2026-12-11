@@ -1089,7 +1089,7 @@ Every externally reachable input, with its code location:
     (B9), and the only one that returns script to a browser.
 13. **Site deployment** (operator-run, not CI): `make site-deploy` and
     `make site-rollback` take `.toktop-site/site.lock` and shell to
-    `bunx wrangler@4.126.0 deploy` / `rollback` inside `site/`, then poll
+    `bun x wrangler@4.126.0 deploy` / `rollback` inside `site/`, then poll
     `https://toktop.ai/health` 6 times, 10s apart, and exit non-zero when
     the site never answers `ok`; a failed deploy names
     `make site-rollback` as the next step (Makefile, the `site-deploy` and
@@ -1304,7 +1304,7 @@ Deployment surface:
   exists to expose buries that state.
   Deployment is a local make target, not a CI job: `make site-deploy`
   takes `.toktop-site/site.lock`, records `.toktop-site/site.deployed` and the manifest of
-  what it is about to upload, runs `bunx wrangler@4.126.0 deploy` with ambient
+  what it is about to upload, runs `bun x wrangler@4.126.0 deploy` with ambient
   Cloudflare credentials, polls
   `https://toktop.ai/health` 6 times at 10s,
   and points at `make site-rollback` on failure. It depends on `site-lint`,

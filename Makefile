@@ -1354,13 +1354,13 @@ if [ -n "$${CLOUDFLARE_API_TOKEN:-}" ] && [ -z "$${CLOUDFLARE_ACCOUNT_ID:-}" ]; 
 fi; \
 if [ -n "$${CLOUDFLARE_ACCOUNT_ID:-}" ] && [ -z "$${CLOUDFLARE_API_TOKEN:-}" ] && ! ls ~/.config/.wrangler/config/default.toml >/dev/null 2>&1 && ! ls ~/.wrangler/config/default.toml >/dev/null 2>&1; then \
 	echo "make: CLOUDFLARE_ACCOUNT_ID is set but CLOUDFLARE_API_TOKEN is not, and no wrangler login is present" >&2; \
-	echo "  export CLOUDFLARE_API_TOKEN (Workers Scripts edit), or run 'cd site && bunx wrangler@$(WRANGLER) login' once; see CONTRIBUTING.md" >&2; \
+	echo "  export CLOUDFLARE_API_TOKEN (Workers Scripts edit), or run 'cd site && bun x wrangler@$(WRANGLER) login' once; see CONTRIBUTING.md" >&2; \
 	exit 1; \
 fi; \
 if [ -z "$${CLOUDFLARE_API_TOKEN:-}" ] && [ -z "$${CLOUDFLARE_ACCOUNT_ID:-}" ] && ! ls ~/.config/.wrangler/config/default.toml >/dev/null 2>&1 && ! ls ~/.wrangler/config/default.toml >/dev/null 2>&1; then \
 	echo "make: no Cloudflare credential found for the wrangler call below" >&2; \
 	echo "  export both CLOUDFLARE_API_TOKEN (Workers Scripts edit) and CLOUDFLARE_ACCOUNT_ID," >&2; \
-	echo "  or run 'cd site && bunx wrangler@$(WRANGLER) login' once; see CONTRIBUTING.md" >&2; \
+	echo "  or run 'cd site && bun x wrangler@$(WRANGLER) login' once; see CONTRIBUTING.md" >&2; \
 	exit 1; \
 fi; \
 if ! mkdir $(SITE_LOCK) 2>/dev/null; then \
@@ -1893,12 +1893,14 @@ check-help-docs: ## fail if a target in CONTRIBUTING.md's table is missing from 
 
 .PHONY: check-wrangler-doc
 check-wrangler-doc: ## fail unless CONTRIBUTING.md's login command and docs/THREAT_MODEL.md's deploy path name the WRANGLER pin
-	@grep -Fq 'wrangler@$(WRANGLER) login' CONTRIBUTING.md || { \
-		echo "make: CONTRIBUTING.md does not name wrangler $(WRANGLER) in its login command; the pin and the documented command must move together" >&2; \
+	@grep -Fq 'bun x wrangler@$(WRANGLER) login' CONTRIBUTING.md || { \
+		echo "make: CONTRIBUTING.md does not name 'bun x wrangler@$(WRANGLER) login'; the pin and the documented command must move together" >&2; \
+		echo "  the deploy path goes through 'bun x', the subcommand require-bun already checks: 'bunx' is an optional shim some installs omit beside a bare 'bun', so a documented 'bunx' command fails on those machines while the recipe runs" >&2; \
 		exit 1; \
 	}
-	@grep -Fq 'wrangler@$(WRANGLER) deploy' docs/THREAT_MODEL.md || { \
-		echo "make: docs/THREAT_MODEL.md does not name wrangler $(WRANGLER) in the deploy path it documents; the pin and the documented command must move together" >&2; \
+	@grep -Fq 'bun x wrangler@$(WRANGLER) deploy' docs/THREAT_MODEL.md || { \
+		echo "make: docs/THREAT_MODEL.md does not name 'bun x wrangler@$(WRANGLER) deploy'; the pin and the documented command must move together" >&2; \
+		echo "  the deploy path goes through 'bun x', the subcommand require-bun already checks: 'bunx' is an optional shim some installs omit beside a bare 'bun', so a documented 'bunx' command fails on those machines while the recipe runs" >&2; \
 		exit 1; \
 	}
 
@@ -1940,7 +1942,7 @@ site-deploy: require-bun site-lint site-check check-wrangler-doc check-deploy-so
 	mkdir -p $(SITE_DEPLOYED) || { echo "cannot record $(SITE_DEPLOYED) before deploying, so a run interrupted here would leave a live upload that 'make site-rollback' cannot find" >&2; exit 1; }; \
 	rm -rf $(SITE_ROLLED_BACK); \
 	$(SITE_DEPLOYINFO) || { rm -rf $(SITE_DEPLOYED) || echo "  and the record at $(SITE_DEPLOYED) could not be removed: remove it by hand (rm -rf $(SITE_DEPLOYED)), or 'make site-rollback' will undo the last deployment that did land" >&2; echo "cannot write the manifest in $(SITE_DEPLOYED); the record was cleared, so a rollback here would need the deployment list, and the audit trail of what is serving is in the Cloudflare deployment log" >&2; exit 1; }; \
-	(cd site && bunx wrangler@$(WRANGLER) deploy) || { rm -rf $(SITE_DEPLOYED) || { echo "not deployed, and the deploy record at $(SITE_DEPLOYED) could not be removed: remove it by hand (rm -rf $(SITE_DEPLOYED)), or 'make site-rollback' will undo the last deployment that did land" >&2; exit 1; }; echo "not deployed; the deploy record was removed, so 'make site-rollback' will not undo the last deployment that did land in place of this one. To roll back what is serving, follow the deployment-list steps 'make site-rollback' prints" >&2; exit 1; }; \
+	(cd site && bun x wrangler@$(WRANGLER) deploy) || { rm -rf $(SITE_DEPLOYED) || { echo "not deployed, and the deploy record at $(SITE_DEPLOYED) could not be removed: remove it by hand (rm -rf $(SITE_DEPLOYED)), or 'make site-rollback' will undo the last deployment that did land" >&2; exit 1; }; echo "not deployed; the deploy record was removed, so 'make site-rollback' will not undo the last deployment that did land in place of this one. To roll back what is serving, follow the deployment-list steps 'make site-rollback' prints" >&2; exit 1; }; \
 	wait_for_site || { echo "deploy finished but the site is not serving; roll back with 'make site-rollback'" >&2; exit 1; }
 
 .PHONY: site-rollback
@@ -1949,21 +1951,21 @@ site-rollback: require-bun ## roll the site Worker back to the version before th
 	if [ ! -d $(SITE_DEPLOYED) ] && [ -d $(SITE_ROLLED_BACK) ]; then \
 		echo "nothing to roll back: $(SITE_ROLLED_BACK) records a rollback this tree already did, and it is the only record of one"; \
 		echo "'wrangler rollback' with no version undoes the most recent deployment whoever shipped it, so a second run here would roll back that rollback and put the version you just undid back on the site"; \
-		echo "to recover from this machine anyway, check the deployment list in the Cloudflare dashboard for what the deploy before this one was, then run 'cd site && bunx wrangler@$(WRANGLER) rollback' once, or check out the commit that served correctly and run 'make site-deploy' from it"; \
+		echo "to recover from this machine anyway, check the deployment list in the Cloudflare dashboard for what the deploy before this one was, then run 'cd site && bun x wrangler@$(WRANGLER) rollback' once, or check out the commit that served correctly and run 'make site-deploy' from it"; \
 		exit 0; \
 	fi; \
 	if [ ! -d $(SITE_DEPLOYED) ]; then \
 		echo "nothing to roll back, and NO ROLLBACK FROM THIS TREE IS ON RECORD: $(SITE_DEPLOYED) is absent, so this machine did not deploy what is serving (or deploys a different checkout than the one running this)" >&2; \
 		echo "'wrangler rollback' with no version undoes the most recent deployment whoever shipped it, and that is the only undo the platform has. A wrong rollback puts the broken version back, so read the deployment list in the Cloudflare dashboard first and check what the deploy before the most recent one was:" >&2; \
-		echo "  cd site && bunx wrangler@$(WRANGLER) deployments list" >&2; \
-		echo "  cd site && bunx wrangler@$(WRANGLER) rollback \[<version-id>\]   # once, on a version you have just read there" >&2; \
+		echo "  cd site && bun x wrangler@$(WRANGLER) deployments list" >&2; \
+		echo "  cd site && bun x wrangler@$(WRANGLER) rollback \[<version-id>\]   # once, on a version you have just read there" >&2; \
 		echo "or check out the commit that served correctly and run 'make site-deploy' from it" >&2; \
 		echo "(a rollback this tree did leave $(SITE_ROLLED_BACK) behind, and then the undo above would be the second)" >&2; \
 		exit 2; \
 	fi; \
 	rm -rf $(SITE_ROLLED_BACK) || { echo "cannot clear $(SITE_ROLLED_BACK); the deploy it holds was already undone once, so a rollback from here would undo this one as well" >&2; exit 1; }; \
 	mv $(SITE_DEPLOYED) $(SITE_ROLLED_BACK) || { echo "cannot move $(SITE_DEPLOYED) aside; no rollback has run, so 'make site-rollback' is still the right next step" >&2; exit 1; }; \
-	(cd site && bunx wrangler@$(WRANGLER) rollback) || { \
+	(cd site && bun x wrangler@$(WRANGLER) rollback) || { \
 		if mv $(SITE_ROLLED_BACK) $(SITE_DEPLOYED) 2>/dev/null; then \
 			echo "not rolled back; $(SITE_DEPLOYED) is back in place, so 'make site-rollback' can retry the undo" >&2; \
 		else \

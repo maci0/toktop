@@ -560,8 +560,8 @@ ways rather than one:
   prevent.
 
 ```sh
-cd site && bunx wrangler@4.126.0 deployments list   # read what to go back to
-cd site && bunx wrangler@4.126.0 rollback [<version-id>]   # once, on a version read there
+cd site && bun x wrangler@4.126.0 deployments list   # read what to go back to
+cd site && bun x wrangler@4.126.0 rollback [<version-id>]   # once, on a version read there
 ```
 
 Both markers live under `.toktop-site/`, outside `dist/`: the record of a
