@@ -207,7 +207,12 @@ func Summarize(events []AgentEvent, now time.Time) AgentSummary {
 	byRaw := map[string]string{}
 	cutoff := now.Add(-AgentRateWindow)
 	for _, ev := range events {
-		if ev.At.Before(cutoff) {
+		// The window's upper edge is now itself: a stamp ahead of it (a
+		// stepped-back wall clock, a direct caller that never skew-corrected
+		// its sender) is not recent activity, and counting it stretches the
+		// first-to-last span to the lead, deflating every rate in the row
+		// for as long as the clock stays behind the stamp.
+		if ev.At.Before(cutoff) || ev.At.After(now) {
 			continue
 		}
 		if ev.OutputTokens <= 0 && ev.PromptTokens <= 0 && ev.ThinkingTokens <= 0 && ev.ViaEngine == "" {

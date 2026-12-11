@@ -336,6 +336,12 @@ func TestKimiStoreListingAgesOnTheGivenClock(t *testing.T) {
 	if got := kimiStoreDirs(store, origin.Add(kimiStoreEvery-time.Second)); len(got) != 1 {
 		t.Fatalf("listing inside the window = %v, want the cached one", got)
 	}
+	// A stamp ahead of the caller's clock (a backward step after the
+	// listing) is expired, not perpetually fresh: floored age would hold
+	// it until the clock catches back up to the stamp.
+	if got := kimiStoreDirs(store, origin.Add(-time.Hour)); len(got) != 2 {
+		t.Fatalf("listing under a future stamp = %v, want the store re-read", got)
+	}
 	if got := kimiStoreDirs(store, origin.Add(kimiStoreEvery)); len(got) != 2 {
 		t.Fatalf("listing past the window = %v, want the store re-read", got)
 	}

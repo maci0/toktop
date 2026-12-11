@@ -1274,7 +1274,7 @@ func TestFrameAccountsAgentsOnce(t *testing.T) {
 	// from the snapshot have to reach the output. The rate is the proof:
 	// the events carry token counts but no tok/s, so the figure can only
 	// come from the summary the frame computed.
-	for _, want := range []string{"claude", "codex", localeDecimal("22.2") + " tok/s"} {
+	for _, want := range []string{"claude", "codex", localeDecimal("15.3") + " tok/s"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("frame is missing %q; View did not account the feed:\n%s", want, frame)
 		}

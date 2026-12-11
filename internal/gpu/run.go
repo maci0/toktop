@@ -73,7 +73,10 @@ func instant() time.Time { return clock.Now() }
 func lookup(name string) (string, bool) {
 	if v, ok := tools.Load(name); ok {
 		ti := v.(*toolInfo)
-		if core.Age(instant(), ti.at) < toolWindow(ti.ok) {
+		// A future stamp (a backward step, a replay clock behind the
+		// stamp) floors to zero age and would pin a missing-tool verdict
+		// until the clock catches back up; treat it as stale and re-look.
+		if now := instant(); !ti.at.After(now) && core.Age(now, ti.at) < toolWindow(ti.ok) {
 			return ti.path, ti.ok
 		}
 	}

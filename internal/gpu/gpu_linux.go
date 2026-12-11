@@ -60,7 +60,8 @@ func amdCardDirs() []amdCard {
 	amdCards.Lock()
 	cards, at := amdCards.cards, amdCards.at
 	amdCards.Unlock()
-	if core.Age(instant(), at) < toolRetry {
+	// A future stamp floors to zero age; see lookup in run.go.
+	if now := instant(); !at.After(now) && core.Age(now, at) < toolRetry {
 		return cards
 	}
 	cards = findAmdCards(defaultDrmRoot)

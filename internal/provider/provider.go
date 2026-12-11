@@ -275,7 +275,9 @@ func (c *versionCache) fetch(ctx context.Context, base string) string {
 func (c *versionCache) fresh(now time.Time) (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.at.IsZero() || core.Age(now, c.at) >= versionWindow(c.resolved) {
+	// A stamp ahead of now floors to zero age and would hold the cached
+	// version for a whole extra window past the step; treat it as stale.
+	if c.at.IsZero() || c.at.After(now) || core.Age(now, c.at) >= versionWindow(c.resolved) {
 		return "", false
 	}
 	return c.val, true

@@ -221,7 +221,12 @@ func kimiStoreDirs(store string, now time.Time) []string {
 	kimiListMu.Lock()
 	c, ok := kimiListMap[store]
 	kimiListMu.Unlock()
-	if ok && core.Age(now, c.at) < kimiStoreEvery {
+	// A stamp ahead of now (a backward clock step after the listing, or a
+	// caller whose clock sits behind the one that stamped it) floors to
+	// zero age and would pin the listing until the clock catches back up
+	// to the stamp, the size of the step later. Treat it as expired, as
+	// the transcript listing caches do.
+	if ok && !c.at.After(now) && core.Age(now, c.at) < kimiStoreEvery {
 		return c.dirs
 	}
 	entries, err := os.ReadDir(store)

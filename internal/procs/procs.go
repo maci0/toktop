@@ -197,7 +197,9 @@ func (s *Sampler) SnapshotAt(now time.Time) []Info {
 		s.mu.Unlock()
 		return out
 	}
-	if s.refreshMin > 0 && !s.last.IsZero() && core.Age(now, s.last) < s.refreshMin {
+	// A future stamp (a backward step) floors to zero age and would serve
+	// the cached process table until the clock catches back up to it.
+	if s.refreshMin > 0 && !s.last.IsZero() && !s.last.After(now) && core.Age(now, s.last) < s.refreshMin {
 		out := slices.Clone(s.cached)
 		s.mu.Unlock()
 		return out

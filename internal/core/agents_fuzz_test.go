@@ -204,7 +204,7 @@ func directCount(events []AgentEvent, agent string) int {
 	canonical := CanonicalAgent(agent)
 	n := 0
 	for _, ev := range events {
-		if ev.At.Before(fuzzNow.Add(-AgentRateWindow)) {
+		if ev.At.Before(fuzzNow.Add(-AgentRateWindow)) || ev.At.After(fuzzNow) {
 			continue
 		}
 		if CanonicalAgent(ev.Agent) != canonical {
@@ -224,7 +224,7 @@ func engines(events []AgentEvent, agent string) string {
 	canonical := CanonicalAgent(agent)
 	var found string
 	for _, ev := range events {
-		if ev.At.Before(fuzzNow.Add(-AgentRateWindow)) {
+		if ev.At.Before(fuzzNow.Add(-AgentRateWindow)) || ev.At.After(fuzzNow) {
 			continue
 		}
 		if CanonicalAgent(ev.Agent) != canonical || ev.ViaEngine == "" {

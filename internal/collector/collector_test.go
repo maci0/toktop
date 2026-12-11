@@ -1163,10 +1163,13 @@ func TestRecordAgentAgesOutSenderRunningAhead(t *testing.T) {
 	t.Cleanup(func() { c.SetNow(nil) })
 
 	// Two events a second apart, on a host whose clock is 90s fast. The
-	// second names the same agent, so one offset covers both.
-	for _, d := range []time.Duration{4 * time.Second, 3 * time.Second} {
-		if !c.RecordAgent(core.AgentEvent{At: now.Add(skew - d), Agent: "remote", OutputTokens: 40}) {
-			t.Fatalf("event at -%s was not retained", d)
+	// second names the same agent, so one offset covers both. Arrivals are
+	// a second apart too, so each corrected stamp lands on its own arrival
+	// instant rather than one second ahead of the frozen first arrival.
+	for i, d := range []time.Duration{0, time.Second} {
+		now = base.Add(d)
+		if !c.RecordAgent(core.AgentEvent{At: now.Add(skew), Agent: "remote", OutputTokens: 40}) {
+			t.Fatalf("event %d was not retained", i)
 		}
 	}
 	sum := core.Summarize(c.agents, now)

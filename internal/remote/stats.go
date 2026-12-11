@@ -334,7 +334,11 @@ func (s *Stats) poll(ctx context.Context) {
 func (s *Stats) Merge(into *core.SysSample) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.at.IsZero() || core.Age(s.instant(), s.at) > stalenessWindow {
+	now := s.instant()
+	// A stamp ahead of now (a backward step, a clock behind the poller)
+	// floors to zero age and would merge a dead host's last vitals as
+	// fresh until the clock catches back up to the stamp.
+	if s.at.IsZero() || s.at.After(now) || core.Age(now, s.at) > stalenessWindow {
 		if s.err != "" {
 			into.RemoteHost, into.RemoteErr = s.host(), s.err
 		}

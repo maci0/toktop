@@ -53,8 +53,11 @@ func perfSnap() core.Snapshot {
 		probes[i] = core.ProbeSample{At: now.Add(time.Duration(i) * time.Second), Addr: "http://127.0.0.1:8000",
 			Model: "llama3:8b", OK: i%5 != 0, Err: "context deadline exceeded", TTFTms: 120.5, TokPS: 31.2}
 	}
+	// The snapshot is taken at the end of the feed it carries, not at its
+	// start: the stamps run now..now+511s, and a frame stamped at now
+	// would read most of its own feed as future-dated.
 	return core.Snapshot{
-		At: now, Uptime: 3 * time.Hour,
+		At: now.Add(time.Duration(len(agents)-1) * time.Second), Uptime: 3 * time.Hour,
 		Providers: provs,
 		Probes:    probes,
 		Agents:    agents,

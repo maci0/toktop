@@ -127,4 +127,21 @@ func TestSameDirRetriesACwdThatDidNotResolve(t *testing.T) {
 	if !w.sameDir(link) {
 		t.Error("sameDir kept refusing a cwd that resolved to the watched directory")
 	}
+	// A verdict stamped ahead of now (a backward step after recording it)
+	// is expired, not perpetually fresh: floored age would hold an
+	// undecided refusal until the clock catches back up to the stamp.
+	missing := filepath.Join(base, "missing")
+	if w.sameDir(missing) {
+		t.Fatal("sameDir matched a path that does not exist")
+	}
+	if err := os.Symlink(real, base+"/appeared"); err != nil {
+		t.Fatal(err)
+	}
+	cur = cur.Add(-time.Hour)
+	if err := os.Symlink(real, missing); err != nil {
+		t.Fatal(err)
+	}
+	if !w.sameDir(missing) {
+		t.Error("a future-stamped verdict held the refusal past the step back")
+	}
 }

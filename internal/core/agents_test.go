@@ -114,6 +114,11 @@ func TestSummarizeRates(t *testing.T) {
 		{At: now.Add(-1 * time.Second), Agent: "opencode", ViaEngine: "127.0.0.1:11434"},
 		// No tokens and no via: not activity, dropped.
 		{At: now.Add(-1 * time.Second), Agent: "idle"},
+		// Ahead of now: a stepped-back clock or an uncorrected sender.
+		// Counting either stretches the claude span to the lead and
+		// deflates its rate, and mints a future-only row.
+		{At: now.Add(time.Hour), Agent: "claude", OutputTokens: 99999},
+		{At: now.Add(time.Hour), Agent: "future", OutputTokens: 99999},
 	}
 	rates := Summarize(events, now).Rates
 	if len(rates) != 5 {

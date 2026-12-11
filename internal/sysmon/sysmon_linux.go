@@ -75,7 +75,9 @@ var (
 
 func cpuModelCached() string {
 	cpuModelMu.Lock()
-	if cpuModelVal != "" || (!cpuModelAt.IsZero() && core.Age(instant(), cpuModelAt) < cpuModelRetry) {
+	// A future stamp floors to zero age and would hold an empty brand
+	// string until the clock catches back up; treat it as stale.
+	if now := instant(); cpuModelVal != "" || (!cpuModelAt.IsZero() && !cpuModelAt.After(now) && core.Age(now, cpuModelAt) < cpuModelRetry) {
 		v := cpuModelVal
 		cpuModelMu.Unlock()
 		return v
@@ -145,8 +147,11 @@ var (
 
 func hostStaticInfo() hostStatic {
 	hostStaticMu.Lock()
+	now := instant()
+	// A future stamp is stale, not fresh: floored age never reaches the
+	// retry window until the clock catches back up to the stamp.
 	stale := hostStaticAt.IsZero() ||
-		(hostStaticFill < hostStaticTries && core.Age(instant(), hostStaticAt) >= hostStaticRetry)
+		(hostStaticFill < hostStaticTries && (hostStaticAt.After(now) || core.Age(now, hostStaticAt) >= hostStaticRetry))
 	res := hostStaticVal
 	hostStaticMu.Unlock()
 	if stale {

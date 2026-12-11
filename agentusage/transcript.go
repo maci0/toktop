@@ -463,7 +463,11 @@ func (w *Watcher) sameDir(cwd string) bool {
 		return true
 	}
 	now := w.instant()
-	if v, seen := w.dirVerdict[cwd]; seen && (v.decided || core.Age(now, v.at) < dirVerdictRetry) {
+	// An undecided verdict stamped ahead of now floors to zero age, so the
+	// retry would not fire until the clock catches back up to the stamp;
+	// a decided verdict is a fact and keeps its life. The stamp is the
+	// watcher's own clock, so a backward step is the only way ahead.
+	if v, seen := w.dirVerdict[cwd]; seen && (v.decided || (!v.at.After(now) && core.Age(now, v.at) < dirVerdictRetry)) {
 		return v.mine
 	}
 	// A cwd that does not resolve is an unanswered question, not an answer:
