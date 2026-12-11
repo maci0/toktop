@@ -153,12 +153,14 @@ func New(cfg Config, ch <-chan core.Snapshot) Model {
 	// draws has to read the same wall of simulated time as every frame after
 	// it, not the wall clock of whichever machine is running the replay.
 	// SetNow is what keeps the ticks themselves on that wall.
-	now := time.Now()
-	if !cfg.DemoOrigin.IsZero() {
-		now = cfg.DemoOrigin
-	}
-	if cfg.Now != nil {
+	var now time.Time
+	switch {
+	case cfg.Now != nil:
 		now = cfg.Now()
+	case !cfg.DemoOrigin.IsZero():
+		now = cfg.DemoOrigin
+	default:
+		now = time.Now()
 	}
 	if cfg.Demo && cfg.DemoOrigin.IsZero() {
 		// No origin was pinned in Config, but the run still started

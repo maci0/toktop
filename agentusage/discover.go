@@ -101,7 +101,7 @@ func auditDiscoverFailure(err error) {
 	f.mu.Lock()
 	first := f.since.IsZero()
 	if first {
-		f.since = time.Now()
+		f.since = pkgClock.Now()
 	}
 	f.mu.Unlock()
 	if loaded && !first {
@@ -155,7 +155,7 @@ func noteDiscoverOK() {
 	discoverFailures.Range(func(k, v any) bool {
 		f := v.(*discoverFailure)
 		f.mu.Lock()
-		if age := core.Age(time.Now(), f.since); age > downFor {
+		if age := core.Age(pkgClock.Now(), f.since); age > downFor {
 			downFor = age
 		}
 		f.mu.Unlock()

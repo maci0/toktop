@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func countDiscoverFailures() int {
@@ -112,5 +113,33 @@ func TestDiscoverFailureIsReportedOnceAndClearsOnSuccess(t *testing.T) {
 	auditDiscoverFailure(err)
 	if got := strings.Count(lines.String(), "process table unreadable"); got != 2 {
 		t.Errorf("%d audit lines after recovery+refail, want 2:\n%s", got, lines.String())
+	}
+}
+
+// The discover latch ages on the package clock SetNow installs, not the
+// wall clock: a host replaying a run on a simulated timeline ages its
+// recovery line by simulated steps, so the same seed reproduces the same
+// down_for instead of however long the process happened to take.
+func TestDiscoverFailureAgesOnInjectedClock(t *testing.T) {
+	discoverFailures.Range(func(k, _ any) bool {
+		discoverFailures.Delete(k)
+		return true
+	})
+	t.Cleanup(func() {
+		discoverFailures.Range(func(k, _ any) bool {
+			discoverFailures.Delete(k)
+			return true
+		})
+		SetNow(nil)
+	})
+	lines := captureAudit(t)
+	base := time.Unix(1_700_000_000, 0).UTC()
+	cur := base
+	SetNow(func() time.Time { return cur })
+	auditDiscoverFailure(errors.New("injected clock outage"))
+	cur = base.Add(90 * time.Second)
+	noteDiscoverOK()
+	if got := lines.String(); !strings.Contains(got, "down_for=1m30s") {
+		t.Fatalf("recovery line does not age on the injected clock:\n%s", got)
 	}
 }

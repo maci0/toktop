@@ -115,6 +115,19 @@ func SetLogger(l *slog.Logger) {
 	audit = func() *slog.Logger { return l }
 }
 
+// pkgClock is the instant source the package-level outage latches
+// (walkFailures, discoverFailures) stamp and age against. A Watcher carries
+// its own clock for its samples, but these latches are package state with no
+// watcher above them: left on the wall clock, a host replaying a run on a
+// simulated timeline (toktop --demo) stamped its recovery lines with
+// whenever the process ran, so the audit stream could not be diffed whole
+// against the replay.
+var pkgClock = core.NewClock()
+
+// SetNow overrides the instant source the package-level outage latches read.
+// A nil fn restores the wall clock. Safe before a walk or discovery pass.
+func SetNow(fn func() time.Time) { pkgClock.Set(fn) }
+
 // swapAudit points audit at l and returns a function restoring the previous
 // logger. It is SetLogger's inverse, for a caller that has to put the old value
 // back: a test that captures what the package audits, or a host that configures
@@ -229,7 +242,7 @@ func boundWalkFailures(keep string) {
 // recovery line naming how long the store was unreadable.
 func auditWalkFailure(root string, err error) {
 	key := root + "\x00" + err.Error()
-	s, loaded := walkFailures.LoadOrStore(key, &walkFailure{now: time.Now})
+	s, loaded := walkFailures.LoadOrStore(key, &walkFailure{now: pkgClock.Now})
 	f := s.(*walkFailure)
 	f.mu.Lock()
 	first := f.since.IsZero()

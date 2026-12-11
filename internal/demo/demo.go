@@ -59,7 +59,12 @@ type Source struct {
 	running bool
 
 	start time.Time
-	now   time.Time // last simulated instant; zero until the first frame
+	// originPinned reports the timeline's start instant is fixed (by
+	// SetOrigin, the first frame, or the first stamp): SetOrigin after it
+	// would move a timeline stamped history sits on, and Origin() reading
+	// it back must not itself pin one from the wall clock.
+	originPinned bool
+	now          time.Time // last simulated instant; zero until the first frame
 	// framedAt is the instant frame last applied at, zero until the first
 	// frame. A driver or ticker firing the same instant twice must leave
 	// the timeline as one frame did: a second frame appended a second
@@ -182,7 +187,8 @@ func NewSource(interval time.Duration, seed int64) *Source {
 func (s *Source) Seed() int64 { return s.seed }
 
 // Origin is the instant the timeline started at: the pinned origin when one
-// was set, else the wall-clock instant the first frame or Now pinned. It is
+// was set, else the wall-clock instant the first frame or Now pinned. Reading
+// it never pins one: before any of those it reports zero. It is
 // the second replay input beside Seed: a report that names the seed but not
 // the origin its stamps were laid out from cannot be reproduced from the
 // report alone, so a caller rendering one reads it back from here. Zero
@@ -190,7 +196,13 @@ func (s *Source) Seed() int64 { return s.seed }
 func (s *Source) Origin() time.Time {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.stamp()
+	if !s.originPinned {
+		return time.Time{}
+	}
+	if !s.start.IsZero() {
+		return s.start
+	}
+	return s.now
 }
 
 var agentNames = []string{"coder-agent", "ops-agent", "research-agent", "swarm-07"}
@@ -313,6 +325,7 @@ func (s *Source) stepAt(now time.Time) core.Snapshot {
 	s.mu.Lock()
 	if s.start.IsZero() {
 		s.start = now
+		s.originPinned = true
 		s.nextEv = now.Add(2 * s.interval)
 		s.nextPr = now.Add(4 * s.interval)
 		// Armed on the origin, not one cadence out, so the first wave lands
@@ -347,9 +360,10 @@ func (s *Source) Now() time.Time {
 func (s *Source) SetOrigin(at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.start.IsZero() {
-		panic("demo: SetOrigin after the first frame")
+	if s.originPinned || !s.start.IsZero() {
+		panic("demo: SetOrigin after the timeline was pinned")
 	}
+	s.originPinned = true
 	s.now = at
 }
 
@@ -359,6 +373,7 @@ func (s *Source) SetOrigin(at time.Time) {
 func (s *Source) stamp() time.Time {
 	if s.now.IsZero() {
 		s.now = time.Now()
+		s.originPinned = true
 	}
 	return s.now
 }

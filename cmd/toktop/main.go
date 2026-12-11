@@ -400,12 +400,23 @@ func runMain() int {
 		// differ in every stamp while agreeing on every value.
 		if !origin.IsZero() {
 			demoSrc.SetOrigin(origin)
+		} else {
+			// Pin the launch instant here, before Run starts in its
+			// goroutine: the report reads the origin back through Origin,
+			// which no longer pins one itself, so leaving the first read
+			// to whichever goroutine stamps first would race the readback
+			// against the first frame's instant.
+			_ = demoSrc.Now()
 		}
 		// Audit lines ride the simulated clock too: a demo run whose frames
 		// replay byte-for-byte but whose log stamps read whenever the
 		// process ran cannot be diffed whole, and the log is the record a
 		// failed replay is diagnosed from.
 		logcfg.SetNow(demoSrc.Now)
+		// The agentusage outage latches stamp their recovery lines from the
+		// same timeline, or a demo replay whose frames and log lines replay
+		// still carries wall-clock ages in its agentusage recovery lines.
+		agentusage.SetNow(demoSrc.Now)
 		// Armed before Run, which the cadence can no longer be added to
 		// afterwards. A wall-clock ticker here instead would make how many
 		// waves ran, and the instant each is stamped, a function of how long
@@ -582,7 +593,7 @@ func runMain() int {
 		uiNow = demoSrc.Now
 	}
 
-	return runTUI(ctx, cfg, ch, uiNow, !f.noReload)
+	return runTUI(ctx, cfg, ch, uiNow, !f.noReload && !f.demo)
 }
 
 // startIngest binds the agent event endpoint, records the address the UI

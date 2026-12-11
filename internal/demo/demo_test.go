@@ -381,6 +381,36 @@ func TestProbeEveryAfterFirstFramePanics(t *testing.T) {
 	s.ProbeEvery(time.Second)
 }
 
+// Origin is a read-back, not a pin: reading it before the timeline starts
+// must not stamp the origin from the wall clock (which would make the
+// reported origin differ from the instant the first frame uses), and a
+// SetOrigin after Now pinned the timeline must refuse like one after the
+// first frame does.
+func TestOriginReadBackDoesNotPin(t *testing.T) {
+	s := NewSource(time.Second, 7)
+	if got := s.Origin(); !got.IsZero() {
+		t.Fatalf("Origin before pin = %v, want zero", got)
+	}
+	t0 := time.Unix(1_700_000_000, 0).UTC()
+	s.SetOrigin(t0)
+	if got := s.Origin(); !got.Equal(t0) {
+		t.Fatalf("Origin after SetOrigin = %v, want %v", got, t0)
+	}
+	s2 := NewSource(time.Second, 7)
+	_ = s2.Now()
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("SetOrigin after Now pinned the timeline did not panic")
+			}
+		}()
+		s2.SetOrigin(t0)
+	}()
+	if got := s2.Origin(); got.IsZero() {
+		t.Fatal("Origin after Now pin = zero, want the pinned instant")
+	}
+}
+
 // ProbeAll that wins the race with the first frame must pin the origin Run
 // then uses, so probes and the first snapshot share one instant.
 func TestProbeAllPinsOriginForRun(t *testing.T) {

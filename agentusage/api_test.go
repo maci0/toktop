@@ -59,6 +59,7 @@ var publicFuncs = []string{
 	"ResetDefinitions",
 	"SameDir",
 	"SetLogger",
+	"SetNow",
 	"SpecFor",
 	"Supported",
 	"ThinkingRate",
