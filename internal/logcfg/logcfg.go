@@ -100,6 +100,13 @@ func SetNow(fn func() time.Time) { logClock.Set(fn) }
 //
 // The count of refused lines is per process, not per logger: see
 // [stderrLoss].
+//
+// Warn and Error records are never suppressed by the floor, so a backup that
+// could not be written, a store read back from its copy or a rename that
+// could not be made durable cannot vanish because TOKTOP_LOG_LEVEL=error:
+// those lines are the only record that recovery was needed, and a floor that
+// dropped them silently would leave a store with no usable copy and nothing
+// saying so. Info and below still follow the floor. See [lossHandler].
 func Logger() *slog.Logger {
 	lvl, err := ParseLogLevel(os.Getenv(LevelEnv))
 	if err != nil {
@@ -110,8 +117,12 @@ func Logger() *slog.Logger {
 	// were lost from. The reason that matters is the call sites: every package
 	// that audits holds Logger as a func value and calls it per line, so a
 	// per-call counter was read by nothing after the line it counted.
-	return slog.New(HomeHandler{Handler: stampHandler{Handler: lossHandler{w: stderrLoss, inner: slog.NewTextHandler(stderrLoss, &slog.HandlerOptions{
-		Level:       lvl,
+	return slog.New(HomeHandler{Handler: stampHandler{Handler: lossHandler{w: stderrLoss, floor: lvl, inner: slog.NewTextHandler(stderrLoss, &slog.HandlerOptions{
+		// The inner handler runs at the lowest level so lossHandler, not the
+		// text handler, decides which records the floor drops: a Warn must
+		// reach the loss counter when stderr refuses it even at an error
+		// floor, and the notice is emitted at Error, above every floor.
+		Level:       slog.LevelDebug,
 		ReplaceAttr: utcTime,
 	})}}})
 }
@@ -261,8 +272,11 @@ func (l *lossWriter) restoreLoss(lost uint64, why error) {
 }
 
 // lossHandler reports the audit lines stderr refused, on the next line stderr
-// accepts. It wraps the text handler rather than replacing it, so the level
-// floor, the UTC stamp and the folding are the inner handler's and unchanged.
+// accepts. It wraps the text handler rather than replacing it, so the UTC
+// stamp and the folding are the inner handler's and unchanged. The level
+// floor is this handler's rather than the inner handler's: the inner handler
+// runs at debug so a record below the floor still reaches the loss counter
+// when stderr refuses it, and Handle below drops it instead.
 //
 // The count waits for a line that lands, because stderr is the only sink this
 // logger has: a line lost to a full disk is a line lost to a channel that is
@@ -277,10 +291,25 @@ func (l *lossWriter) restoreLoss(lost uint64, why error) {
 type lossHandler struct {
 	inner slog.Handler
 	w     *lossWriter
+	// floor is the level TOKTOP_LOG_LEVEL sets. zero means "no floor
+	// configured", which the tests that build this handler directly rely on:
+	// every record passes.
+	floor slog.Level
 }
 
 // Handle implements slog.Handler.
 func (h lossHandler) Handle(ctx context.Context, r slog.Record) error {
+	// A record at or above Warn is never dropped by the floor. Those are the
+	// recovery lines -- a backup that could not be written, a store read back
+	// from its copy, a rename that could not be made durable -- and at an
+	// error floor every one of them is a Warn, so the floor dropped the only
+	// record that recovery was needed in silence, leaving a store with no
+	// usable copy and nothing saying so. The loss counter is the other half:
+	// the record still goes to the inner handler, so a refusal still counts
+	// and the notice still reports it. Below Warn the floor decides.
+	if r.Level < h.floor && r.Level < slog.LevelWarn {
+		return nil
+	}
 	err := h.inner.Handle(ctx, r)
 	if err == nil {
 		if lost, lerr, ok := h.w.takeLoss(); ok {
@@ -303,16 +332,22 @@ func (h lossHandler) Handle(ctx context.Context, r slog.Record) error {
 // the attributes bound here are the ones a later notice carries rather than
 // none, and WithGroup is passed through for the same reason.
 func (h lossHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return lossHandler{inner: h.inner.WithAttrs(attrs), w: h.w}
+	return lossHandler{inner: h.inner.WithAttrs(attrs), w: h.w, floor: h.floor}
 }
 
 // WithGroup implements slog.Handler.
 func (h lossHandler) WithGroup(name string) slog.Handler {
-	return lossHandler{inner: h.inner.WithGroup(name), w: h.w}
+	return lossHandler{inner: h.inner.WithGroup(name), w: h.w, floor: h.floor}
 }
 
-// Enabled implements slog.Handler.
-func (h lossHandler) Enabled(ctx context.Context, l slog.Level) bool { return h.inner.Enabled(ctx, l) }
+// Enabled implements slog.Handler. Warn and above are always enabled, for the
+// reason Handle gives; below that the floor decides.
+func (h lossHandler) Enabled(ctx context.Context, l slog.Level) bool {
+	if l >= slog.LevelWarn {
+		return true
+	}
+	return l >= h.floor
+}
 
 // lostNotice is the one line that says audit lines were lost. It names the
 // count and the reason, and nothing about the lines themselves: they are

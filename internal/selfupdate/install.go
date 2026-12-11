@@ -230,7 +230,10 @@ const (
 	// download is outside the lock precisely so that this can stay far above
 	// the critical section: a stale threshold near the section's own length
 	// would break a live lock on a loaded host. Without the break, one kill
-	// would wedge every later update.
+	// would wedge every later update. A crashed holder's lock keeps its
+	// identity across a user-dir restart, because the install suffix is not
+	// one of the names the crash-drop removes, so the minute is measured by
+	// the same clock as live pids rather than by a fresh one.
 	installLockStale = time.Minute
 )
 

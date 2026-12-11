@@ -55,8 +55,15 @@ func TestLoggerHonorsLogLevel(t *testing.T) {
 	if !lg.Enabled(context.Background(), slog.LevelError) {
 		t.Fatal("error should be enabled")
 	}
-	if lg.Enabled(context.Background(), slog.LevelWarn) {
-		t.Fatal("warn should be disabled at error floor")
+	// Warn is never floor-suppressed: every recovery line in internal/remote
+	// is a Warn, so at an error floor the floor would drop the only record
+	// that a backup failed or a store was read back from its copy. Info and
+	// below still follow the floor.
+	if !lg.Enabled(context.Background(), slog.LevelWarn) {
+		t.Fatal("warn should be enabled at error floor")
+	}
+	if lg.Enabled(context.Background(), slog.LevelInfo) {
+		t.Fatal("info should be disabled at error floor")
 	}
 }
 

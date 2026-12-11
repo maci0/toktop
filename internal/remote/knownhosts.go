@@ -633,7 +633,7 @@ func clearInterruptedWrite(path string) {
 		// the store is deleted on purpose. Reported, so the operator can clear
 		// it: the write that recovered the store reported success, and this is
 		// what it left behind.
-		if rerr := os.Remove(mark); rerr != nil && !os.IsNotExist(rerr) {
+		if rerr := core.DiscardStaged(mark, nil); rerr != nil {
 			audit().Warn("toktop: interrupted-write mark not removed beside the host key store",
 				"path", logcfg.RedactedField(core.RedactHome(mark), logcfg.FieldCap),
 				"error", logcfg.RedactedField(rerr.Error(), logcfg.FieldCap))
@@ -962,13 +962,10 @@ func clearSupersededCopy(path string) {
 		if !supersededCopyRemovable(path) {
 			return nil
 		}
-		if err := os.Remove(displacedPath(path)); err != nil {
-			if os.IsNotExist(err) {
-				return nil
-			}
-			return err
-		}
-		return core.SyncDir(filepath.Dir(path))
+		// DiscardStaged folds the directory flush into the removal, so an
+		// unflushed unlink that a crash resurrects is reported here rather
+		// than read as cleared.
+		return core.DiscardStaged(displacedPath(path), nil)
 	})
 	if err != nil {
 		audit().Warn("toktop: superseded host key copy beside the store not removed",
@@ -1100,7 +1097,13 @@ func replaceFile(tmpName, path string) error {
 		return syncStoreDir(path)
 	}
 	displaced := displacedPath(path)
-	if derr := os.Remove(displaced); derr != nil && !os.IsNotExist(derr) {
+	// Flush a leftover clear before the move-aside below overwrites the name:
+	// unflushed, a crash can resurrect the leftover over the displaced copy
+	// the move-aside is about to create, leaving the previous pins under a
+	// name that then holds the older leftover instead. DiscardStaged already
+	// folds that failure onto the write, so a refusal here fails the write by
+	// name rather than being reported and overwritten.
+	if derr := core.DiscardStaged(displaced, nil); derr != nil {
 		// Returning err here would blame the destination rename for a
 		// leftover this cleanup could not delete, which is a different
 		// problem with a different fix.
@@ -1135,12 +1138,14 @@ func replaceFile(tmpName, path string) error {
 		}
 		return rerr
 	}
-	if rerr := os.Remove(displaced); rerr != nil && !os.IsNotExist(rerr) {
-		// The new store is in place, so this is not a failed write and the
-		// caller must not be told the write failed. It is not nothing
-		// either: readKnownHosts falls back to the displaced copy whenever
-		// the store itself is missing, so a leftover nobody could delete
-		// would be handed back as the operator's pins on some later run.
+	// DiscardStaged, not a bare Remove: a removal the crash takes back leaves
+	// the displaced copy beside a store that parses, answering
+	// interruptedWrite on every later run and handing the rejected key back
+	// on the next deliberate deletion. The flushed removal is the durable
+	// half; a refusal is reported and left for clearSupersededCopy to retry,
+	// because the new store is in place and the write must not be told it
+	// failed.
+	if rerr := core.DiscardStaged(displaced, nil); rerr != nil {
 		audit().Warn("toktop: known_hosts backup left behind",
 			"path", logcfg.RedactedField(core.RedactHome(displaced), logcfg.FieldCap),
 			"error", logcfg.RedactedField(rerr.Error(), logcfg.FieldCap))

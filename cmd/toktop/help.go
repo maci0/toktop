@@ -189,7 +189,8 @@ Environment (a flag always wins over the variable it mirrors):
   TOKTOP_LOG_LEVEL        audit log floor for every subsystem that writes one
                           (ingest, engine collector, host vitals, ssh,
                           --add attach, agent watch): debug, info, warn (or
-                          warning), error; the name is case-insensitive
+                          warning), error; the name is case-insensitive, and
+                          warn and error records always pass the floor
   GAUNTLET_HOME           directory holding agents.json (--agents), default
                           ~/.gauntlet; a relative value is ignored
   XDG_DATA_HOME           where opencode's session database is read

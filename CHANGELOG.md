@@ -56,6 +56,10 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Changed
 
+- `warn` and `error` audit records now always pass `TOKTOP_LOG_LEVEL`, so a
+  host-key store backup that could not be written is reported at an `error`
+  floor instead of vanishing silently; `info` and below still follow the
+  floor.
 - The Python dev toolchain's type check now runs `ty` instead of the
   previous checker; no CLI surface changed.
 - The repository now ships crisp SVG logos and program icons

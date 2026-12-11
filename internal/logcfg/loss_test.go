@@ -188,6 +188,48 @@ func TestALossOnOneLoggerIsReportedByAnother(t *testing.T) {
 	}
 }
 
+// A Warn below an error floor must not vanish. Every recovery line in
+// internal/remote -- a backup that could not be written, a store read back
+// from its copy, a rename that could not be made durable -- is a Warn, so at
+// TOKTOP_LOG_LEVEL=error the floor dropped the only record that recovery was
+// needed, leaving a store with no usable copy and nothing saying so. The
+// loss counter is the other half: a Warn stderr refuses at that floor still
+// counts, and the notice still reports it on the next line that lands.
+func TestAWarnBelowAnErrorFloorStillReachesTheLog(t *testing.T) {
+	t.Setenv(LevelEnv, "error")
+	w := &stubWriter{}
+	old := stderrLoss
+	stderrLoss = &lossWriter{fixed: w}
+	t.Cleanup(func() { stderrLoss = old })
+
+	Logger().Warn("toktop: host key store backup not written", "path", "~/toktop/known_hosts")
+	Logger().Info("toktop: ingest listening", "addr", "127.0.0.1:0")
+
+	got := w.buf.String()
+	if !strings.Contains(got, "host key store backup not written") {
+		t.Errorf("a backup failure at an error floor produced no line: %q", got)
+	}
+	if strings.Contains(got, "ingest listening") {
+		t.Errorf("an Info record passed an error floor: %q", got)
+	}
+}
+
+func TestAWarnBelowAnErrorFloorStillCountsALoss(t *testing.T) {
+	t.Setenv(LevelEnv, "error")
+	w := &stubWriter{refuse: 1}
+	old := stderrLoss
+	stderrLoss = &lossWriter{fixed: w}
+	t.Cleanup(func() { stderrLoss = old })
+
+	Logger().Warn("toktop: host key store backup not written", "path", "~/toktop/known_hosts")
+	Logger().Error("toktop: ingest listening", "addr", "127.0.0.1:0")
+
+	got := w.buf.String()
+	if !strings.Contains(got, "1 audit line(s) could not be written") {
+		t.Errorf("a Warn refused at an error floor was not counted and reported: %q", got)
+	}
+}
+
 // stubWriter is a stderr that can be made to fail, so the loss path is driven
 // from a test rather than from a real full disk.
 //
