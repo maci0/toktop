@@ -4,6 +4,9 @@
 package selfupdate
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"fmt"
 	"io"
@@ -132,6 +135,12 @@ func TestChecksumForRejectsNonHex(t *testing.T) {
 	okHex := "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 	if sum, ok := checksumFor(okHex+"  "+name+"\n", name); !ok || sum != okHex {
 		t.Fatalf("valid hex rejected: %q %v", sum, ok)
+	}
+	// A listing spelling the name with '/' separators (every sha256sum
+	// does, on every platform) resolves on Windows too, where filepath.Base
+	// would keep the whole "dir/name" string.
+	if sum, ok := checksumFor(okHex+"  sub/"+name+"\n", name); !ok || sum != okHex {
+		t.Fatalf("slash-prefixed name rejected: %q %v", sum, ok)
 	}
 	junk := "e3b0c44298fc1c149afbf4c8996fb9\x7f\x00\x00\x00a\xee41e4649b934ca495991b7852b855"
 	if sum, ok := checksumFor(junk+" *"+name+"\n", name); ok {
@@ -439,6 +448,32 @@ func TestInstallModeFallsBackWhenTheTargetIsGone(t *testing.T) {
 	got := installMode(filepath.Join(t.TempDir(), "absent"))
 	if got != defaultInstallMode {
 		t.Errorf("installMode(absent) = %o, want %o", got, defaultInstallMode)
+	}
+}
+
+// A checksums member wrapped in a directory is found by its base name on
+// every platform. Tar names use '/', so filepath.Base would miss it on Windows.
+func TestChecksumListingFindsWrappedMember(t *testing.T) {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	body := []byte("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  toktop_1.2.3_linux_amd64\n")
+	hdr := &tar.Header{Name: "sub/checksums.txt", Mode: 0o644, Size: int64(len(body))}
+	if err := tw.WriteHeader(hdr); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(body); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := checksumListing(buf.Bytes())
+	if err != nil || got != string(body) {
+		t.Fatalf("checksumListing(wrapped) = %q, %v; want the member body", got, err)
 	}
 }
 

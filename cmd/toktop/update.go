@@ -43,9 +43,10 @@ Flags:
 	fmt.Fprint(&buf, `
 $GITHUB_TOKEN (or $GH_TOKEN, the name gh reads) authenticates GitHub API
 calls past the anonymous rate limit; GITHUB_TOKEN wins when both are set.
-With --check, stdout is the release URL and nothing else, so
-'url=$(toktop update --check)' is a URL whether or not this build is
+With --check, stdout is the release URL and nothing else, so in a POSIX
+shell 'url=$(toktop update --check)' is a URL whether or not this build is
 already current; the comparison and the install progress go to stderr.
+(pwsh has no $(...) capture: '$url = toktop update --check' is its form.)
 Without --check, stdout is the result and progress still goes to stderr.
 A failed check or install exits 1, a usage error exits 2, Ctrl+C exits 130.
 `)

@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
+	"path"
 	"strings"
 
 	"github.com/maci0/toktop/internal/core"
@@ -50,7 +50,10 @@ func fileChecksum(path string) (string, error) {
 
 // checksumListing pulls checksums.txt out of the tar.gz the release ships it
 // in. Entries are matched by base name, so a wrapper directory around the
-// file does not matter; everything else in the archive is skipped.
+// file does not matter; everything else in the archive is skipped. Tar member
+// names always use '/', so the base below is path.Base, not filepath.Base: on
+// Windows filepath.Base("sub/checksums.txt") is the whole name (the separator
+// there is a backslash), and a wrapped member would never match.
 func checksumListing(archive []byte) (string, error) {
 	gz, err := gzip.NewReader(bytes.NewReader(archive))
 	if err != nil {
@@ -66,7 +69,7 @@ func checksumListing(archive []byte) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if filepath.Base(h.Name) != "checksums.txt" {
+		if path.Base(h.Name) != "checksums.txt" {
 			continue
 		}
 		body, err := io.ReadAll(io.LimitReader(tr, maxChecksumsListing))
@@ -89,7 +92,9 @@ func checksumFor(listing, name string) (string, bool) {
 		if !ok {
 			continue
 		}
-		if filepath.Base(file) != name {
+		// The listing names files with '/' separators on every platform,
+		// so the base is path.Base for the same reason checksumListing uses it.
+		if path.Base(file) != name {
 			continue
 		}
 		if _, err := hex.DecodeString(sum); err != nil {
