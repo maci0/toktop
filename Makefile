@@ -1915,21 +1915,21 @@ check-benchmark-modes: ## fail if a benchmark/profile command in the Makefile or
 		echo "$$stray" >&2; \
 		exit 1; \
 	fi
-	@orphan=$$(grep -rl --include='*_test.go' -e '^//go:build .*sqlite' . 2>/dev/null | while read -r f; do case "$$f" in ./agentusage/*|./internal/agentwatch/*) ;; *) printf '%s\n' "$$f" ;; esac; done); \
+	@orphan=$$(find . -name '*_test.go' -exec grep -l -e '^//go:build .*sqlite' {} + 2>/dev/null | while read -r f; do case "$$f" in ./agentusage/*|./internal/agentwatch/*) ;; *) printf '%s\n' "$$f" ;; esac; done); \
 	if [ -n "$$orphan" ]; then \
 		echo "make check-benchmark-modes: these sqlite-tagged test files are outside $(SQLITE_PKGS), so no sqlite half of 'make test', vet or lint collects them and their tests run nowhere:" >&2; \
 		printf '%s\n' "$$orphan" >&2; \
 		echo "  add their package to SQLITE_PKGS above or move the tests into a package it names" >&2; \
 		exit 1; \
 	fi
-	@orphan_src=$$(grep -rl --include='*.go' -e '^//go:build sqlite' -e '^//go:build.*[^!]sqlite' . 2>/dev/null | grep -v '_test\.go$$' | while read -r f; do case "$$f" in ./agentusage/*|./internal/agentwatch/*) ;; *) printf '%s\n' "$$f" ;; esac; done); \
+	@orphan_src=$$(find . -name '*.go' -exec grep -l -e '^//go:build sqlite' -e '^//go:build.*[^!]sqlite' {} + 2>/dev/null | grep -v '_test\.go$$' | while read -r f; do case "$$f" in ./agentusage/*|./internal/agentwatch/*) ;; *) printf '%s\n' "$$f" ;; esac; done); \
 	if [ -n "$$orphan_src" ]; then \
 		echo "make check-benchmark-modes: these positive-sqlite source files are outside $(SQLITE_PKGS), so no sqlite half of 'make test', vet or lint ever compiles them:" >&2; \
 		printf '%s\n' "$$orphan_src" >&2; \
 		echo "  add their package to SQLITE_PKGS above or move the file into a package it names" >&2; \
 		exit 1; \
 	fi
-	@orphan_off=$$(grep -rl --include='*.go' -e '^//go:build.*!sqlite' -e '^//go:build.*! sqlite' . 2>/dev/null | while read -r f; do d=$$(dirname "$$f"); if ! grep -rlq -e '^//go:build sqlite' -e '^//go:build.*[^!]sqlite' "$$d" 2>/dev/null; then printf '%s\n' "$$f"; fi; done); \
+	@orphan_off=$$(find . -name '*.go' -exec grep -l -e '^//go:build.*!sqlite' -e '^//go:build.*! sqlite' {} + 2>/dev/null | while read -r f; do d=$$(dirname "$$f"); if ! grep -rq -e '^//go:build sqlite' -e '^//go:build.*[^!]sqlite' "$$d" 2>/dev/null; then printf '%s\n' "$$f"; fi; done); \
 	if [ -n "$$orphan_off" ]; then \
 		echo "make check-benchmark-modes: these !sqlite files have no positive sqlite counterpart in their directory, so there is no sqlite build they stub for (see agentusage/source_off.go beside source_sqlite.go):" >&2; \
 		printf '%s\n' "$$orphan_off" >&2; \
@@ -1979,7 +1979,7 @@ BUILD_TAGS_KNOWN := sqlite timetzdata race msan asan cgo gc gccgo unix \
 .PHONY: check-orphan-tags
 check-orphan-tags: ## fail if a Go file's only positive build tag is one no gate sets, so its tests run nowhere
 	@fail=0; \
-	for f in $$(grep -rl --include='*.go' -e '^//go:build' . 2>/dev/null); do \
+	for f in $$(find . -name '*.go' -exec grep -l -e '^//go:build' {} + 2>/dev/null); do \
 		if awk -v known=" $(BUILD_TAGS_KNOWN) " -f scripts/build-tag-coverage.awk "$$f"; then \
 			echo "make check-orphan-tags: $$f is constrained only by a build tag no gate sets, so no 'go test' or 'go vet' run collects it and its tests run nowhere" >&2; \
 			fail=1; \
@@ -3252,14 +3252,14 @@ release-verify: ## fetch every published asset for VERSION and re-verify its che
 	}
 	@tag=v$(VERSION); \
 	dir=$(CURDIR)/$(DIST)/release-verify/$(VERSION); \
-	os=$$(uname -s 2>/dev/null || echo unknown); \
-	case "$$os" in \
-		Linux*) sha256() { sha256sum "$$@"; } ;; \
-		Darwin*) sha256() { shasum -a 256 "$$@"; } ;; \
-		*) echo "make release-verify: '$$os' is not a runner image this recipe has a digest tool for" >&2; \
-		   echo "  it needs sha256sum (Linux) or shasum (macOS), named like the checksums target names them" >&2; \
-		   exit 1 ;; \
-	esac; \
+	if command -v sha256sum >/dev/null 2>&1; then \
+		sha256() { sha256sum "$$@"; }; \
+	elif command -v shasum >/dev/null 2>&1; then \
+		sha256() { shasum -a 256 "$$@"; }; \
+	else \
+		echo "make release-verify: neither sha256sum nor shasum is on PATH; it needs one to hash the published assets, named like the checksums target names them" >&2; \
+		exit 1; \
+	fi; \
 	rm -rf "$$dir" && mkdir -p "$$dir/sums"; \
 	if ! assets=$$(gh release view "$$tag" --repo $(RELEASE_REPO) --json assets --jq '.assets[] | "\(.size) \(.name)"' 2>&1); then \
 		echo "make release-verify: cannot read release $$tag on $(RELEASE_REPO):" >&2; printf '%s\n' "$$assets" >&2; \
