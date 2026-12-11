@@ -2846,6 +2846,47 @@ func TestPausedModelReceivesManualProbeResult(t *testing.T) {
 	}
 }
 
+// A sample stamped at the request instant is not its landing, and one a
+// second later is: the gate is Sub > 0, so an equal stamp (a pre-existing
+// sample the wave had already recorded, or a same-instant replay) leaves
+// the marker standing, and the first stamp after it clears it. In
+// production both stamps carry a monotonic reading and Sub keeps that
+// order across a wall step, where After compares wall readings only; Go
+// cannot rebuild a stepped pair in-process, so this pins the boundary on
+// the injected stamps the way the collector's step test pins its own.
+func TestProbeLandingAfterWallStepClearsMarker(t *testing.T) {
+	m := New(Config{Version: "t", Prober: func() {}}, nil)
+	m.paused = true
+	req := time.Unix(1_700_000_000, 0).UTC()
+	m.probeReq = req
+	nm, _ := m.Update(snapMsg(core.Snapshot{
+		Providers: []core.ProviderSnapshot{{Label: "ollama", OK: true}},
+		Probes: []core.ProbeSample{{
+			At:    req,
+			Model: "llama3",
+			TokPS: 50.0,
+			OK:    true,
+		}},
+	}))
+	m = nm.(Model)
+	if m.probeReq.IsZero() {
+		t.Error("a sample at the request instant cleared the marker")
+	}
+	nm, _ = m.Update(snapMsg(core.Snapshot{
+		Providers: []core.ProviderSnapshot{{Label: "ollama", OK: true}},
+		Probes: []core.ProbeSample{{
+			At:    req.Add(time.Second),
+			Model: "llama3",
+			TokPS: 50.0,
+			OK:    true,
+		}},
+	}))
+	m = nm.(Model)
+	if !m.probeReq.IsZero() {
+		t.Error("probeReq was not cleared by a sample stamped after the request")
+	}
+}
+
 func TestFooterAdvertisesAgentsWithFlag(t *testing.T) {
 	m := New(Config{Version: "t", Agents: true}, nil)
 	m.snap = core.Snapshot{

@@ -518,7 +518,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case snapMsg:
 		in := core.Snapshot(msg)
 		probeLanded := false
-		if n := len(in.Probes); n > 0 && in.Probes[n-1].At.After(m.probeReq) {
+		// Sub, not After: probeReq is stamped on the tick clock and the
+		// sample's At on the collector clock, and in production both carry
+		// a monotonic reading, which After ignores. A forward NTP step
+		// between the request and the landing would read the landed
+		// sample as older than the request and never clear the marker;
+		// Sub of two monotonic readings is the elapsed time the check
+		// means. A sample stamped before the request (Sub <= 0) is a
+		// pre-existing result, not this request's landing.
+		if n := len(in.Probes); n > 0 && in.Probes[n-1].At.Sub(m.probeReq) > 0 {
 			m.probeReq = time.Time{} // first result landed: hand over to it
 			probeLanded = true
 			if m.paused {

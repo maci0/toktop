@@ -1249,6 +1249,39 @@ func TestRecordAgentOffsetFollowsASmallerLead(t *testing.T) {
 	}
 }
 
+// A forward wall-clock step between the ledger stamp and the cutoff must not
+// retire a live offset: both stamps carry a monotonic reading in production,
+// and After compares wall readings only, so the stepped wall cutoff reads as
+// past the stamp and drops the offset the horizon has not reached. Sub keeps
+// the elapsed distance. Go cannot rebuild a stepped pair in-process (Add
+// moves wall and monotonic together, Round(0) strips the monotonic), so the
+// step is modeled on the injected clock the way
+// TestProbeBackoffSurvivesBackwardClockStep models it: stamps off one clock,
+// the cutoff stepped an hour past the stamp's wall reading. With neither
+// stamp carrying a monotonic reading Sub and After agree, so this pins the
+// boundary the production pair crosses; the monotonic half is stdlib
+// semantics (Sub of two readings is the elapsed time a step does not move).
+func TestForgetAgedAgentSkewsUsesMonotonicOrder(t *testing.T) {
+	c := New(nil, time.Second)
+	stamped := time.Unix(1_700_000_000, 0).UTC()
+	c.agentSkews["remote"] = time.Second
+	row := agentSkewEntry{agent: "remote", skew: time.Second, at: stamped}
+	c.agentSkewOrder = []agentSkewEntry{row}
+	c.agentSkewLive["remote"] = row
+	// The horizon has not elapsed: the cutoff is a minute before the stamp,
+	// so the live row stands on either reading. A cutoff past the stamp's
+	// wall reading (the stepped-back twin: the pair the production clock
+	// reads after a forward step) retires it.
+	c.forgetAgedAgentSkews(stamped.Add(-core.AgentIDHorizon).Add(time.Minute))
+	if _, ok := c.agentSkews["remote"]; !ok {
+		t.Error("retired a live skew offset still inside the horizon")
+	}
+	c.forgetAgedAgentSkews(stamped.Add(time.Second))
+	if got, ok := c.agentSkews["remote"]; ok {
+		t.Errorf("offset survived past the horizon: %v", got)
+	}
+}
+
 // Two hosts running the same agent post under one canonical name, and each
 // carries its own clock error. Latching the first name seen would hold the
 // other host's events back by that error, dropping a working agent's tokens

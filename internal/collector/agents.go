@@ -45,9 +45,17 @@ const maxAgentSkews = core.AgentIDLedgerMax
 func (c *Collector) forgetAgedAgentSkews(cutoff time.Time) {
 	for len(c.agentSkewOrder) > 0 {
 		front := c.agentSkewOrder[0]
+		// Sub, not After: the ledger stamps and the cutoff come off the
+		// same clock, which in production carries a monotonic reading,
+		// and After compares wall readings only. A forward step would
+		// retire a live offset the horizon has not reached (the sender's
+		// next event then re-measures from a corrected-by-nothing stamp),
+		// and a backward step would hold a dead offset past the horizon;
+		// Sub is the elapsed distance on either clock. This matches
+		// core.AgentIDLedger.forget, which already made this choice.
 		if len(c.agentSkewOrder) <= maxAgentSkews &&
 			c.agentSkews[front.agent] == front.skew &&
-			front.at.After(cutoff) {
+			front.at.Sub(cutoff) > 0 {
 			return
 		}
 		c.agentSkewOrder = slices.Delete(c.agentSkewOrder, 0, 1)
