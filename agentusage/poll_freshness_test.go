@@ -649,6 +649,38 @@ func TestOneWalkServesTheWholeSuffixSet(t *testing.T) {
 	}
 }
 
+// A definition may name a non-ASCII suffix in composed form while the
+// filesystem stores the file name decomposed (macOS). Byte equality
+// misses the transcript; the composed compare must catch it, in both
+// directions, without letting an accented suffix claim a different name.
+func TestNonASCII_SuffixMatchesDecomposedFileName(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	// NFD bytes on disk, written with escapes so this file's own
+	// normalization cannot rebuild the composed spelling by accident.
+	nfdName := "sess.cafe\u0301"
+	if err := os.WriteFile(filepath.Join(dir, nfdName), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "decoy.cafeX"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := listTranscripts(dir, []string{".caf\u00e9"}, now.Add(-recencyWindow), now, true)
+	if want := filepath.Join(dir, nfdName); !slices.Contains(got, want) {
+		t.Fatalf("walk returned %v, missing the decomposed-name transcript %q", got, want)
+	}
+	// The reverse direction: a composed name under a decomposed suffix.
+	if !hasAnySuffix("sess.caf\u00e9", []string{".cafe\u0301"}) {
+		t.Error("composed name missed by decomposed suffix")
+	}
+	if hasAnySuffix("decoy.cafeX", []string{".caf\u00e9"}) {
+		t.Error("composed suffix claimed an unrelated name")
+	}
+	if !hasAnySuffix("a.jsonl", []string{".jsonl"}) || hasAnySuffix("a.jsonl", []string{".json"}) {
+		t.Error("ASCII suffix compare changed meaning")
+	}
+}
+
 // A store that stays unreadable fails its walk on every rescan, and the
 // listing cache deliberately leaves it unstamped so the next poll walks
 // again. Without a latch that is one identical audit line per rescan for

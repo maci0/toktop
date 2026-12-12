@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/text/unicode/norm"
@@ -244,7 +245,14 @@ func tofu() (ssh.HostKeyCallback, error) {
 	// run the same pass. See [CheckStore].
 	settleStore(path)
 	return func(hostname string, _ net.Addr, key ssh.PublicKey) error {
-		if strings.ContainsAny(hostname, " \t\r\n\x00") {
+		// The store line is "host key", split on ASCII space when read
+		// back, and readKnownHosts TrimSpaces the line first — which
+		// trims Unicode whitespace, not only ASCII. A hostname carrying
+		// one at an edge (a leading U+00A0) would pin, read back under a
+		// different key than the lookup computes, and silently re-pin on
+		// every contact, rotated key included. Reject every Unicode
+		// space, not only the ASCII four, so a pin means what it reads.
+		if strings.IndexFunc(hostname, unicode.IsSpace) >= 0 || strings.ContainsRune(hostname, '\x00') {
 			return fmt.Errorf("invalid hostname %q: contains whitespace or newline", hostname)
 		}
 		// The store is keyed case-insensitively, as DNS is: without this a

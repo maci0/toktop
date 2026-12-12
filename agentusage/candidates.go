@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/maci0/toktop/internal/core"
+	"golang.org/x/text/unicode/norm"
 )
 
 // DefaultPollInterval is how often a transcript is re-read, and what
@@ -305,9 +306,37 @@ func (a adapter) fileSuffixes() []string {
 
 // hasAnySuffix reports whether name carries one of suffixes, so a walk can
 // serve a whole suffix set without a walk per suffix.
+//
+// The byte compare is the whole answer for the suffixes this package
+// builds itself (".jsonl", ".jsonl.zstd"): ASCII suffixes match any
+// spelling of the name. A definition may still name a non-ASCII suffix,
+// and the name comes from the filesystem while the suffix comes from
+// agents.json, so the two spellings of one accented suffix can differ in
+// normalization form: macOS stores the file name decomposed ("sess" +
+// e + combining acute) under a suffix the definition wrote composed
+// (".café"). Byte equality then misses a transcript that is there — the
+// same macOS NFD gap dirSpellings bridges for directories. The composed
+// compare runs only for a non-ASCII suffix, so the walk over a store of
+// thousands of files keeps its byte path for every suffix in normal use.
+
+// hasNonASCII reports whether s holds a byte outside ASCII. A suffix with
+// none needs no composed compare: every spelling of a file name ends in
+// the same ASCII bytes.
+func hasNonASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return true
+		}
+	}
+	return false
+}
+
 func hasAnySuffix(name string, suffixes []string) bool {
 	for _, s := range suffixes {
 		if strings.HasSuffix(name, s) {
+			return true
+		}
+		if hasNonASCII(s) && strings.HasSuffix(norm.NFC.String(name), norm.NFC.String(s)) {
 			return true
 		}
 	}
