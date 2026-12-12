@@ -13,65 +13,7 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
-### Fixed
-
-- Since the 0.30.0 section was cut, the configuration readers now trim
-  ASCII whitespace only there too (`core.TrimASCIIWS`), like every other
-  reader: a Unicode space padding `--ingest` or `--add` is
-  refused rather than forgiven, an agent name padded with one no longer
-  aliases the built-in in `agentusage`, and a display-locale variable
-  that is empty after a codeset/modifier suffix or that this parser
-  rejects now falls through to the next variable (`LANG` and friends)
-  instead of pinning the category to the root; `C`/`POSIX` still pin it.
-  ASCII padding is unaffected. The JSON write-failure envelope now
-  reports through the caller's format, so a failed `update --check` or
-  `schema --version` write in JSON mode carries the envelope the mode
-  prescribes instead of prose; `toktop update` also settles the pinned
-  store before checking, so an update is a recovery path for a store it
-  previously left untouched. The site page gained a "Stop blinking"
-  control for the heading cursor (WCAG 2.2.2); the ingest specs now
-  document the bare `200` the Go runtime itself answers to an
-  asterisk-form `OPTIONS *` (no `Allow`, `Cache-Control` or
-  `X-Request-Id`), and the CLI Spec marks the fields a report omits in
-  the same mode nullable instead of spelling them as always present.
-
-- `make site-deploy` now flushes the deploy-record clear in both failure
-  arms (`sync_path` on `.toktop-site/`), so a crash cannot resurrect a
-  cleared marker and send the next rollback after the last deployment that
-  did land. `make check-durable-markers` pins both clears.
-- The shell scripts `toktop` sends to a remote host over ssh (the vitals
-  poll, the process sweep and the TCP-table dump) are now checked by
-  `shellcheck -s sh` and `sh -n` in the test suite, so a bashism fails a
-  build here instead of failing only on a peer whose login shell refuses
-  it. The Windows rebuild-and-reinstall steps in `docs/RECOVERY.md` now
-  spell the PowerShell copy the download install uses, where the POSIX
-  `install` line cannot replace a running `.exe`.
-- A lock put back after a rename-claim mismatch is now flushed through the
-  directory like the claim itself, so a crash cannot keep only the
-  private-name removal and lose the lock at the name every reader checks
-  while its holder still runs.
-- The pin-store recovery example now copies `known_hosts.bak` (and
-  `known_hosts.displaced` where present) to a destination outside `$HOME`
-  rather than `~/backups/`, which shares the store's failure domain.
-- The analysis gates now run what they claimed to run: Ruff's preview rules
-  are enabled so `PLR6201`, `FURB156` and `RUF105` check in `make
-  scripts-check` instead of warning and checking nothing (`PLR0914` is
-  ignored by name, measured against its cap, until `render` is split);
-  Biome also reads `site/package.json`; three lint findings that were
-  already red at the last release are fixed (Black blank line in
-  `screenshot.py`, Biome `noSecrets`/`useNumericSeparators` in the site
-  tests, `gofmt` trailing blank line), and three unused helpers plus a
-  tautological test condition staticcheck flagged are removed.
-
-### Added
-
-- `make verify-restore [ARCHIVE=path] [BACKUP_DIR=path]`: unpacks the newest
-  `toktop-store-*.tgz` (or the named archive) into a scratch directory and
-  parses `known_hosts`, `known_hosts.bak` and, when held,
-  `known_hosts.displaced`, failing on a missing, empty or truncated archive.
-  See `docs/RECOVERY.md`.
-
-## [0.30.0] - 2026-12-11
+## [0.30.0] - 2026-12-12
 
 ### Breaking
 
@@ -111,6 +53,11 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Added
 
+- `make verify-restore [ARCHIVE=path] [BACKUP_DIR=path]`: unpacks the newest
+  `toktop-store-*.tgz` (or the named archive) into a scratch directory and
+  parses `known_hosts`, `known_hosts.bak` and, when held,
+  `known_hosts.displaced`, failing on a missing, empty or truncated archive.
+  See `docs/RECOVERY.md`.
 - `make check-compile` compiles the binary and every test binary (both
   sqlite tag halves) to a throwaway file it removes on exit, installing
   nothing, so the edit loop can check a build without overwriting a running
@@ -163,6 +110,54 @@ This file starts at 0.5.0. Releases before that have no notes here; see
   the module. Binaries are unchanged.
 
 ### Fixed
+
+- The configuration readers now trim
+  ASCII whitespace only (`core.TrimASCIIWS`), like every other
+  reader: a Unicode space padding `--ingest` or `--add` is
+  refused rather than forgiven, an agent name padded with one no longer
+  aliases the built-in in `agentusage`, and a display-locale variable
+  that is empty after a codeset/modifier suffix or that this parser
+  rejects now falls through to the next variable (`LANG` and friends)
+  instead of pinning the category to the root; `C`/`POSIX` still pin it.
+  ASCII padding is unaffected. The JSON write-failure envelope now
+  reports through the caller's format, so a failed `update --check` or
+  `schema --version` write in JSON mode carries the envelope the mode
+  prescribes instead of prose; `toktop update` also settles the pinned
+  store before checking, so an update is a recovery path for a store it
+  previously left untouched. The site page gained a "Stop blinking"
+  control for the heading cursor (WCAG 2.2.2); the ingest specs now
+  document the bare `200` the Go runtime itself answers to an
+  asterisk-form `OPTIONS *` (no `Allow`, `Cache-Control` or
+  `X-Request-Id`), and the CLI Spec marks the fields a report omits in
+  the same mode nullable instead of spelling them as always present.
+
+- `make site-deploy` now flushes the deploy-record clear in both failure
+  arms (`sync_path` on `.toktop-site/`), so a crash cannot resurrect a
+  cleared marker and send the next rollback after the last deployment that
+  did land. `make check-durable-markers` pins both clears.
+- The shell scripts `toktop` sends to a remote host over ssh (the vitals
+  poll, the process sweep and the TCP-table dump) are now checked by
+  `shellcheck -s sh` and `sh -n` in the test suite, so a bashism fails a
+  build here instead of failing only on a peer whose login shell refuses
+  it. The Windows rebuild-and-reinstall steps in `docs/RECOVERY.md` now
+  spell the PowerShell copy the download install uses, where the POSIX
+  `install` line cannot replace a running `.exe`.
+- A lock put back after a rename-claim mismatch is now flushed through the
+  directory like the claim itself, so a crash cannot keep only the
+  private-name removal and lose the lock at the name every reader checks
+  while its holder still runs.
+- The pin-store recovery example now copies `known_hosts.bak` (and
+  `known_hosts.displaced` where present) to a destination outside `$HOME`
+  rather than `~/backups/`, which shares the store's failure domain.
+- The analysis gates now run what they claimed to run: Ruff's preview rules
+  are enabled so `PLR6201`, `FURB156` and `RUF105` check in `make
+  scripts-check` instead of warning and checking nothing (`PLR0914` is
+  ignored by name, measured against its cap, until `render` is split);
+  Biome also reads `site/package.json`; three lint findings that were
+  already red at the last release are fixed (Black blank line in
+  `screenshot.py`, Biome `noSecrets`/`useNumericSeparators` in the site
+  tests, `gofmt` trailing blank line), and three unused helpers plus a
+  tautological test condition staticcheck flagged are removed.
 
 - The `TERM`, `TOKTOP_COLUMNS`/`TOKTOP_LINES` and display-locale readers now trim ASCII whitespace only (`core.TrimASCIIWS`), like every other configuration reader: a Unicode space padding `TERM=dumb` no longer silently selects the plain report, and a Unicode-padded frame size is refused rather than parsed as the number beside it.
 - `make install` and the site deploy/rollback markers now flush the file and directory they renamed (`sync_path`, the Makefile twin of `core.SyncDir`) before reporting success, so a crash cannot lose the new binary or the rollback record and leave the previous state in place; `make check-durable-markers` refuses a recipe that stops flushing. `toktop update`'s bearer correlation id is exported again (`bearer.CorrelationID`), so the self-update release paths that name it compile.
