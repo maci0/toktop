@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: toktop.ai worker
-  version: "0.30.0"
+  version: "0.31.0"
   description: |
     The one-page site Worker (site/worker.js). Every path takes GET and
     HEAD; a HEAD carries the GET's status and headers, `Content-Length`
