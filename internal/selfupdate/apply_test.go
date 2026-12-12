@@ -455,6 +455,11 @@ func TestApplyConcurrentlyLeavesOneInstalledBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
+		// windows displaces the replaced binary to .old by design; the next
+		// install or same-release run clears it.
+		if runtime.GOOS == "windows" && e.Name() == filepath.Base(target)+displacedSuffix {
+			continue
+		}
 		if e.Name() != filepath.Base(target) {
 			t.Errorf("install directory holds %q beside the installed binary", e.Name())
 		}
