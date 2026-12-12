@@ -283,9 +283,9 @@ func brailleChart(vals []float64, w, h int, st chartStyle) string {
 	// exact (its tests pin rounded hex at arbitrary factors); the chart
 	// quantizes its factor to 1/256 steps and memoizes the blend, which
 	// moves a blended channel by at most one RGB step from the
-	// unquantized value. The memo is keyed by base color plus the
-	// quantized factor packed into a 7-byte hex-shaped string, and the
-	// floor is the one minGraphicContrast this caller passes.
+	// unquantized value. The memo is keyed by a fadeKey holding the base
+	// color and the quantized factor, and the floor is the one
+	// minGraphicContrast this caller passes.
 	colSides := make([][2]string, w)
 	denom := float64(max(w-1, 1))
 	for cx := range w {
@@ -294,8 +294,7 @@ func brailleChart(vals []float64, w, h int, st chartStyle) string {
 		col := st.Heat(frac)
 		if frac > 0.02 {
 			q := uint64(math.Round((0.30 + 0.70*(float64(cx)/denom)) * 256))
-			key := string(col) + "\x00" + formatHexRGB(q>>8, q&0xff, 0)
-			col = fadeMemo.load(key, func() lipgloss.Color {
+			col = fadeMemo.load(fadeKey{color: string(col), q: uint16(q)}, func() lipgloss.Color {
 				return fadeClamped(col, float64(q)/256, minGraphicContrast)
 			})
 		}
@@ -429,10 +428,45 @@ func styleSides(st lipgloss.Style) [2]string {
 // resolved to is reused rather than re-rendered.
 var sideMemo colorMemo[[2]string]
 
+// fadeKey is the fade memo's identity: base color plus the quantized
+// factor (0..256, see brailleChart). Packed as a struct it hashes without
+// building a fresh string per column per frame — the concatenated key
+// allocated once per drawn column, which the StaticFrame profile put at
+// a third of a frame's objects.
+type fadeKey struct {
+	color string
+	q     uint16
+}
+
 // fadeMemo holds brailleChart's faded colors, keyed by base color and
 // quantized factor (see brailleChart). Bounded by colorMemoCap like the
 // other memos, so a caller producing fresh keys falls back to computing.
-var fadeMemo colorMemo[lipgloss.Color]
+var fadeMemo fadeMemoType
+
+func (m *fadeMemoType) load(key fadeKey, build func() lipgloss.Color) lipgloss.Color {
+	m.mu.Lock()
+	if v, ok := m.items[key]; ok {
+		m.mu.Unlock()
+		return v
+	}
+	m.mu.Unlock()
+	v := build()
+	m.mu.Lock()
+	if m.items == nil {
+		m.items = make(map[fadeKey]lipgloss.Color, colorMemoCap)
+	}
+	if len(m.items) >= colorMemoCap {
+		clear(m.items)
+	}
+	m.items[key] = v
+	m.mu.Unlock()
+	return v
+}
+
+type fadeMemoType struct {
+	mu    sync.Mutex
+	items map[fadeKey]lipgloss.Color
+}
 
 // wrap applies a style's escape run around s. It is Style.Render for text this
 // package has already measured and knows to be a single line of cells: the

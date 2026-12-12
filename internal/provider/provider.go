@@ -629,33 +629,30 @@ func metricSeparator(line string) int {
 	return -1
 }
 
-// firstOf2 is the index of the first byte of either kind in s, or -1. The
-// nearer of the two IndexByte searches wins, and the farther search is
-// bounded to the bytes before it by slicing: left unbounded, the second
-// search swept the rest of the line -- a quoted label's value, the metric
-// name after it, everything the first search had already passed -- for an
-// answer the slice had already ruled out. The slice costs nothing: it is
-// the same backing bytes with a shorter length.
+// firstOf2 is the index of the first byte of either kind in s, or -1.
+// One pass with direct byte tests: the two-IndexByte version bounded the
+// second sweep to the first hit, but still swept the prefix up to three
+// times per hop (once per kind), and BenchmarkScrapeProm put splitMetric
+// at 71% via those sweeps over name and label bytes that cannot change
+// the phase. Label values are short, so the scalar pass beats repeated
+// memchr startups; a no-hit line costs the same single pass either way.
 func firstOf2(s string, a, b byte) int {
-	ia := strings.IndexByte(s, a)
-	if ia >= 0 {
-		s = s[:ia]
+	for i := 0; i < len(s); i++ {
+		if s[i] == a || s[i] == b {
+			return i
+		}
 	}
-	if ib := strings.IndexByte(s, b); ib >= 0 {
-		return ib
-	}
-	return ia
+	return -1
 }
 
-// firstOf3 is firstOf2 for three kinds.
+// firstOf3 is firstOf2 for three kinds, in the same single pass.
 func firstOf3(s string, a, b, c byte) int {
-	if i := firstOf2(s, a, b); i >= 0 {
-		if ic := strings.IndexByte(s[:i], c); ic >= 0 {
-			return ic
+	for i := 0; i < len(s); i++ {
+		if s[i] == a || s[i] == b || s[i] == c {
+			return i
 		}
-		return i
 	}
-	return strings.IndexByte(s, c)
+	return -1
 }
 
 func splitMetric(line string) (string, float64, bool) {
