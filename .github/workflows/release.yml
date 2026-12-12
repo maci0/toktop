@@ -88,6 +88,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      # make test builds the scripts env, and its require-uv refuses a runner
+      # without the .tool-versions uv pin; same action and pin as ci.yml.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951   # v10.4.2
+        with:
+          version-file: ".tool-versions"
 
       - name: refuse a version that is already published
         # A moved tag re-runs this job and would otherwise replace the binaries,
