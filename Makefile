@@ -3026,11 +3026,11 @@ check-durable-markers: ## fail unless site markers and make install flush their 
 	@deploy_block=$$(awk '/^site-deploy:/ { inr = 1 } /^\.PHONY: check-durable-markers/ { inr = 0 } inr && /^\t/ { print }' $(MAKEFILE_LIST)); \
 	install_block=$$(awk '/^install:/ { inr = 1 } /^uninstall:/ { inr = 0 } inr && /^\t/ { print }' $(MAKEFILE_LIST)); \
 	fail=0; \
-	printf '%s\n' "$$deploy_block" | grep -Fq 'sync_path $$(SITE_DEPLOYED) $$(SITE_STATE)' || { echo "make check-durable-markers: site deploy never flushes its record directory, so a crash can lose it and the next rollback reads the old state" >&2; fail=1; }; \
-	printf '%s\n' "$$deploy_block" | grep -Fq 'sync_path $$(SITE_ROLLED_BACK) $$(SITE_STATE)' || { echo "make check-durable-markers: site rollback never flushes the moved record, so a crash can lose it and the next run can undo the undo" >&2; fail=1; }; \
+	grep -Fq 'sync_path $$(SITE_DEPLOYED) $$(SITE_STATE)' <<<"$$deploy_block" || { echo "make check-durable-markers: site deploy never flushes its record directory, so a crash can lose it and the next rollback reads the old state" >&2; fail=1; }; \
+	grep -Fq 'sync_path $$(SITE_ROLLED_BACK) $$(SITE_STATE)' <<<"$$deploy_block" || { echo "make check-durable-markers: site rollback never flushes the moved record, so a crash can lose it and the next run can undo the undo" >&2; fail=1; }; \
 	clears=$$(printf '%s\n' "$$deploy_block" | grep -F -c 'rm -rf $$(SITE_DEPLOYED) && sync_path $$(SITE_STATE)'); \
 	if [ "$$clears" != "2" ]; then echo "make check-durable-markers: site-deploy clears its record in $$clears failure arm(s), want 2 flushed with sync_path $$(SITE_STATE); an unflushed clear can resurrect on crash and the next rollback undoes the last deployment that did land" >&2; fail=1; fi; \
-	printf '%s\n' "$$install_block" | grep -Fq 'sync_path "$$$$dest"' || { echo "make check-durable-markers: make install never flushes the installed rename, so a crash can lose a binary install reported as landed" >&2; fail=1; }; \
+	grep -Fq 'sync_path "$$$$dest"' <<<"$$install_block" || { echo "make check-durable-markers: make install never flushes the installed rename, so a crash can lose a binary install reported as landed" >&2; fail=1; }; \
 	grep -Fq 'define SYNC_PATH_FN' $(MAKEFILE_LIST) || { echo "make check-durable-markers: SYNC_PATH_FN is gone, so sync_path calls name a helper nothing defines" >&2; fail=1; }; \
 	exit $$fail
 
