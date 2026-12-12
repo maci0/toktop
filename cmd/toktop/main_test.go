@@ -3163,6 +3163,7 @@ func TestWarnBlankGitHubToken(t *testing.T) {
 // by. Drives the real binary, since the gate reads os.Stdout's fd and no
 // in-process writer can make stdout a terminal or not one.
 func TestNonTTYMessageNamesTheRunningMode(t *testing.T) {
+	t.Setenv("TERM", "xterm")
 	bin := buildToktop(t)
 	for _, tt := range []struct {
 		args []string
