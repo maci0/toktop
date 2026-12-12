@@ -248,7 +248,7 @@ func TestOpenStoreEvictsPastTheCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	openStores.Lock()
-	_, cached := openStores.byPath[paths[0]]
+	_, cached := openStores.byPath[DirKey(paths[0])]
 	openStores.Unlock()
 	if !cached {
 		t.Error("the evicted store was not re-inserted on its next open")
