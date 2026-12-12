@@ -320,10 +320,28 @@ jobs:
           end=$(date +%s)
           echo "ci.yml test job: step 'vet (sqlite)' wall-clock: $(( end - start ))s (exit $rc)"
           exit "$rc"
+      # The ubuntu-24.04 image and archive carry shellcheck 0.9.0, below the
+      # Makefile's SHELLCHECK_MIN, so the pinned upstream release is fetched
+      # and checked against its sha256 before it goes first on PATH for the
+      # check-shell and check-workflow-shell steps and the test step's
+      # `shellcheck -s sh` checks.
+      - name: install the pinned shellcheck (linux only)
+        if: runner.os == 'Linux'
+        env:
+          SHELLCHECK_VERSION: "0.10.0"
+          SHELLCHECK_SHA256: "6c881ab0698e4e6ea235245f22832860544f17ba386442fe7e9d629f8cbedf87"
+        run: |
+          archive="shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/$archive"
+          echo "$SHELLCHECK_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/shellcheck-v${SHELLCHECK_VERSION}" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/shellcheck-v${SHELLCHECK_VERSION}/shellcheck" --version
       # The completion scripts are shell code this repo prints and a user
-      # sources, and no Go analyzer reads them. shellcheck is in the ubuntu
-      # image; `make check-shell` refuses an older one rather than reporting a
-      # pass from a rule set that predates the script's own disable comment.
+      # sources, and no Go analyzer reads them. `make check-shell` refuses a
+      # shellcheck older than its floor rather than reporting a pass from a
+      # rule set that predates the script's own disable comment.
       # zsh and fish are the readers for the other two scripts, since
       # shellcheck has no mode for either, and a completion that does not parse
       # is a script the sourcing shell rejects outright. Neither is part of the
@@ -412,9 +430,10 @@ jobs:
       # tree. The version is printed before the env build, and scripts-env's
       # require-uv refuses one below the .tool-versions pin, so a setup-uv
       # default drifting off the pin fails here instead of building the
-      # env under a different uv than `make scripts-check` would use.
-      - name: install the uv .tool-versions pins (linux only; screenshot gate)
-        if: runner.os == 'Linux'
+      # env under a different uv than `make scripts-check` would use. Every
+      # OS gets it: the repogate workflow-guard tests run `make check-yaml`,
+      # which builds the scripts env on macOS and Windows too.
+      - name: install the uv .tool-versions pins
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951   # v10.4.2
         with:
           version-file: ".tool-versions"
