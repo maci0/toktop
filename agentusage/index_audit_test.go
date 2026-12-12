@@ -114,14 +114,10 @@ func TestUnreadableKimiStateIsReported(t *testing.T) {
 func TestUnreadableKimiStoreIsReported(t *testing.T) {
 	testIndexReset(t)
 	lines := captureAudit(t)
-	// A file where the store directory belongs fails ReadDir for a reason
-	// other than absence. The file is the store path itself: a path under a
-	// file reads as absent on windows.
-	blocker := filepath.Join(t.TempDir(), "blocker")
-	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	store := blocker
+	// A store path ReadDir refuses for a reason other than absence. A NUL in
+	// the name fails with EINVAL on every OS; a file in the store's place
+	// does not fail the same way on each.
+	store := filepath.Join(t.TempDir(), "store\x00")
 	if got := kimiStoreDirs(store, time.Now()); got != nil {
 		t.Fatalf("unreadable store listed %v", got)
 	}
