@@ -22,6 +22,7 @@ func TestWalkFailureFoldsSlugSpelledHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir reads this one on Windows
 	store := filepath.Join(home, ".cursor", "projects", pathSlug(filepath.Join(home, "Desktop", "vllm")), "agent-transcripts")
 	lines := captureAudit(t)
 
@@ -51,6 +52,7 @@ func TestRedactStorePathFoldsCaseSpelledSlug(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir reads this one on Windows
 
 	// The spelling the process carried, one directory under the same home.
 	started := filepath.Join(filepath.Dir(home), "dev", "Desktop", "vllm")
@@ -74,6 +76,7 @@ func TestRedactStorePathFoldsDecomposedSlug(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir reads this one on Windows
 
 	started := filepath.Join(base, norm.NFD.String("jose\u0301"), "Desktop")
 	got := redactStorePath("read " + pathSlug(started) + "/chat.jsonl: permission denied")
