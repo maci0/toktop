@@ -383,6 +383,25 @@ jobs:
         # Makefile GOVULNCHECK is the only version string; `go run @version`
         # so PATH does not have to carry a go-install.
         run: make govulncheck
+      # setup-uv installs the uv .tool-versions pins, the same action and
+      # configuration the scripts job below uses, rather than taking the
+      # runner image's uv: the image build is a floating input to the
+      # screenshot gate, so an image roll could change the venv it builds
+      # (or drop uv and fail this leg outright) with no change in this
+      # tree. The version is printed before the env build, and scripts-env's
+      # require-uv refuses one below the .tool-versions pin, so a setup-uv
+      # default drifting off the pin fails here instead of building the
+      # env under a different uv than `make scripts-check` would use. Every
+      # OS gets it: the repogate workflow-guard tests run `make check-yaml`,
+      # which builds the scripts env on macOS and Windows too.
+      - name: install the uv .tool-versions pins
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951   # v10.4.2
+        with:
+          version-file: ".tool-versions"
+          enable-cache: true
+          cache-dependency-glob: |
+            scripts/requirements.txt
+            scripts/requirements-dev.txt
       # Each long step prints its wall-clock seconds, so a slow step is
       # visible in the kept log without re-running anything: before this the
       # gate recorded no start/end for these steps, so a step that grew had
@@ -421,26 +440,6 @@ jobs:
       # here costs the test legs a venv install and buys the only run of
       # those tests CI ever does. Linux only, like the other single-platform
       # legs: the renderer is the same bytes from the same source.
-      #
-      # setup-uv installs the uv .tool-versions pins, the same action and
-      # configuration the scripts job below uses, rather than taking the
-      # runner image's uv: the image build is a floating input to the
-      # screenshot gate, so an image roll could change the venv it builds
-      # (or drop uv and fail this leg outright) with no change in this
-      # tree. The version is printed before the env build, and scripts-env's
-      # require-uv refuses one below the .tool-versions pin, so a setup-uv
-      # default drifting off the pin fails here instead of building the
-      # env under a different uv than `make scripts-check` would use. Every
-      # OS gets it: the repogate workflow-guard tests run `make check-yaml`,
-      # which builds the scripts env on macOS and Windows too.
-      - name: install the uv .tool-versions pins
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951   # v10.4.2
-        with:
-          version-file: ".tool-versions"
-          enable-cache: true
-          cache-dependency-glob: |
-            scripts/requirements.txt
-            scripts/requirements-dev.txt
       - name: build the scripts env for the screenshot gate (linux only)
         if: runner.os == 'Linux'
         run: |
