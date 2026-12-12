@@ -133,9 +133,9 @@ jobs:
           echo "ci.yml test job: every linux-only step is skipped on this $RUNNER_OS leg and runs on the ubuntu-24.04 leg over the same bytes:"
           echo "  gofmt -s, go mod tidy -diff, check-ci-tags, check-test-flags, check-benchmark-modes, check-ci-env, check-ci-platforms, check-silent-skips,"
           echo "  check-install-prefix, check-install-set, check-orphan-tags, check-help-docs, check-site-records, check-site-rollback-states, check-site-tools, check-durable-markers,"
-          echo "  check-changelog-structure, check-changelog-covers, check-shell, check-workflow-shell, govulncheck,"
+          echo "  check-changelog-structure, check-changelog-covers, analyze-the-completion-scripts (check-shell with its zsh/fish install), check-workflow-shell, govulncheck,"
           echo "  the screenshot gate (uv pins, scripts-env, TestScreenshot) and test-asan"
-          echo "  this leg's pass does not include them; it still runs staticcheck, vet and both race test halves for its own platform"
+          echo "  this leg's pass does not include them; it still runs staticcheck, vet, both race test halves and the allocation budgets for its own platform"
           echo "  (the checkout is widened above on every leg, so the repogate history tests run here too; a shallow refusal is a failure, not a skip)"
       - name: gofmt -s (linux only; formatting is platform-independent)
         if: runner.os == 'Linux'
@@ -294,12 +294,32 @@ jobs:
       # directive; `go tool` runs that pin without a second version string.
       - name: staticcheck
         run: |
+          start=$(date +%s)
           go tool staticcheck -tags timetzdata ./...
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml test job: step 'staticcheck' wall-clock: $(( end - start ))s (exit $rc)"
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+          start=$(date +%s)
           go tool staticcheck -tags "sqlite timetzdata" ./agentusage/... ./internal/agentwatch/...
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml test job: step 'staticcheck (sqlite)' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
       - name: vet
         run: |
+          start=$(date +%s)
           go vet -mod=readonly -tests=true -tags timetzdata ./...
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml test job: step 'vet' wall-clock: $(( end - start ))s (exit $rc)"
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+          start=$(date +%s)
           go vet -mod=readonly -tests=true -tags "sqlite timetzdata" ./agentusage/... ./internal/agentwatch/...
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml test job: step 'vet (sqlite)' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
       # The completion scripts are shell code this repo prints and a user
       # sources, and no Go analyzer reads them. shellcheck is in the ubuntu
       # image; `make check-shell` refuses an older one rather than reporting a
@@ -325,7 +345,12 @@ jobs:
           zsh --version
           fish --version
           dpkg-query -W -f='${binary:Package} ${Version}\n' zsh fish
+          start=$(date +%s)
           make check-shell
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml test job: step 'analyze the completion scripts (check-shell)' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
       # The other shell in the tree: the bash this file's own run: blocks are
       # written in. yamllint parses the document and no other analyzer reads
       # the scripts inside it, so an unquoted variable in a step here used to
@@ -340,10 +365,10 @@ jobs:
         # Makefile GOVULNCHECK is the only version string; `go run @version`
         # so PATH does not have to carry a go-install.
         run: make govulncheck
-      # Each long test step prints its wall-clock seconds, so a slow step is
+      # Each long step prints its wall-clock seconds, so a slow step is
       # visible in the kept log without re-running anything: before this the
-      # gate recorded no start/end for any step, so a step that grew had
-      # nothing to be compared against. The timer only prints; the test's
+      # gate recorded no start/end for these steps, so a step that grew had
+      # nothing to be compared against. The timer only prints; the step's
       # exit status is the verdict. `end` is read on its own line so the
       # echo does not mask a failing `date`.
       - name: test
@@ -493,12 +518,15 @@ jobs:
       # without this step the job pays a registry download plus an install
       # on every run for bytes the lockfile already pins exactly, and a
       # registry outage fails a job that changed nothing. The key names
-      # the lockfile and manifest, so a biome bump misses and re-downloads
-      # cleanly rather than linting with the previous release's binary.
+      # the lockfile, manifest and bun version, so a biome or bun bump
+      # misses and re-downloads cleanly rather than linting with the
+      # previous release's binary installed by another bun: the lockfile
+      # and manifest pin the biome tree, and the bun that fetched it into
+      # the cache is part of what the cache holds.
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
         with:
           path: ~/.bun/install/cache
-          key: biome-${{ hashFiles('site/bun.lock', 'site/package.json') }}-${{ runner.os }}
+          key: biome-${{ hashFiles('site/bun.lock', 'site/package.json', '.bun-version') }}-${{ runner.os }}
           restore-keys: |
             biome-
       # The wrangler pin and the deploy command the docs name have to move
@@ -506,10 +534,34 @@ jobs:
       # stops naming the pin merges and then fails the next `make site-deploy`.
       # First in the job: two greps, and it is the only gate here that needs
       # nothing from the network, so a pin that drifted from the docs fails in
-      # seconds instead of after the biome download and the test run.
-      - run: make check-wrangler-doc
-      - run: make site-lint
-      - run: make site-check
+      # seconds instead of after the biome download and the test run. The
+      # timer only prints; the step's exit status is the verdict, and
+      # `end` is read on its own line so the echo does not mask a failing
+      # `date` -- the same shape the test job's long steps carry.
+      - name: the wrangler pin matches the docs
+        run: |
+          start=$(date +%s)
+          make check-wrangler-doc
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml site job: step 'check-wrangler-doc' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
+      - name: biome check (make site-lint)
+        run: |
+          start=$(date +%s)
+          make site-lint
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml site job: step 'site-lint' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
+      - name: site worker tests (make site-check)
+        run: |
+          start=$(date +%s)
+          make site-check
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml site job: step 'site-check' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
 
   scripts:
     runs-on: ubuntu-24.04
@@ -533,11 +585,23 @@ jobs:
         # The Makefile's own guard for the one file in this repo no other
         # analyzer reads, and the pin lives in scripts/requirements-dev.txt
         # with the rest of this job's tools.
-        run: make check-yaml
+        run: |
+          start=$(date +%s)
+          make check-yaml
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml scripts job: step 'check-yaml' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
       - name: format, lint and type-check the screenshot script
         # Pins live in scripts/requirements-dev.txt so local `make scripts-check`
         # and CI cannot run different black/ruff/ty versions.
-        run: make scripts-check
+        run: |
+          start=$(date +%s)
+          make scripts-check
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml scripts job: step 'scripts-check' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
 
   # The Makefile promises byte-identical artifacts from identical source. Two
   # builds of each shipped platform, from different absolute source paths and
@@ -558,7 +622,14 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - run: make repro-check-pair
+      - name: reproducibility pair (make repro-check-pair)
+        run: |
+          start=$(date +%s)
+          make repro-check-pair
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml repro job: step 'repro-check-pair' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
 
   build:
     strategy:
@@ -590,11 +661,35 @@ jobs:
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
+        # The platform reaches the timers through GOOS/GOARCH, not a
+        # ${{ }} interpolation in the run block: check-workflow-shell
+        # shellchecks the block text the runner expands, and `${{`
+        # reads as a parameter expansion shellcheck refuses.
         run: |
+          start=$(date +%s)
           go vet -mod=readonly -tests=true -tags timetzdata ./...
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml build job ($GOOS/$GOARCH): step 'vet' wall-clock: $(( end - start ))s (exit $rc)"
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+          start=$(date +%s)
           go vet -mod=readonly -tests=true -tags "sqlite timetzdata" ./agentusage/... ./internal/agentwatch/...
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml build job ($GOOS/$GOARCH): step 'vet (sqlite)' wall-clock: $(( end - start ))s (exit $rc)"
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+          start=$(date +%s)
           staticcheck -tags timetzdata ./...
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml build job ($GOOS/$GOARCH): step 'staticcheck' wall-clock: $(( end - start ))s (exit $rc)"
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+          start=$(date +%s)
           staticcheck -tags "sqlite timetzdata" ./agentusage/... ./internal/agentwatch/...
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml build job ($GOOS/$GOARCH): step 'staticcheck (sqlite)' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
       - name: compile ${{ matrix.goos }}/${{ matrix.goarch }}
         env:
           GOOS: ${{ matrix.goos }}
@@ -602,9 +697,21 @@ jobs:
         # Same flags as `make build` (GO_BUILDFLAGS, ldflags, CGO off). TAGS=
         # is the no-driver half of the sqlite gate; the next step is the
         # released default. BINARY=/dev/null is a compile check, not an artifact.
-        run: make build TAGS= BINARY=/dev/null
+        run: |
+          start=$(date +%s)
+          make build TAGS= BINARY=/dev/null
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml build job ($GOOS/$GOARCH): step 'compile (no-driver half)' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
       - name: compile ${{ matrix.goos }}/${{ matrix.goarch }} with sqlite
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-        run: make build BINARY=/dev/null
+        run: |
+          start=$(date +%s)
+          make build BINARY=/dev/null
+          rc=$?
+          end=$(date +%s)
+          echo "ci.yml build job ($GOOS/$GOARCH): step 'compile (sqlite)' wall-clock: $(( end - start ))s (exit $rc)"
+          exit "$rc"
