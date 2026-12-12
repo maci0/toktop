@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -210,6 +211,9 @@ func TestIncompleteWalkSpareIsAVerdictTheLastListingHeld(t *testing.T) {
 // merely vanished between the walk and the stat is the ordinary race of a
 // session rotating, and is not one.
 func TestWalkTranscriptsReportsAnUnreadableSubtree(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("windows has no POSIX permission bits: chmod only sets the read-only attribute")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("running as root, which reads a 0-mode directory")
 	}

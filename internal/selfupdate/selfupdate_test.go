@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -432,6 +433,9 @@ func TestTrustedReleaseURL(t *testing.T) {
 // deliberately narrow (0700, a private build on a shared host) came back
 // world-executable under a hardcoded 0755, and nothing in the output said so.
 func TestInstallModeCarriesTheInstalledModeForward(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("windows has no POSIX permission bits: chmod only sets the read-only attribute")
+	}
 	for _, perm := range []fs.FileMode{0o700, 0o750, 0o755} {
 		dir := t.TempDir()
 		self := filepath.Join(dir, "toktop")

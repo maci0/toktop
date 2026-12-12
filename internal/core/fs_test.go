@@ -168,6 +168,9 @@ func TestSweepStaleTempsOnMissingDir(t *testing.T) {
 // the real file, and dropping the refusal leaves them with a directory
 // holding one and no line saying which.
 func TestSweepStaleTempsReportsAnUnremovableLeftover(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("windows has no POSIX permission bits: chmod only sets the read-only attribute")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root unlinks a file in a directory it cannot write to")
 	}

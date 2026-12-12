@@ -6,6 +6,7 @@ package core
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,9 @@ import (
 // the sweep cannot read at all fails at ReadDir instead, which is the branch
 // that deliberately reports nothing. So this test runs unprivileged.
 func TestSweepStaleTempsReportsARefusal(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("windows has no POSIX permission bits: chmod only sets the read-only attribute")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root unlinks a file out of a directory the mode says it cannot")
 	}
