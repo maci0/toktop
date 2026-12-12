@@ -17,7 +17,8 @@ import (
 // one execution did: rates already holds its EMA on a zero-length
 // interval, so the push must not append a second point for it either.
 func TestEmitReplayAtSameInstantCountsOnce(t *testing.T) {
-	t.Parallel()
+	// Not parallel: SetNow replaces the process-global sysmon, gpu, provider
+	// and probe clocks, which a sibling test's sampler goroutines read.
 	m := &provider.Metrics{OutTotal: 100, Models: []core.ModelInfo{{Name: "m"}}}
 	ch := make(chan core.Snapshot, 2)
 	now := time.Unix(1_700_000_000, 0).UTC()

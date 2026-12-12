@@ -15,7 +15,8 @@ import (
 // recorded, and counted, twice. feedState/postStream helpers live in
 // ingest_replay_test.go (same package).
 func TestIdemReplayWithoutKeyCountsOnce(t *testing.T) {
-	t.Parallel()
+	// Not parallel: SetNow replaces the process-global sysmon, gpu, provider
+	// and probe clocks, which a sibling test's sampler goroutines read.
 	now := time.Unix(1_700_000_000, 0).UTC()
 	c := New(nil, time.Second)
 	c.SetNow(func() time.Time { return now })
@@ -56,7 +57,8 @@ func TestIdemReplayWithoutKeyCountsOnce(t *testing.T) {
 // documented cost of a content-derived key; a sender that needs them
 // distinguished carries an id.
 func TestUnstampedDirectReplayCountsOnce(t *testing.T) {
-	t.Parallel()
+	// Not parallel: SetNow replaces the process-global sysmon, gpu, provider
+	// and probe clocks, which a sibling test's sampler goroutines read.
 	now := time.Unix(1_700_000_000, 0).UTC()
 	clock := now
 	c := New(nil, time.Second)
