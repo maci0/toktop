@@ -57,7 +57,9 @@ func parseDarwinProcesses(out string) []raw {
 		// matcher reads, and the engine would vanish from the sweep —
 		// the same split splitASCIISpace refuses in agentusage's own
 		// darwin ps parser.
-		fields := core.SplitASCIIWS(line)
+		// argv bytes are whatever exec was handed; names are shown and
+		// matched as text, so invalid UTF-8 is replaced rather than passed on.
+		fields := core.SplitASCIIWS(strings.ToValidUTF8(line, "�"))
 		if len(fields) < 4 {
 			continue
 		}
