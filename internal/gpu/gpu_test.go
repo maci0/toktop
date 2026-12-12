@@ -306,6 +306,8 @@ func TestVendorOrdering(t *testing.T) {
 
 func TestLookupRetriesExpiredMisses(t *testing.T) {
 	name := "toktop-missing-gpu-tool"
+	// lookup absolutizes, so the fake must be absolute on every OS.
+	later := filepath.Join(t.TempDir(), name)
 	tools.Delete(name)
 	orig := lookPath
 	t.Cleanup(func() {
@@ -319,7 +321,7 @@ func TestLookupRetriesExpiredMisses(t *testing.T) {
 		if n == 1 {
 			return "", exec.ErrNotFound
 		}
-		return "/opt/bin/" + name, nil
+		return later, nil
 	}
 
 	if _, ok := lookup(name); ok {
@@ -339,7 +341,7 @@ func TestLookupRetriesExpiredMisses(t *testing.T) {
 	v.(*toolInfo).at = time.Now().Add(-toolRetry - time.Second)
 
 	path, ok := lookup(name)
-	if !ok || path != "/opt/bin/"+name {
+	if !ok || path != later {
 		t.Fatalf("expired miss = %q, %v; want the tool that appeared later", path, ok)
 	}
 	if n != 2 {
@@ -347,7 +349,7 @@ func TestLookupRetriesExpiredMisses(t *testing.T) {
 	}
 
 	path, ok = lookup(name)
-	if !ok || path != "/opt/bin/"+name || n != 2 {
+	if !ok || path != later || n != 2 {
 		t.Fatalf("hit was re-probed: path=%q ok=%v calls=%d", path, ok, n)
 	}
 }
@@ -358,6 +360,8 @@ func TestLookupRetriesExpiredMisses(t *testing.T) {
 // re-resolved once the hit window passes.
 func TestLookupRetriesExpiredHit(t *testing.T) {
 	name := "toktop-moving-gpu-tool"
+	// lookup absolutizes, so the fakes must be absolute on every OS.
+	older, newer := filepath.Join(t.TempDir(), "old", name), filepath.Join(t.TempDir(), "new", name)
 	tools.Delete(name)
 	orig := lookPath
 	t.Cleanup(func() {
@@ -369,15 +373,15 @@ func TestLookupRetriesExpiredHit(t *testing.T) {
 	lookPath = func(string) (string, error) {
 		n++
 		if n == 1 {
-			return "/opt/old/" + name, nil
+			return older, nil
 		}
-		return "/opt/new/" + name, nil
+		return newer, nil
 	}
 
-	if path, ok := lookup(name); !ok || path != "/opt/old/"+name {
+	if path, ok := lookup(name); !ok || path != older {
 		t.Fatalf("first lookup = %q, %v; want the original path", path, ok)
 	}
-	if path, ok := lookup(name); !ok || path != "/opt/old/"+name || n != 1 {
+	if path, ok := lookup(name); !ok || path != older || n != 1 {
 		t.Fatalf("hit inside the window = %q, %v; calls=%d", path, ok, n)
 	}
 
@@ -388,7 +392,7 @@ func TestLookupRetriesExpiredHit(t *testing.T) {
 	v.(*toolInfo).at = time.Now().Add(-toolHitTTL - time.Second)
 
 	path, ok := lookup(name)
-	if !ok || path != "/opt/new/"+name {
+	if !ok || path != newer {
 		t.Fatalf("expired hit = %q, %v; want the relocated tool", path, ok)
 	}
 	if n != 2 {
