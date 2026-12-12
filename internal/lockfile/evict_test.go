@@ -24,8 +24,15 @@ func TestInProcessTableEvictsIdlePaths(t *testing.T) {
 		release()
 		release() // a second release is a no-op, not a double decrement
 	}
+	// Count only this test's paths: the table is package-global, and another
+	// test's lock still settling under -shuffle is not an idle entry of ours.
+	n := 0
 	inProcessLocksMu.Lock()
-	n := len(inProcessLocks)
+	for _, p := range paths {
+		if _, ok := inProcessLocks[p]; ok {
+			n++
+		}
+	}
 	inProcessLocksMu.Unlock()
 	if n != 0 {
 		t.Fatalf("in-process table holds %d idle entries after every release, want 0", n)
