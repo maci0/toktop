@@ -198,16 +198,34 @@ GO_HAS_TOOLCHAIN := $(shell $(GO) env GOVERSION 2>/dev/null)
 ifeq ($(GO_HAS_TOOLCHAIN),)
 # An empty GOVERSION here is one of two states: no go on PATH at all, or a go
 # that dies switching to the pin (offline, unwritable module cache, dead
-# GOPROXY) before it can answer. Both print their cause to stderr, which the
-# probe above discards, so tell them apart here and name the pin the fetch
-# died on. The prereqs recipe re-asks; it must not claim "not on PATH" for the
-# second state, which was this probe passing silently and prereqs then blaming
-# a missing binary on a machine that has one.
+# GOPROXY) before it can answer. Tell them apart here and name the missing
+# toolchain or the pin the fetch died on, rather than reproducing the shell's
+# "go: not found" at parse and again in every recipe. help and prereqs are the
+# two targets that work without the compiler: help lists tasks, prereqs is
+# the named diagnostic that reports the gap beside the other tools. Every
+# other target stops here with the install named. The prereqs recipe re-asks;
+# it must not claim "not on PATH" for the second state, which was this probe
+# passing silently and prereqs then blaming a missing binary on a machine
+# that has one.
 GO_HOST_PRESENT := $(shell command -v $(GO) 2>/dev/null)
+# The two targets that run without a working compiler: help lists tasks,
+# prereqs is the named diagnostic. Parse must not $(error) them away for a
+# missing or unfetchable toolchain, or the contributor who needs the
+# diagnostic cannot reach it.
+GO_EXEMPT := $(filter-out help prereqs,$(MAKECMDGOALS))
+ifeq ($(GO_HOST_PRESENT),)
+ifeq ($(GO_EXEMPT),)
+else ifeq ($(MAKECMDGOALS),)
+else
+$(error make: go is not on PATH; install Go $(GO_VERSION) (the version go.mod pins; see CONTRIBUTING.md 'Prerequisites'), or run 'make help' / 'make prereqs')
+endif
+else
 GO_FETCH_TOOLCHAIN := $(shell $(GO) version 2>&1 >/dev/null)
-ifneq ($(GO_HOST_PRESENT),)
 ifneq ($(GO_FETCH_TOOLCHAIN),)
+ifeq ($(GO_EXEMPT),)
+else
 $(error make: go.mod pins $(GOTOOLCHAIN), which GOTOOLCHAIN selects, and the host go on PATH cannot fetch it: $(GO_FETCH_TOOLCHAIN) Install that toolchain, or point GOPROXY at a module proxy this machine can reach)
+endif
 endif
 endif
 endif
@@ -215,7 +233,10 @@ ifneq ($(GO_HAS_TOOLCHAIN),$(GOTOOLCHAIN))
 ifneq ($(GO_HAS_TOOLCHAIN),)
 GO_FETCH_TOOLCHAIN := $(shell $(GO) version 2>&1 >/dev/null)
 ifneq ($(GO_FETCH_TOOLCHAIN),)
+ifeq ($(GO_EXEMPT),)
+else
 $(error make: go.mod pins $(GOTOOLCHAIN), which GOTOOLCHAIN selects, and the host go ($(GO_HAS_TOOLCHAIN)) cannot fetch it: $(GO_FETCH_TOOLCHAIN) Install that toolchain, or point GOPROXY at a module proxy this machine can reach)
+endif
 endif
 endif
 endif
