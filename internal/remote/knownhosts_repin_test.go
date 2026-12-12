@@ -3,6 +3,7 @@ package remote
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -77,7 +78,10 @@ func TestDeletingTheStoreWarnsWhenACopyStillHoldsItsPins(t *testing.T) {
 	if !strings.Contains(warns[0], backupSuffix) {
 		t.Errorf("deletion line does not name the copy that still holds the pins: %q", warns[0])
 	}
-	if !strings.Contains(warns[0], core.RedactHome(restoreCommand(backupPath(path), path))) {
+	// The text handler writes the value quoted, so backslashes (windows paths)
+	// arrive escaped; match the quoted spelling minus its outer quotes.
+	want := strconv.Quote(core.RedactHome(restoreCommand(backupPath(path), path)))
+	if !strings.Contains(warns[0], want[1:len(want)-1]) {
 		t.Errorf("deletion line does not carry the command that restores the store: %q", warns[0])
 	}
 	if strings.Contains(warns[0], dir) {
