@@ -1652,7 +1652,13 @@ func TestRunFoldsHomeOutOfEngineError(t *testing.T) {
 	t.Setenv("home", home)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/x-ndjson")
-		fmt.Fprintf(w, `{"error":"model not found: %s/models/m.gguf"}`+"\n", home)
+		// Encoded, not spliced: a windows home's backslashes are JSON escapes.
+		body, err := json.Marshal(map[string]string{"error": "model not found: " + filepath.Join(home, "models", "m.gguf")})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		fmt.Fprintf(w, "%s\n", body)
 	}))
 	defer srv.Close()
 
