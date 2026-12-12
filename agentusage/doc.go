@@ -13,7 +13,9 @@
 // An agent is read one of two ways. Transcript agents (agy, claude,
 // clanker, codex, copilot, cursor-agent, dsh, gemini, grok, kimi, microagent,
 // qwen) appear in the adapters table, each naming where its logs live under a
-// working directory and how one line becomes a Sample.
+// working directory and how one line becomes a Sample. The pi family (feynman,
+// omp, pi, prime-agent) is read the same transcript way from built-in
+// definitions rather than adapters.
 // RegisterSpec adds one this package does not ship with, and LoadDefinitions
 // reads the same declaration from a JSON file, DefinitionsPath being the
 // default location. Definitions is that file as a Go value, so a program

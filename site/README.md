@@ -172,9 +172,9 @@ do.
 The page carries an ETag derived from its own bytes: reloads and visits
 past the five-minute freshness window answer with an empty 304 instead of
 resending the body, and `stale-while-revalidate` lets returning browsers paint
-from their copy while that check runs. That window is an hour, the one the
-captures use, and it is how long a returning browser can paint a page from
-before the deploy that replaced it. The validator is weak (`W/`) because
+from their copy while that check runs. The revalidate window is an hour, the
+one the captures use, and it is how long a returning browser can paint a page
+from before the deploy that replaced it. The validator is weak (`W/`) because
 the page ships in several encodings under one URL, which one strong tag may
 not span.
 

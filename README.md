@@ -793,28 +793,44 @@ technology:
 
   ```
   $ toktop --demo --once --plain
-  toktop v0.29.0
+  [demo seed 42] toktop v0.30.0
 
-  5/5 engines up · out 1.5k tok/s · in 10k tok/s · 2 agents · session 24s
+  5/5 engines up · out 2.4k tok/s · in 9.8k tok/s · session 1s
 
   THROUGHPUT
-  peak 1.9k tok/s out, 10k tok/s in, over the last 24s
+  peak 2.4k tok/s out, 9.8k tok/s in, over the last 1s
 
   ENGINES
+  up   ollama (ollama)
+         llama3.1:8b-instruct-q4_K_M
+         out 114 tok/s · in 416 tok/s · kv cache 14% · running 2 · waiting 3 · ttft 104ms
   up   vllm-a100 (vllm)
          Qwen/Qwen2.5-32B-Instruct-AWQ
-         out 155 tok/s · in 662 tok/s · kv cache 68% · running 2 · waiting 0 · ttft 115ms
+         out 636 tok/s · in 2.6k tok/s · kv cache 22% · running 4 · waiting 5 · ttft 155ms
+  up   sglang-h200 (sglang)
+         deepseek-ai/DeepSeek-R1-Distill-Llama-70B-FP8
+         out 835 tok/s · in 3.5k tok/s · kv cache 22% · running 5 · waiting 0 · ttft 147ms
+  up   trt-llm (trt-llm)
+         meta-llama/Llama-3.3-70B-Instruct-engine
+         out 663 tok/s · in 2.7k tok/s · kv cache 12% · running 2 · waiting 2 · ttft 94ms
+  up   mlx-studio (mlx)
+         mlx-community/Qwen2.5-Coder-14B-4bit
+         out 145 tok/s · in 574 tok/s · kv cache 3% · running 2 · waiting 5 · ttft 151ms
 
   SYSTEM
-  memory 64% (248G/384G) · swap 17% · load 5.06
-  gpu nv0 A100-SXM4-80GB 82° critical 69% util vram 57G/80G 397W
+  memory 51% (198G/384G) · swap 14% · load 1.62 1.38 1.13
+  gpu nv0 A100-SXM4-80GB 64° high 64% util vram 40G/80G 297W
+  gpu nv1 H200-SXM-141GB 64° high 64% util vram 102G/141G 297W
+  gpu amd0 MI210 70° high 38% util vram 37G/64G 201W
+  Simulated EPYC 9754 (demo)
+  temp package 59°
+  temp nvme0 41°
 
   PROBES
-  ok meta-llama/Llama-3.3-70B-Instruct-engine ttft 113ms 135 tok/s
+  none yet: quit, re-run with --probe N
 
   AGENT FEED
-  ops-agent 293 tok/s · research-agent 247 tok/s
-  03:29:23 note ops-agent model Qwen/Qwen2.5-32B-Instruct-AWQ prompt 9.2k output 783 note browser(search docs)
+  no agent activity yet: POST events to http://127.0.0.1:8420/v1/events
   ```
 
 - **The chart is named, not just drawn** - the braille plots are the one

@@ -155,7 +155,7 @@ A file built for `!windows` carries `_notwindows.go`, spelling its tag the way
 that spelling, pairing with `userdatadir_windows.go` on `windows && sqlite`).
 `_unix.go` is reserved for Go's `unix` constraint, the POSIX platforms:
 `internal/core/procattr_unix.go` is the one file that uses it, pairing with
-`procattr_other.go` on `!unix`. Calling a `!windows` file `_unix.go` claimed
+`procattr_other.go` on `!unix && !windows`. Calling a `!windows` file `_unix.go` claimed
 the stricter tag for a looser one — the two read opposite on every platform
 that is in neither set. A file whose tag names a subset of the POSIX
 platforms takes no suffix, because a suffix would claim more than the tag
@@ -186,11 +186,16 @@ and are not variants of one another.
 top to bottom (`main()` is the `os.Exit` around it, split out so the exit
 skips the defers):
 
-1. Ignore `SIGPIPE`, take a subcommand before flag parsing, parse and validate
-   the flags, parse `--origin`, hand `logcfg.Logger()` to `agentusage`.
+1. Ignore `SIGPIPE`, peel leading output flags, take a subcommand before flag
+   parsing, parse and validate the flags, parse `--origin`, hand
+   `logcfg.Logger()` to `agentusage` and install it as the default `slog`
+   logger, then validate the frame-size overrides for a `--once` run that
+   draws a frame.
 2. Parse the ssh targets, validate the `--ssh-key` flag, open opencode's
-   database if it was asked for, warn about flags and environment variables
-   this run will not read, then resolve `--ssh-key` to a real path.
+   database if `--agents` was asked for and `--opencode-db` was not disabled
+   (the explicit-flag warning fires only when the flag was passed), warn about
+   flags and environment variables this run will not read, then resolve
+   `--ssh-key` to a real path.
 3. Pick a data source: `demo.NewSource` under `--demo`, otherwise
    `attachEngines` followed by `collector.New`. Either way a `chan
    core.Snapshot` and a `core.AgentRecorder` come out, and every later step is
