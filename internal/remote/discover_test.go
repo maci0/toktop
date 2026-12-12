@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"os"
 	"os/exec"
 	"reflect"
 	"slices"
@@ -216,6 +217,11 @@ func TestParseProcScanDropsPartialCharacter(t *testing.T) {
 func TestNetTCPScriptMarksAnUnreadableProcNetTCP(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("sh unavailable")
+	}
+	// The script targets Linux peers; run locally it needs this host's procfs
+	// to tell an unreadable table from a missing one.
+	if _, err := os.Stat("/proc/net/tcp"); err != nil {
+		t.Skipf("no local /proc/net/tcp to sweep (Linux procfs only): %v", err)
 	}
 	run := func(tcp, tcp6 string) string {
 		t.Helper()
