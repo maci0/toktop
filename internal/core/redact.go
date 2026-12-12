@@ -47,30 +47,32 @@ func RedactHome(msg string) string {
 	// a message can carry either: a user-supplied argument, an ssh target, or
 	// a tool built for another platform all spell it with '/'. Matching only
 	// the platform separator leaves the account name in the message, so the
-	// other spelling is folded with its own separator. On the platforms that
-	// have one separator this is the home itself.
+	// other spelling is folded too. Either spelling may be followed by either
+	// separator ("C:\Users\me/.config", the shape home+"/..." builds), so
+	// both are tried after each. On the platforms that have one separator
+	// this is the home itself, followed by that separator.
 	spellings := []string{home}
+	seps := []string{string(filepath.Separator)}
 	if slash := filepath.ToSlash(home); slash != home {
 		spellings = append(spellings, slash)
+		seps = append(seps, "/")
 	}
 	bare := make([]string, 0, len(spellings))
-	for i, spelling := range spellings {
-		sep := string(filepath.Separator)
-		if i > 0 {
-			sep = "/"
-		}
-		from, to := spelling+sep, "~"+sep
-		if folded {
-			// The file systems behind the folding platforms also look names
-			// up normalization-insensitively, so the comparison has to be made
-			// there too: a home directory macOS stored decomposed ("réne" as
-			// "e" plus U+0301) is the same account as the composed spelling a
-			// process carries, and comparing bytes leaves the account name in
-			// the message.
-			msg, from = normalizeSpelling(msg), normalizeSpelling(from)
-			msg = replaceFold(msg, from, to)
-		} else {
-			msg = strings.ReplaceAll(msg, from, to)
+	for _, spelling := range spellings {
+		for _, sep := range seps {
+			from, to := spelling+sep, "~"+sep
+			if folded {
+				// The file systems behind the folding platforms also look
+				// names up normalization-insensitively, so the comparison has
+				// to be made there too: a home directory macOS stored
+				// decomposed ("réne" as "e" plus U+0301) is the same account as
+				// the composed spelling a process carries, and comparing bytes
+				// leaves the account name in the message.
+				msg, from = normalizeSpelling(msg), normalizeSpelling(from)
+				msg = replaceFold(msg, from, to)
+			} else {
+				msg = strings.ReplaceAll(msg, from, to)
+			}
 		}
 		bare = append(bare, normalizeSpelling(spelling))
 	}

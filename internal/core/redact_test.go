@@ -104,6 +104,13 @@ func TestRedactHomeFoldsBothWindowsSeparators(t *testing.T) {
 	if got := RedactHome(filepath.ToSlash(home)); got != "~" {
 		t.Errorf("RedactHome(%q) = %q, want %q", filepath.ToSlash(home), got, "~")
 	}
+	// home+"/..." is the shape Go code builds on windows: one path, two
+	// separators. The account name must go there too.
+	for _, msg := range []string{home + "/bin/toktop", filepath.ToSlash(home) + `\bin\toktop`} {
+		if got := RedactHome(msg); strings.Contains(got, "Me") {
+			t.Errorf("RedactHome(%q) = %q, want the mixed-separator spelling folded", msg, got)
+		}
+	}
 }
 
 func TestRedactHomeRootHomeIsNotFolded(t *testing.T) {
