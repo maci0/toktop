@@ -22,12 +22,19 @@ import (
 // It lives here because two packages expand a leading tilde in paths read from
 // user-editable files (an ssh_config IdentityFile and an agent transcript
 // root); one helper is the only way those two cannot drift apart.
+//
+// A relative home is a failed lookup for the same reason. Joining it names a
+// path under whatever directory the run started in, where a missing store is
+// not an error and a present one is the wrong store — the absolute-only rule
+// HomeDir, homeDir and defaultKnownHostsPath already apply to the home they
+// join paths onto, so a tilde path and a home-joined path agree on naming
+// nothing in the same environment.
 func ExpandHome(p string) string {
 	if p != "~" && !strings.HasPrefix(p, "~/") && !strings.HasPrefix(p, `~\`) {
 		return p
 	}
 	home, err := os.UserHomeDir()
-	if err != nil {
+	if err != nil || !filepath.IsAbs(home) {
 		return p
 	}
 	if p == "~" {
