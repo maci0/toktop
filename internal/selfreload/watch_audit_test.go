@@ -221,7 +221,7 @@ func TestWatchFoldTheExecutableAndItsStatFailure(t *testing.T) {
 			if strings.Contains(l, "\n") {
 				t.Errorf("the audit line carried a raw newline: %q", l)
 			}
-			if !strings.Contains(l, "path=~/") {
+			if !strings.Contains(l, "path=~"+string(filepath.Separator)) {
 				t.Errorf("the path attribute was not folded to ~: %q", l)
 			}
 		}
