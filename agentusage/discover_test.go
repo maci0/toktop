@@ -31,7 +31,10 @@ func TestSortByPIDOrdersAnyListing(t *testing.T) {
 	for i := range cap(procs) {
 		procs = append(procs, Process{PID: i + 1})
 	}
-	rand.Shuffle(len(procs), func(i, j int) { procs[i], procs[j] = procs[j], procs[i] })
+	// Seeded: an unseeded shuffle would make a failure here reproduce only
+	// sometimes, and a shuffle that happens to deal the sorted order would
+	// pass without exercising the sort at all.
+	rand.New(rand.NewPCG(1, 2)).Shuffle(len(procs), func(i, j int) { procs[i], procs[j] = procs[j], procs[i] })
 	sortByPID(procs)
 	pids := make([]int, len(procs))
 	for i, p := range procs {

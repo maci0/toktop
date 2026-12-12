@@ -177,7 +177,13 @@ func (w *Watcher) readSnapshot(path string, size int64, stamp fileStamp) {
 		return
 	}
 	w.auditRead(path, nil)
-	w.applyRecord(path, v)
+	// A snapshot document is the file's whole reading, rewritten in place:
+	// each successful read replaces the previous one. Accumulating through
+	// applyRecord would bill every rewrite again (10, then 12 read as 22),
+	// and a rewrite that lowers a counter -- a corrected total -- could
+	// never lower the report. seen/total hold this file's latest reading.
+	w.seen[path] = v
+	w.total[path] = v.total
 	w.offsets[path] = size
 	w.stamps[path] = stamp
 }
