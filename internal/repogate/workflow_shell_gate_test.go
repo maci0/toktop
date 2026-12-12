@@ -52,7 +52,7 @@ func runExtractor(t *testing.T, workflows map[string]string) map[string]string {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatalf("write %s: %v", name, err)
 		}
-		cmd := exec.Command(awk, "-v", "outdir="+filepath.ToSlash(out), "-f", script, filepath.Join(dir, name))
+		cmd := exec.Command(awk, "-v", "outdir="+filepath.ToSlash(out), "-f", script, filepath.ToSlash(filepath.Join(dir, name)))
 		if b, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("awk %s: %v\n%s", name, err, b)
 		}
