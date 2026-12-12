@@ -51,18 +51,27 @@ func loadSigner(path string) (ssh.Signer, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
+		f.Close()
 		return nil, err
 	}
 	if !fi.Mode().IsRegular() {
+		f.Close()
 		return nil, fmt.Errorf("%s: not a regular file", filepath.Base(path))
 	}
 	if err := privateKeyMode(path, fi); err != nil {
+		f.Close()
 		return nil, err
 	}
 	b, err := io.ReadAll(io.LimitReader(f, maxPrivateKeyBytes+1))
+	// A Close on a network or FUSE mount is where a delayed read error
+	// surfaces; parsing possibly truncated bytes would present a partial
+	// key as a malformed one, so a close failure is a failed read, the
+	// way fileChecksum and the rooted readers rule.
+	if cerr := f.Close(); cerr != nil && err == nil {
+		err = cerr
+	}
 	if err != nil {
 		return nil, err
 	}

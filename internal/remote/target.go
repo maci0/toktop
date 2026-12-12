@@ -357,8 +357,15 @@ var configReader = func(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, maxSSHConfigBytes+1))
+	b, err := io.ReadAll(io.LimitReader(f, maxSSHConfigBytes+1))
+	// A Close on a network or FUSE mount is where a delayed read error
+	// surfaces; returning possibly truncated bytes would parse a partial
+	// config as whole and lose later Host blocks silently, so a close
+	// failure is an unreadable config, as in loadSigner.
+	if cerr := f.Close(); cerr != nil && err == nil {
+		err = cerr
+	}
+	return b, err
 }
 
 // lookupSSHConfig finds the first Host block matching name and returns the

@@ -154,8 +154,14 @@ func readBoundedStore(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxKnownHostsBytes+1))
+	// A Close on a network or FUSE mount is where a delayed read error
+	// surfaces; returning possibly truncated bytes would present a
+	// partial store as holding no pins, so a close failure is a failed
+	// read, as in loadSigner.
+	if cerr := f.Close(); cerr != nil && err == nil {
+		err = cerr
+	}
 	if err != nil {
 		return nil, err
 	}
