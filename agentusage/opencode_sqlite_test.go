@@ -1572,6 +1572,9 @@ func TestOpenCodeDBPathOverrideWithoutUsableHome(t *testing.T) {
 	t.Setenv("HOME", "")
 	t.Setenv("USERPROFILE", "")
 	t.Setenv("XDG_DATA_HOME", "")
+	for _, name := range PlatformDataDirEnvVars() {
+		t.Setenv(name, "")
+	}
 	abs := filepath.Join(t.TempDir(), "custom.db")
 	t.Setenv(OpenCodeDBEnv, abs)
 	if got := openCodeDBPath(); got != abs {
