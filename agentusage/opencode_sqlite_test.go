@@ -202,16 +202,17 @@ func TestOpenCodeV2OversizedMessageDoesNotHideContext(t *testing.T) {
 
 func TestOpenCodeV2WatcherEventContext(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
+	work := t.TempDir()
 	createOpenCodeV2Schema(t, path, testSessionV2Schema, testEventCreatedSchema)
 	start := time.Now().Truncate(time.Millisecond)
-	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', ?)`, start.UnixMilli())
+	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', ?, ?)`, work, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 'session.usage.recorded.1', ?, '{"source":"title","tokens":{"input":999}}')`, start.Add(-time.Second).UnixMilli())
 	t.Setenv(OpenCodeDBEnv, path)
 	if !EnableOpenCodeDB(true) {
 		t.Fatal("SQLite source unavailable")
 	}
 	t.Cleanup(func() { EnableOpenCodeDB(false) })
-	w := Watch("opencode", "/work", start)
+	w := Watch("opencode", work, start)
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 'session.usage.recorded.1', ?, '{"source":"compaction","tokens":{"input":100,"output":5,"reasoning":2,"cache":{"read":50,"write":3}}}')`, start.Add(time.Second).UnixMilli())
 	for range 2 {
 		got := w.Poll()
@@ -223,12 +224,13 @@ func TestOpenCodeV2WatcherEventContext(t *testing.T) {
 
 func TestOpenCodeV2NullIDsDoNotBreakWatcher(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
+	work := t.TempDir()
 	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER)`)
 	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (id TEXT PRIMARY KEY, aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
 	start := time.Now().Truncate(time.Millisecond)
 	at := start.UnixMilli()
-	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', ?)`, at)
+	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', ?, ?)`, work, at)
 	execSQL(t, path, `INSERT INTO event VALUES (NULL, 's', 'session.usage.recorded.1', ?, '{"source":"title"}')`, at)
 	execSQL(t, path, `INSERT INTO session_message VALUES (NULL, 's', 'assistant', ?, '{}')`, at)
 	t.Setenv(OpenCodeDBEnv, path)
@@ -236,7 +238,7 @@ func TestOpenCodeV2NullIDsDoNotBreakWatcher(t *testing.T) {
 		t.Fatal("SQLite source unavailable")
 	}
 	t.Cleanup(func() { EnableOpenCodeDB(false) })
-	w := Watch("opencode", "/work", start)
+	w := Watch("opencode", work, start)
 	execSQL(t, path, `INSERT INTO session_message VALUES ('valid', 's', 'assistant', ?, '{"tokens":{"input":10,"output":5}}')`, at)
 	execSQL(t, path, `INSERT INTO event VALUES (NULL, 's', 'session.usage.recorded.1', ?, '{"source":"title","tokens":{"input":900,"output":900}}')`, at)
 	execSQL(t, path, `INSERT INTO session_message VALUES (NULL, 's', 'assistant', ?, '{"tokens":{"input":900,"output":900}}')`, at)
@@ -301,11 +303,12 @@ func TestOpenCodeV2CountsChildSessionUsage(t *testing.T) {
 
 func TestOpenCodeV2CountsUsageAtAttachMillisecond(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
+	work := t.TempDir()
 	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
 	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (id TEXT PRIMARY KEY, aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
 	start := time.Now().Truncate(time.Millisecond)
-	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', NULL, ?)`, start.UnixMilli())
+	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', ?, NULL, ?)`, work, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO session_message VALUES ('old', 's', 'assistant', ?, '{"tokens":{"output":100}}')`, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO session_message VALUES ('crossing', 's', 'assistant', ?, '{}')`, start.Add(-time.Second).UnixMilli())
 	execSQL(t, path, `INSERT INTO event VALUES ('old', 's', 'session.usage.recorded.1', ?, '{"source":"title","tokens":{"output":200}}')`, start.UnixMilli())
@@ -314,7 +317,7 @@ func TestOpenCodeV2CountsUsageAtAttachMillisecond(t *testing.T) {
 		t.Fatal("SQLite source unavailable")
 	}
 	t.Cleanup(func() { EnableOpenCodeDB(false) })
-	w := Watch("opencode", "/work", start)
+	w := Watch("opencode", work, start)
 	execSQL(t, path, `INSERT INTO session_message VALUES ('new', 's', 'assistant', ?, '{"tokens":{"output":4,"reasoning":1}}')`, start.UnixMilli())
 	execSQL(t, path, `UPDATE session_message SET data = ? WHERE id = 'crossing'`, fmt.Sprintf(`{"time":{"completed":%d},"tokens":{"output":3}}`, start.UnixMilli()))
 	execSQL(t, path, `INSERT INTO event VALUES ('new', 's', 'session.usage.recorded.1', ?, '{"source":"compaction","tokens":{"input":100,"output":2,"reasoning":1,"cache":{"read":57}}}')`, start.UnixMilli())
@@ -331,17 +334,18 @@ func TestOpenCodeV2CountsUsageAtAttachMillisecond(t *testing.T) {
 
 func TestOpenCodeV2CountsUsageFromRetriedSteps(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
+	work := t.TempDir()
 	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
 	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, seq INTEGER, type TEXT, created INTEGER, data TEXT)`)
 	start := time.Now().Truncate(time.Millisecond)
-	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', NULL, ?)`, start.UnixMilli())
+	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', ?, NULL, ?)`, work, start.UnixMilli())
 	t.Setenv(OpenCodeDBEnv, path)
 	if !EnableOpenCodeDB(true) {
 		t.Fatal("SQLite source unavailable")
 	}
 	t.Cleanup(func() { EnableOpenCodeDB(false) })
-	w := Watch("opencode", "/work", start)
+	w := Watch("opencode", work, start)
 	execSQL(t, path, `INSERT INTO session_message VALUES ('m', 's', 'assistant', ?, '{"tokens":{"output":5,"reasoning":2}}')`, start.Add(time.Second).UnixMilli())
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 1, 'session.step.failed.1', ?, '{"assistantMessageID":"m","tokens":{"output":3,"reasoning":1}}')`, start.Add(time.Second).UnixMilli())
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 2, 'session.step.ended.1', ?, '{"assistantMessageID":"m","tokens":{"output":5,"reasoning":2}}')`, start.Add(2*time.Second).UnixMilli())
@@ -355,7 +359,7 @@ func TestOpenCodeV2CountsUsageFromRetriedSteps(t *testing.T) {
 	if got := w.Poll(); got.Output != 19 || got.Thinking != 4 {
 		t.Fatalf("boundary and final failure usage = %+v, want output 19 and thinking 4", got)
 	}
-	if got := Watch("opencode", "/work", time.Time{}).Poll(); got.Output != 19 || got.Thinking != 4 {
+	if got := Watch("opencode", work, time.Time{}).Poll(); got.Output != 19 || got.Thinking != 4 {
 		t.Fatalf("unbounded retried usage = %+v, want output 19 and thinking 4", got)
 	}
 	execSQL(t, path, `INSERT INTO session_message VALUES ('m4', 's', 'assistant', ?, '{"tokens":{"output":6,"reasoning":1}}')`, start.Add(time.Second).UnixMilli())
@@ -404,11 +408,12 @@ func TestOpenCodeV2RetryFailureWithoutUsageDoesNotRepeatOldTokens(t *testing.T) 
 
 func TestOpenCodeV2RetryDoesNotCountFailureBeforeAttach(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
+	work := t.TempDir()
 	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
 	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, seq INTEGER, type TEXT, created INTEGER, data TEXT)`)
 	start := time.Now().Truncate(time.Millisecond)
-	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', NULL, ?)`, start.UnixMilli())
+	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', ?, NULL, ?)`, work, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO session_message VALUES ('m', 's', 'assistant', ?, '{"tokens":{"output":100}}')`, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 1, 'session.step.failed.1', ?, '{"assistantMessageID":"m","tokens":{"output":100}}')`, start.UnixMilli())
 	t.Setenv(OpenCodeDBEnv, path)
@@ -416,7 +421,7 @@ func TestOpenCodeV2RetryDoesNotCountFailureBeforeAttach(t *testing.T) {
 		t.Fatal("SQLite source unavailable")
 	}
 	t.Cleanup(func() { EnableOpenCodeDB(false) })
-	w := Watch("opencode", "/work", start)
+	w := Watch("opencode", work, start)
 	if got := w.Poll(); got.Output != 0 {
 		t.Fatalf("counted pre-attach failure: %+v", got)
 	}
@@ -434,10 +439,11 @@ func TestOpenCodeV2RetryDoesNotCountFailureBeforeAttach(t *testing.T) {
 
 func TestOpenCodeV2RetryWithoutCostAtAttachBoundary(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
+	work := t.TempDir()
 	createOpenCodeV2Schema(t, path, testSessionV2Schema, testEventSeqSchema)
 	start := time.Now().Truncate(time.Millisecond)
 	at := start.UnixMilli()
-	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', ?)`, at)
+	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', ?, ?)`, work, at)
 	execSQL(t, path, `INSERT INTO session_message VALUES ('m', 's', 'assistant', ?, ?)`, at, fmt.Sprintf(`{"time":{"completed":%d},"tokens":{"input":1000,"output":100}}`, at))
 	execSQL(t, path, `INSERT INTO event VALUES ('s',1,'session.step.failed.1',?, '{"assistantMessageID":"m","cost":0,"tokens":{"input":1000,"output":100}}')`, at)
 	t.Setenv(OpenCodeDBEnv, path)
@@ -445,7 +451,7 @@ func TestOpenCodeV2RetryWithoutCostAtAttachBoundary(t *testing.T) {
 		t.Fatal("SQLite source unavailable")
 	}
 	t.Cleanup(func() { EnableOpenCodeDB(false) })
-	w := Watch("opencode", "/work", start)
+	w := Watch("opencode", work, start)
 	execSQL(t, path, `INSERT INTO event VALUES ('s',2,'session.step.started.1',?, '{"assistantMessageID":"m"}'), ('s',3,'session.step.failed.1',?, '{"assistantMessageID":"m","tokens":{"output":3,"reasoning":1}}')`, at, at)
 	for range 2 {
 		if got := w.Poll(); got.Output != 4 || got.Thinking != 1 {
@@ -461,10 +467,11 @@ func TestOpenCodeV2RetryWithoutCostAtAttachBoundary(t *testing.T) {
 
 func TestOpenCodeV2IdenticalRetryContextAtAttach(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
+	work := t.TempDir()
 	createOpenCodeV2Schema(t, path, testSessionV2Schema, testEventSeqSchema)
 	start := time.Now().Truncate(time.Millisecond)
 	at := start.UnixMilli()
-	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', ?)`, at)
+	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', ?, ?)`, work, at)
 	execSQL(t, path, `INSERT INTO session_message VALUES ('m', 's', 'assistant', ?, ?)`, at, fmt.Sprintf(`{"time":{"completed":%d},"tokens":{"input":100,"output":5}}`, at))
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 1, 'session.step.failed.1', ?, '{"assistantMessageID":"m","cost":0,"tokens":{"input":100,"output":5}}')`, at)
 	t.Setenv(OpenCodeDBEnv, path)
@@ -472,7 +479,7 @@ func TestOpenCodeV2IdenticalRetryContextAtAttach(t *testing.T) {
 		t.Fatal("SQLite source unavailable")
 	}
 	t.Cleanup(func() { EnableOpenCodeDB(false) })
-	w := Watch("opencode", "/work", start)
+	w := Watch("opencode", work, start)
 	if got := w.Poll(); got.Total != 0 {
 		t.Fatalf("counted context before attach: %+v", got)
 	}
@@ -486,10 +493,11 @@ func TestOpenCodeV2IdenticalRetryContextAtAttach(t *testing.T) {
 
 func TestOpenCodeV2BoundaryMessagesUseIndependentBaselines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
+	work := t.TempDir()
 	createOpenCodeV2Schema(t, path, testSessionV2Schema, testEventSeqSchema)
 	start := time.Now().Truncate(time.Millisecond)
 	at := start.UnixMilli()
-	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', ?)`, at)
+	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', ?, ?)`, work, at)
 	execSQL(t, path, `INSERT INTO session_message VALUES ('old', 's', 'assistant', ?, '{"tokens":{"output":100}}'), ('retry', 's', 'assistant', ?, '{"tokens":{"input":50,"output":5}}')`, at, at)
 	execSQL(t, path, `INSERT INTO event VALUES ('s',1,'session.step.ended.1',?, '{"assistantMessageID":"retry"}')`, at)
 	t.Setenv(OpenCodeDBEnv, path)
@@ -497,7 +505,7 @@ func TestOpenCodeV2BoundaryMessagesUseIndependentBaselines(t *testing.T) {
 		t.Fatal("SQLite source unavailable")
 	}
 	t.Cleanup(func() { EnableOpenCodeDB(false) })
-	w := Watch("opencode", "/work", start)
+	w := Watch("opencode", work, start)
 	execSQL(t, path, `INSERT INTO session_message VALUES ('new', 's', 'assistant', ?, '{"tokens":{"input":20,"output":3}}')`, at)
 	execSQL(t, path, `INSERT INTO event VALUES ('s',2,'session.step.started.1',?, '{"assistantMessageID":"retry"}'), ('s',3,'session.step.ended.1',?, '{"assistantMessageID":"retry"}')`, at, at)
 	for range 2 {
@@ -509,9 +517,10 @@ func TestOpenCodeV2BoundaryMessagesUseIndependentBaselines(t *testing.T) {
 
 func TestOpenCodeV2UntimedRetryUsesAttachBaseline(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
+	work := t.TempDir()
 	createOpenCodeV2Schema(t, path, testSessionSchema, testEventSeqUntimedSchema)
 	start := time.Now().Truncate(time.Millisecond)
-	execSQL(t, path, `INSERT INTO session VALUES ('s', '/work', ?)`, start.UnixMilli())
+	execSQL(t, path, `INSERT INTO session VALUES ('s', ?, ?)`, work, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO session_message VALUES ('old', 's', 'assistant', ?, '{"tokens":{"output":100}}')`, start.Add(-time.Second).UnixMilli())
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 1, 'session.step.failed.1', '{"assistantMessageID":"old","tokens":{"output":100}}')`)
 	t.Setenv(OpenCodeDBEnv, path)
@@ -519,7 +528,7 @@ func TestOpenCodeV2UntimedRetryUsesAttachBaseline(t *testing.T) {
 		t.Fatal("SQLite source unavailable")
 	}
 	t.Cleanup(func() { EnableOpenCodeDB(false) })
-	w := Watch("opencode", "/work", start)
+	w := Watch("opencode", work, start)
 	if got := w.Poll(); got.Output != 0 {
 		t.Fatalf("counted pre-attach failure: %+v", got)
 	}
@@ -582,22 +591,23 @@ func TestOpenCodeV2RenamedSessionWithoutForkColumn(t *testing.T) {
 
 func TestOpenCodeV2UntimedEventsCountOnlyGrowth(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
+	work := t.TempDir()
 	createOpenCodeV2Schema(t, path, testSessionSchema, testEventUntimedSchema)
 	start := time.Now().Truncate(time.Millisecond)
-	execSQL(t, path, `INSERT INTO session VALUES ('s', '/work', ?)`, start.UnixMilli())
+	execSQL(t, path, `INSERT INTO session VALUES ('s', ?, ?)`, work, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 'session.usage.recorded.1', '{"source":"title","tokens":{"input":100,"output":200,"reasoning":30}}')`)
 	t.Setenv(OpenCodeDBEnv, path)
 	if !EnableOpenCodeDB(true) {
 		t.Fatal("SQLite source unavailable")
 	}
 	t.Cleanup(func() { EnableOpenCodeDB(false) })
-	w := Watch("opencode", "/work", start)
+	w := Watch("opencode", work, start)
 	if w == nil {
 		t.Fatal("OpenCode source unavailable")
 	}
 	execSQL(t, path, `INSERT INTO session_message VALUES ('step', 's', 'assistant', ?, '{"tokens":{"input":12,"output":34,"reasoning":5}}')`, start.Add(time.Second).UnixMilli())
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 'session.usage.recorded.1', '{"source":"compaction","tokens":{"input":3,"output":7,"reasoning":2}}')`)
-	execSQL(t, path, `INSERT INTO session VALUES ('new', '/work', ?)`, start.Add(time.Second).UnixMilli())
+	execSQL(t, path, `INSERT INTO session VALUES ('new', ?, ?)`, work, start.Add(time.Second).UnixMilli())
 	execSQL(t, path, `INSERT INTO event VALUES ('new', 'session.usage.recorded.1', '{"source":"title","tokens":{"input":1,"output":4,"reasoning":1}}')`)
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 'session.usage.recorded.1', 'invalid')`)
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 'session.usage.recorded.1', '{"source":"title","tokens":{"input":1e30,"output":1e30,"reasoning":1e30}}')`)
@@ -618,7 +628,7 @@ func TestOpenCodeV2UntimedEventsCountOnlyGrowth(t *testing.T) {
 	if recovered := w.Poll(); recovered.Input != 16 || recovered.Output != 53 || recovered.Thinking != 8 {
 		t.Fatalf("recovered sample changed without new usage: %+v", recovered)
 	}
-	all := Watch("opencode", "/work", time.Time{}).Poll()
+	all := Watch("opencode", work, time.Time{}).Poll()
 	if all.Input != 116 || all.Output != 283 || all.Thinking != 38 {
 		t.Fatalf("unbounded sample = %+v; want all history counted once", all)
 	}
@@ -634,14 +644,15 @@ func TestOpenCodeV2UntimedEventsCountOnlyGrowth(t *testing.T) {
 
 func TestOpenCodeV2UntimedEventsWaitForBaseline(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
+	work := t.TempDir()
 	t.Setenv(OpenCodeDBEnv, path)
 	if !EnableOpenCodeDB(true) {
 		t.Fatal("SQLite source unavailable")
 	}
 	t.Cleanup(func() { EnableOpenCodeDB(false) })
-	w := Watch("opencode", "/work", time.Now())
+	w := Watch("opencode", work, time.Now())
 	createOpenCodeV2Schema(t, path, testSessionSchema, testEventUntimedSchema)
-	execSQL(t, path, `INSERT INTO session VALUES ('s', '/work', 1)`)
+	execSQL(t, path, `INSERT INTO session VALUES ('s', ?, 1)`, work)
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 'session.usage.recorded.1', '{"source":"title","tokens":{"output":200}}')`)
 	if s := w.Poll(); s.Output != 0 {
 		t.Fatalf("history credited before a baseline: %+v", s)
@@ -654,18 +665,19 @@ func TestOpenCodeV2UntimedEventsWaitForBaseline(t *testing.T) {
 
 func TestOpenCodeV2MigrationPreservesUntimedGrowth(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
+	work := t.TempDir()
 	execSQL(t, path, `CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
 	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, data TEXT)`)
 	start := time.Now().Truncate(time.Millisecond)
-	execSQL(t, path, `INSERT INTO session VALUES ('s', '/work', NULL, ?)`, start.UnixMilli())
+	execSQL(t, path, `INSERT INTO session VALUES ('s', ?, NULL, ?)`, work, start.UnixMilli())
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 'session.usage.recorded.1', '{"source":"title","tokens":{"output":100}}')`)
 	t.Setenv(OpenCodeDBEnv, path)
 	if !EnableOpenCodeDB(true) {
 		t.Fatal("SQLite source unavailable")
 	}
 	t.Cleanup(func() { EnableOpenCodeDB(false) })
-	w := Watch("opencode", "/work", start)
+	w := Watch("opencode", work, start)
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 'session.usage.recorded.1', '{"source":"compaction","tokens":{"output":7,"reasoning":2}}')`)
 	if got := w.Poll(); got.Output != 9 || got.Thinking != 2 {
 		t.Fatalf("before migration = %+v; want 9 output, 2 thinking", got)
@@ -678,7 +690,7 @@ func TestOpenCodeV2MigrationPreservesUntimedGrowth(t *testing.T) {
 	if got := w.Poll(); got.Output != 12 || got.Thinking != 2 {
 		t.Fatalf("untimed growth after table rename = %+v; want 12 output, 2 thinking", got)
 	}
-	if all, ok := (openCodeDBSource{path: path}).read([]string{"/work"}, time.Time{}); !ok || all.output != 112 || all.thinking != 2 {
+	if all, ok := (openCodeDBSource{path: path}).read([]string{work}, time.Time{}); !ok || all.output != 112 || all.thinking != 2 {
 		t.Fatalf("unbounded read after table rename = %+v, %v", all, ok)
 	}
 	execSQL(t, path, `ALTER TABLE event ADD COLUMN created INTEGER NOT NULL DEFAULT 0`)
@@ -745,11 +757,12 @@ func TestOpenCodeV2UsageSnapshot(t *testing.T) {
 
 func TestOpenCodeV2WatcherUsesOneSnapshotForUntimedEvents(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.db")
+	work := t.TempDir()
 	execSQL(t, path, `PRAGMA journal_mode=WAL`)
 	execSQL(t, path, `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, fork_session_id TEXT, time_created INTEGER)`)
 	execSQL(t, path, testSessionMessageSchema)
 	execSQL(t, path, `CREATE TABLE event (aggregate_id TEXT, type TEXT, created INTEGER, data TEXT)`)
-	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', '/work', NULL, 1)`)
+	execSQL(t, path, `INSERT INTO session_v2 VALUES ('s', ?, NULL, 1)`, work)
 	execSQL(t, path, `INSERT INTO session_message VALUES ('m', 's', 'assistant', 2, '{"tokens":{"output":0}}')`)
 	execSQL(t, path, `INSERT INTO event VALUES ('s', 'session.usage.recorded.1', 0, '{"source":"title","tokens":{"output":0}}')`)
 	t.Setenv(OpenCodeDBEnv, path)
@@ -757,7 +770,7 @@ func TestOpenCodeV2WatcherUsesOneSnapshotForUntimedEvents(t *testing.T) {
 		t.Fatal("SQLite source unavailable")
 	}
 	t.Cleanup(func() { EnableOpenCodeDB(false) })
-	w := Watch("opencode", "/work", time.UnixMilli(1))
+	w := Watch("opencode", work, time.UnixMilli(1))
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		t.Fatal(err)
