@@ -50,8 +50,9 @@ func unkeyedExample(ex string) string {
 	return ""
 }
 
-// ingestExamples returns every code block in a document that posts to the
-// ingest endpoint, and a block that names the path is the one a reader copies.
+// ingestExamples returns every code block in a document that runs curl against
+// the ingest endpoint: that is the block a reader copies. A block that only
+// names the path, such as captured output pointing at the feed, sends nothing.
 //
 // fenced says whether blocks is a ``` split, in which case only the odd
 // halves are code. That parity is a property of the split, not of the caller:
@@ -69,7 +70,7 @@ func ingestExamples(t *testing.T, name string, blocks []string, fenced bool) []s
 		if fenced && i%2 == 0 {
 			continue // only the fenced halves of a ``` split are code
 		}
-		if strings.Contains(chunk, eventsPath) {
+		if strings.Contains(chunk, eventsPath) && strings.Contains(chunk, "curl ") {
 			out = append(out, chunk)
 		}
 	}
@@ -159,5 +160,10 @@ func TestDocumentedExampleRejectsReplayUnsafeShapes(t *testing.T) {
 	fenced := strings.Split("```sh\nls\n```\n```sh\n"+unkeyed+"\n```", "```")
 	if got := len(ingestExamples(t, "README.md", fenced, true)); got != 1 {
 		t.Errorf("fenced extraction kept %d blocks, want 1: the odd halves are the code", got)
+	}
+	// Captured output that names the endpoint sends no request.
+	output := strings.Split("```\n"+unkeyed+"\n```\n```\nno agent activity yet: POST events to http://127.0.0.1:8420/v1/events\n```", "```")
+	if got := len(ingestExamples(t, "README.md", output, true)); got != 1 {
+		t.Errorf("output extraction kept %d blocks, want 1: a block naming the path without curl is output, not an example", got)
 	}
 }
