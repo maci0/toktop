@@ -775,8 +775,11 @@ func TestRecordAgentSameIDKeptOnce(t *testing.T) {
 		t.Fatalf("distinct ids = %d, want 2", n)
 	}
 
-	s.RecordAgent(core.AgentEvent{At: time.Now(), Agent: "coder", OutputTokens: 1})
-	s.RecordAgent(core.AgentEvent{At: time.Now(), Agent: "coder", OutputTokens: 1})
+	// Two sends, so two stamps: an id-less event keys on its content, and two
+	// time.Now() reads can be equal on a coarse clock (windows), which is a resend.
+	at := time.Now()
+	s.RecordAgent(core.AgentEvent{At: at, Agent: "coder", OutputTokens: 1})
+	s.RecordAgent(core.AgentEvent{At: at.Add(time.Millisecond), Agent: "coder", OutputTokens: 1})
 	s.mu.Lock()
 	n = len(s.agents)
 	s.mu.Unlock()
