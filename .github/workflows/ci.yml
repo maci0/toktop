@@ -457,6 +457,9 @@ jobs:
         # fallback face at all; that skip is named in the step output and
         # as a warning annotation rather than read as coverage, and any
         # other skip or a missing PASS fails the step naming the line.
+        # -race needs cgo, like the test steps; do not inherit CGO_ENABLED=0.
+        env:
+          CGO_ENABLED: "1"
         run: |
           out=$(go test -mod=readonly -tags timetzdata -race -shuffle=on -count=1 -v -run 'TestScreenshot' ./internal/repogate/ 2>&1) || { printf '%s\n' "$out"; exit 1; }
           printf '%s\n' "$out"
