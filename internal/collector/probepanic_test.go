@@ -57,9 +57,21 @@ func TestProbePanicIsAudited(t *testing.T) {
 		}
 	}
 
+	// The audit logger is package-global, so a probe another test left running
+	// can write into this capture; count only this test's engine.
+	mine := func(sub string) int {
+		n := 0
+		for _, l := range strings.Split(logs.String(), "\n") {
+			if strings.Contains(l, sub) && strings.Contains(l, "addr="+srv.URL) {
+				n++
+			}
+		}
+		return n
+	}
+
 	c.ProbeAll()
 	clear()
-	if got := countLines(logs, "probe failed"); got != 1 {
+	if got := mine("probe failed"); got != 1 {
 		t.Fatalf("setup: failure lines = %d, want 1:\n%s", got, logs.String())
 	}
 
@@ -73,7 +85,7 @@ func TestProbePanicIsAudited(t *testing.T) {
 	c.ProbeAll()
 	clear()
 
-	if got := countLines(logs, "probe panic"); got != 1 {
+	if got := mine("probe panic"); got != 1 {
 		t.Fatalf("probe panic lines = %d, want 1:\n%s", got, logs.String())
 	}
 	for _, want := range []string{"engine=engine", "model=m", "boom-probe", "stack="} {
