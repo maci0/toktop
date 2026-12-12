@@ -80,7 +80,7 @@ hold both halves of it: the version and the reason.
 | --- | --- | --- | --- |
 | `GOVULNCHECK` | `golang.org/x/vuln/cmd/govulncheck` | BSD-3-Clause | Reachable-call-graph advisory scan for the standard library and every module above. |
 | `SBOM_TOOL` | `github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod` | Apache-2.0 | Writes the CycloneDX inventory a release ships, licenses included. |
-| `BIOME` | `@biomejs/biome` | MIT OR Apache-2.0 | Formats and lints the Worker. The Rust binary, not a JS tree, so the Worker keeps no manifest. |
+| `BIOME_VERSION` | `@biomejs/biome` | MIT OR Apache-2.0 | Formats and lints the Worker, installed from `site/bun.lock` with `--frozen-lockfile` like wrangler, so the tree the gate runs is the tree the lockfile records. |
 | `WRANGLER` | `wrangler` | MIT OR Apache-2.0 | Publishes and rolls back the Worker. The only thing here that talks to Cloudflare. |
 
 ## Actions run by a workflow
@@ -93,7 +93,7 @@ An action is a package too: it runs with the job's token and its network. Every
 - `actions/setup-go` resolves the Go version from go.mod and restores the module cache.
 - `oven-sh/setup-bun` installs the pinned bun for the Worker lint.
 - `actions/cache` restores bun's global cache in the site job, so `make site-lint`'s
-  `bun x` biome download is not paid on every cold runner.
+  `--frozen-lockfile` biome install is not paid on every cold runner.
 - `astral-sh/setup-uv` installs the uv the Python tool env is built with.
 - `softprops/action-gh-release` uploads the release assets.
 - `actions/attest-build-provenance` writes one SLSA provenance entry per published

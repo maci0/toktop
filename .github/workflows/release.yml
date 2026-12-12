@@ -67,6 +67,9 @@ jobs:
       CGO_CPPFLAGS: ""
       CGO_LDFLAGS: ""
       CGO_CXXFLAGS: ""
+      GZIP: ""
+      TAR_OPTIONS: ""
+      TAPE: ""
     defaults:
       run:
         shell: bash

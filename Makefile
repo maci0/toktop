@@ -317,14 +317,14 @@ STATICCHECK := $(GO) tool staticcheck
 # tool block. One string so Makefile and CI cannot drift.
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.7.0
 SBOM_TOOL   := github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0
-# bunx, not a package.json: the Worker ships with no npm dependencies, and a
-# manifest plus lockfile would exist only to pin this one linter. bunx is a
-# shim some installs provide beside bun and others do not (a bare `bun`
-# binary on PATH, no symlink), so BIOME and the wrangler calls go through
-# `bun x`, which is the same command spelled as a subcommand of the binary
-# require-bun already checks.
+# Biome rides site/package.json and site/bun.lock beside wrangler, installed
+# with --frozen-lockfile and run from the local bin, for the same reason
+# wrangler does: `bun x @biomejs/biome@<pin>` resolves its own tree in a temp
+# project and ignores the integrity hashes a lockfile records, so the bytes
+# the lint gate ran would match no recorded tree. The pin is named here as
+# well as in the manifest, and check-wrangler-doc holds the two spellings
+# together, the way it holds wrangler's.
 BIOME_VERSION := 2.5.14
-BIOME         := @biomejs/biome@$(BIOME_VERSION)
 # The completion scripts `toktop completion <shell>` prints, the order
 # completionShells in cmd/toktop/completion.go publishes them, and the analyzer
 # each one is read by. shellcheck has no zsh or fish mode, so those two are
@@ -589,6 +589,9 @@ PINNED_FROM_CMDLINE += POSIXLY_CORRECT
 endif
 ifneq ($(filter command line,$(origin GOFLAGS)),)
 PINNED_FROM_CMDLINE += GOFLAGS
+endif
+ifneq ($(filter command line,$(origin TAPE)),)
+PINNED_FROM_CMDLINE += TAPE
 endif
 # The refusal itself, named once: test-dist runs it before a single artifact
 # is written, so no platform build spends the cross-build on a cut that
@@ -1619,11 +1622,13 @@ site-lint: require-bun ## biome format-check and lint the files biome.jsonc incl
 		echo "make site-lint: the biome.jsonc schema URL does not name biome $(BIOME_VERSION); the pin and the schema must move together" >&2; \
 		exit 1; \
 	}
-	bun x $(BIOME) check
+	@(cd site && bun install --frozen-lockfile) || { echo "make site-lint: bun install --frozen-lockfile in site/ failed, so the biome tree the lockfile pins did not arrive" >&2; exit 1; }
+	cd site && bun run biome check ..
 
 .PHONY: site-fmt
 site-fmt: require-bun ## rewrite the included files with the BIOME formatter, then re-lint
-	bun x $(BIOME) check --write
+	@(cd site && bun install --frozen-lockfile) || { echo "make site-fmt: bun install --frozen-lockfile in site/ failed, so the biome tree the lockfile pins did not arrive" >&2; exit 1; }
+	cd site && bun run biome check --write ..
 
 # The site's only deployment step, and its undo. The /health poll proves the
 # site is answering, not that this tree is the version answering, so it is an
@@ -2095,7 +2100,8 @@ CI_ENV_REQUIRED := \
 	GOAMD64=v1 GOARM64=v8.0 GOFIPS140=off CGO_ENABLED=0 \
 	GOFLAGS= GOEXPERIMENT= GODEBUG= GOENV=off GOWORK=off \
 	CGO_CFLAGS= CGO_CPPFLAGS= CGO_LDFLAGS= CGO_CXXFLAGS= \
-	GOPRIVATE= GONOSUMDB= GONOPROXY= GOINSECURE= GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org,direct
+	GOPRIVATE= GONOSUMDB= GONOPROXY= GOINSECURE= GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org,direct \
+	GZIP= TAR_OPTIONS= TAPE=
 
 # The toolchain and repository names are not value pins: a workflow cannot
 # unset an env key, and the empty string is not unset for git (GIT_DIR=
@@ -2440,7 +2446,7 @@ check-help-docs: ## fail if a target in CONTRIBUTING.md's table is missing from 
 	fi
 
 .PHONY: check-wrangler-doc
-check-wrangler-doc: ## fail unless CONTRIBUTING.md's login command, docs/RECOVERY.md's rollback commands and docs/THREAT_MODEL.md's deploy path run the lockfile-pinned local wrangler, and site/package.json carries the pin
+check-wrangler-doc: ## fail unless CONTRIBUTING.md's login command, docs/RECOVERY.md's rollback commands and docs/THREAT_MODEL.md's deploy path run the lockfile-pinned local wrangler, and site/package.json carries both pins
 	@grep -Fq 'bun install --frozen-lockfile && bun run wrangler login' CONTRIBUTING.md || { \
 		echo "make: CONTRIBUTING.md does not name 'bun install --frozen-lockfile && bun run wrangler login'; the lockfile-pinned login path and its documentation must move together" >&2; \
 		echo "  'bun x wrangler@$(WRANGLER) login' resolves its own tree in a temp project and ignores the integrity hashes site/bun.lock records, so a documented bun-x login installs a tree the lockfile never saw" >&2; \
@@ -2466,9 +2472,18 @@ check-wrangler-doc: ## fail unless CONTRIBUTING.md's login command, docs/RECOVER
 		echo "  the deploy recipes install --frozen-lockfile from site/bun.lock, which records the version this manifest names: a bump of $(WRANGLER) alone would deploy the lockfile's older tree while the docs name the new one" >&2; \
 		exit 1; \
 	}
+	@grep -Fq '"@biomejs/biome": "$(BIOME_VERSION)"' site/package.json || { \
+		echo "make: site/package.json does not pin @biomejs/biome $(BIOME_VERSION); the Makefile pin and the manifest must move together" >&2; \
+		echo "  site-lint installs --frozen-lockfile from site/bun.lock, which records the version this manifest names: a bump of $(BIOME_VERSION) alone would lint with the lockfile's older tree while biome.jsonc names the new schema" >&2; \
+		exit 1; \
+	}
 	@for doc in CONTRIBUTING.md docs/RECOVERY.md docs/THREAT_MODEL.md docs/DEPENDENCIES.md; do \
 		if grep -Eq 'bun x wrangler@[0-9]' $$doc; then \
 			echo "make: $$doc prescribes 'bun x wrangler@<version>', which resolves an unlocked tree and ignores site/bun.lock; install with --frozen-lockfile and run the local bin instead" >&2; \
+			exit 1; \
+		fi; \
+		if grep -Eq 'bun x @biomejs/biome@[0-9]' $$doc; then \
+			echo "make: $$doc prescribes 'bun x @biomejs/biome@<version>', which resolves an unlocked tree and ignores site/bun.lock; install with --frozen-lockfile and run the local bin instead" >&2; \
 			exit 1; \
 		fi; \
 	done
@@ -3241,6 +3256,9 @@ checksums: sbom buildinfo licenses license ## checksum the dist/ binaries into a
 test-dist: dist-clean ## build every release platform without packaging
 	@$(CHECK_VERSION)
 	@$(CHECK_PINNED)
+	@case '$(SOURCE_DATE_EPOCH)' in \
+		''|*[!0-9]*) echo "make test-dist: SOURCE_DATE_EPOCH '$(SOURCE_DATE_EPOCH)' is not an epoch, and tar would substitute a garbage mtime for it without failing, so the checksums archive would not carry the recorded timestamp" >&2; exit 1;; \
+	esac
 	@mkdir -p $(DIST)
 	@rm -f $(DIST)/$(BINARY)_*
 # One go build per platform, and the platforms are independent: six different

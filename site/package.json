@@ -3,5 +3,8 @@
   "private": true,
   "dependencies": {
     "wrangler": "4.126.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.14"
   }
 }
