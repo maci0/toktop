@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -1303,7 +1304,7 @@ func TestScrapeErrFoldsTheHomeAndTheAddress(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/metrics" {
-			http.Error(w, "cannot read "+home+"/engine.yaml", http.StatusInternalServerError)
+			http.Error(w, "cannot read "+filepath.Join(home, "engine.yaml"), http.StatusInternalServerError)
 			return
 		}
 		w.Write([]byte(`{"data":[{"id":"qwen"}]}`))
