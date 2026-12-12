@@ -918,6 +918,12 @@ func documentedEnvVars() []string {
 		logcfg.LevelEnv,
 		screenshotFontEnv,
 		"NO_COLOR",
+		// http.ProxyFromEnvironment reads these for toktop update's
+		// GitHub fetches (internal/bearer); engine polls go direct by
+		// construction there, so the split is documented where the
+		// other environment-only readers are.
+		"HTTP_PROXY",
+		"HTTPS_PROXY",
 	}
 	names = append(names, selfupdate.TokenEnvVars()...)
 	names = append(names, core.LocaleEnvVars()...)

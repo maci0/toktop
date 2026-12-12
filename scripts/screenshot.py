@@ -85,11 +85,14 @@ def _font_roots() -> tuple[str, ...]:
         # Absolute only, the rule the Go XDG readers apply: a relative
         # WINDIR/LOCALAPPDATA would search fonts under the working directory
         # and could pick up an unrelated tree that shares the name.
-        windir = os.environ.get("WINDIR", "").strip()
+        # ASCII whitespace only, the rule a path carrying a Unicode space
+        # follows everywhere else in this tree: str.strip() with no argument
+        # would eat a leading U+00A0 that is part of the directory name.
+        windir = os.environ.get("WINDIR", "").strip(string.whitespace)
         if not windir or not Path(windir).is_absolute():
             windir = "C:\\Windows"
         roots.append(str(Path(windir) / "Fonts"))
-        local = os.environ.get("LOCALAPPDATA", "").strip()
+        local = os.environ.get("LOCALAPPDATA", "").strip(string.whitespace)
         if local and Path(local).is_absolute():
             roots.append(str(Path(local) / "Microsoft" / "Windows" / "Fonts"))
         else:

@@ -217,6 +217,12 @@ Environment (a flag always wins over the variable it mirrors):
                           is ignored and named
   NO_COLOR                recognized by the terminal renderer, as usual;
                           --no-color is its flag form for one run
+  HTTP_PROXY / HTTPS_PROXY only toktop update's GitHub fetches (https to
+                          github.com, api.github.com,
+                          *.githubusercontent.com) are routed through the
+                          environment proxy, as usual; engine polls go
+                          direct, so a LAN or cleartext --add endpoint is
+                          never handed to a proxy the environment names
   TERM                    dumb selects the linear --plain text report for a
                           text run; --plain=false opts out
   LC_ALL / LANG /         display locale for number formatting, agent-name
