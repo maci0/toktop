@@ -64,8 +64,16 @@ func TestSameSpellingAcrossNormalizationForms(t *testing.T) {
 }
 
 func TestDirKeyFoldsCaseAndNormalization(t *testing.T) {
-	if got, want := dirKey("/Users/Foo/café"), "/users/foo/café"; got != want {
-		t.Errorf("dirKey = %q, want %q", got, want)
+	// The key is FoldCase's orbit representative (é keys as É), so assert the
+	// contract, one key per case and normalization spelling, not a literal.
+	want := dirKey("/Users/Foo/café")
+	for _, p := range []string{"/users/foo/café", "/USERS/FOO/CAFÉ", "/Users/Foo/café", "/USERS/FOO/CAFÉ"} {
+		if got := dirKey(p); got != want {
+			t.Errorf("dirKey(%q) = %q, want %q", p, got, want)
+		}
+	}
+	if dirKey("/Users/Foo/cafe") == want {
+		t.Error("dirKey folded an accent away")
 	}
 }
 
