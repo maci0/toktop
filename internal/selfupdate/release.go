@@ -266,9 +266,11 @@ const maxRedirects = 10
 
 // githubRedirect refuses hops off GitHub's download hosts, including
 // http downgrades and SSRF via a hostile browser_download_url. Replaces
-// the client's default policy, so it also caps the hop count. It also strips
-// the Authorization header on hops off api.github.com so GITHUB_TOKEN never
-// leaks to CDN or storage hosts.
+// the client's default policy, so it also caps the hop count. It strips
+// the Authorization header on every hop: the token was minted for the
+// first request (the release lookup), and a hop that returns to
+// api.github.com is a different API path than the one it was read for, so
+// no redirect may carry it anywhere.
 func githubRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= maxRedirects {
 		return fmt.Errorf("stopped after %d redirects", maxRedirects)
@@ -276,7 +278,7 @@ func githubRedirect(req *http.Request, via []*http.Request) error {
 	if req.URL.Scheme != "https" || req.URL.User != nil || !httpsPort(req.URL) || !githubDownloadHost(req.URL.Hostname()) {
 		return fmt.Errorf("refusing redirect to %s", req.URL.Redacted())
 	}
-	if core.FoldASCII(norm.NFC.String(strings.TrimSuffix(req.URL.Hostname(), "."))) != "api.github.com" && req.Header != nil {
+	if req.Header != nil {
 		req.Header.Del("Authorization")
 	}
 	return nil

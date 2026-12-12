@@ -8,10 +8,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-
-	"golang.org/x/text/unicode/norm"
-
-	"github.com/maci0/toktop/internal/core"
 )
 
 // FuzzValidateRepo drives the repo string Check interpolates into the releases
@@ -181,9 +177,9 @@ func FuzzGithubRedirectAuth(f *testing.F) {
 			if !admissible {
 				t.Fatalf("followed a hop to %q, which the allowlist refuses", req.URL.Redacted())
 			}
-			// The header is dropped on every host but the API's, so a hop to
-			// a download host that kept it hands the token to a CDN.
-			if core.FoldASCII(norm.NFC.String(req.URL.Hostname())) != "api.github.com" && req.Header.Get("Authorization") != "" {
+			// The header is dropped on every hop, so no redirect carries
+			// the token anywhere, the API's own hosts included.
+			if req.Header.Get("Authorization") != "" {
 				t.Fatalf("hop to %q kept the Authorization header", req.URL.Redacted())
 			}
 			return

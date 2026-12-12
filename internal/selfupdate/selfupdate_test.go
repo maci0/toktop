@@ -219,16 +219,16 @@ func TestGitHubRedirectStaysOnGitHub(t *testing.T) {
 	if cdnReq.Header.Get("Authorization") != "" {
 		t.Fatal("Authorization header leaked to CDN host on redirect")
 	}
-	// The strip is host-conditional, and only the strip direction was
-	// asserted: a rule that deleted the header on every hop would pass every
-	// refusal case below while breaking the authenticated api.github.com hop.
+	// A hop back to api.github.com strips it too: the token was read for
+	// the first request, and a redirected API path is a different request
+	// than the release lookup it was minted for.
 	apiReq := req("https://api.github.com/repos/maci0/toktop/releases/12345")
 	apiReq.Header = http.Header{"Authorization": []string{"Bearer secret"}}
 	if err := githubRedirect(apiReq, via); err != nil {
 		t.Fatalf("api.github.com hop refused: %v", err)
 	}
-	if apiReq.Header.Get("Authorization") != "Bearer secret" {
-		t.Fatal("Authorization stripped from an api.github.com hop")
+	if apiReq.Header.Get("Authorization") != "" {
+		t.Fatal("Authorization kept on an api.github.com hop")
 	}
 	if err := githubRedirect(req("https://user:pass@objects.githubusercontent.com/file"), via); err == nil {
 		t.Fatal("userinfo redirect allowed")

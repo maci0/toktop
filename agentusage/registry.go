@@ -254,7 +254,22 @@ func specAdapter(spec Spec) (adapter, bool) {
 	rootsFor := func(dir string, _ time.Time) []string {
 		out := make([]string, 0, len(patterns))
 		for _, r := range patterns {
-			out = append(out, core.ExpandHome(strings.ReplaceAll(r, "{dir}", dir)))
+			root := core.ExpandHome(strings.ReplaceAll(r, "{dir}", dir))
+			// A {dir} an operator named to stay in the project may not
+			// walk out of it: "{dir}/../../etc" reads any .jsonl tree
+			// the operator can reach as this project's usage. The
+			// containment is lexical, matching the transcript open's:
+			// the walk itself is rooted, so a symlink inside the root
+			// cannot escape either, and a root reached through a
+			// project symlink (macOS /var) is still inside its
+			// spelling. Roots without {dir} are the operator's own
+			// absolute stores and are left as named.
+			if strings.Contains(r, "{dir}") && filepath.IsAbs(dir) {
+				if rel, err := filepath.Rel(dir, root); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+					continue
+				}
+			}
+			out = append(out, root)
 		}
 		return out
 	}

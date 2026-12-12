@@ -44,11 +44,24 @@ const maxPrivateKeyBytes = 1 << 20
 // error rather than a prompt, so a headless run never blocks; whether that
 // error aborts the auth chain or just drops the key is keyFileAuth's call.
 func loadSigner(path string) (ssh.Signer, error) {
+	// The mode check rides the same open as the read, so the file checked
+	// is the file parsed. A regular file only: a directory or device at a
+	// key path is not a key.
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: not a regular file", filepath.Base(path))
+	}
+	if err := privateKeyMode(path, fi); err != nil {
+		return nil, err
+	}
 	b, err := io.ReadAll(io.LimitReader(f, maxPrivateKeyBytes+1))
 	if err != nil {
 		return nil, err

@@ -5,6 +5,7 @@ package agentusage
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -154,11 +155,24 @@ func FuzzSpecAdapter(f *testing.F) {
 
 		for _, dir := range []string{"", "/home/dev/proj", `C:\Users\me\proj`, strings.Repeat("d", 300), "{dir}", "~/x"} {
 			out := ad.roots(dir, now)
-			if len(out) != len(patterns) {
-				t.Fatalf("dir %q produced %d roots, want %d", dir, len(out), len(patterns))
+			// A {dir} root that escapes an absolute project directory is
+			// refused rather than walked, so the count drops exactly
+			// those. A non-absolute dir names no project to contain it.
+			var wantRoots []string
+			for _, p := range patterns {
+				root := core.ExpandHome(strings.ReplaceAll(p, "{dir}", dir))
+				if strings.Contains(p, "{dir}") && filepath.IsAbs(dir) {
+					if rel, err := filepath.Rel(dir, root); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+						continue
+					}
+				}
+				wantRoots = append(wantRoots, root)
+			}
+			if len(out) != len(wantRoots) {
+				t.Fatalf("dir %q produced %d roots, want %d", dir, len(out), len(wantRoots))
 			}
 			for i, got := range out {
-				want := core.ExpandHome(strings.ReplaceAll(patterns[i], "{dir}", dir))
+				want := wantRoots[i]
 				if got != want {
 					t.Fatalf("root %d of %#v is %q, want %q", i, patterns, got, want)
 				}
