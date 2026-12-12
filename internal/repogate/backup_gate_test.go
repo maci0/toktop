@@ -175,12 +175,20 @@ func TestTheDocumentedBackupAndRestoreRoundTrip(t *testing.T) {
 	// The backup step, as the section spells it: the directory, under the
 	// directory above it, so the archive holds "toktop/known_hosts", with
 	// the live lock excluded the way the section spells it.
-	archive := filepath.Join(home, "store.tgz")
-	out, err := exec.Command("tar", "-czf", archive, "-C", config, "--exclude", "toktop/known_hosts.lock", "--exclude", "toktop/.known_hosts-*", "--exclude", "toktop/.toktop-lock-claim-*", "toktop").CombinedOutput()
+	// tar runs from home with relative paths: GNU tar under Git Bash reads a
+	// native C:\ path as host:path, while the shell the doc targets spells
+	// the same directories under /c/.
+	tar := func(args ...string) *exec.Cmd {
+		c := exec.Command("tar", args...)
+		c.Dir = home
+		return c
+	}
+	archiveRel, configRel := "store.tgz", "config"
+	out, err := tar("-czf", archiveRel, "-C", configRel, "--exclude", "toktop/known_hosts.lock", "--exclude", "toktop/.known_hosts-*", "--exclude", "toktop/.toktop-lock-claim-*", "toktop").CombinedOutput()
 	if err != nil {
 		t.Fatalf("the documented backup step does not run: %v: %s", err, out)
 	}
-	listing, err := exec.Command("tar", "-tzf", archive).CombinedOutput()
+	listing, err := tar("-tzf", archiveRel).CombinedOutput()
 	if err != nil {
 		t.Fatalf("the documented verify step cannot list the archive: %v: %s", err, listing)
 	}
@@ -207,7 +215,7 @@ func TestTheDocumentedBackupAndRestoreRoundTrip(t *testing.T) {
 	// an archive whose copy does not parse is a backup that verifies clean
 	// and restores nothing. Checked by parsing it, not by listing it: tar
 	// names a garbage file as happily as a parseable one.
-	bak, err := exec.Command("tar", "-xzf", archive, "-O", "toktop/known_hosts.bak").Output()
+	bak, err := tar("-xzf", archiveRel, "-O", "toktop/known_hosts.bak").Output()
 	if err != nil {
 		t.Fatalf("the documented backup step holds no readable known_hosts.bak: %v", err)
 	}
@@ -229,7 +237,7 @@ func TestTheDocumentedBackupAndRestoreRoundTrip(t *testing.T) {
 	}
 
 	// The restore, as the section spells it: unpack where the store lives.
-	if out, err := exec.Command("tar", "-xzf", archive, "-C", config).CombinedOutput(); err != nil {
+	if out, err := tar("-xzf", archiveRel, "-C", configRel).CombinedOutput(); err != nil {
 		t.Fatalf("the documented restore step does not run: %v: %s", err, out)
 	}
 	restored, err := os.ReadFile(filepath.Join(store, "known_hosts"))
