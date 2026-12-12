@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/text/unicode/norm"
@@ -164,10 +165,24 @@ func (b *progressBody) stallReason() string {
 // is accepted. The cap is the id field's own (core.AgentIDMax graphemes,
 // 128), the sibling every other identifier on this surface carries; hashing
 // an unbounded header would accept what the spec's schema could not declare.
+//
+// A key that is nothing but whitespace reads as no key, the way an empty
+// `id` and a blank `ts` read as absent on this surface: the specs promise
+// "an empty value counts as no key", and hashing the spaces instead would
+// give every blank spelling its own key, so a retry that carried the same
+// blank header by accident would count again instead of collapsing, and
+// senders sharing one blank placeholder would collide onto one key. The
+// cap is checked on the raw value first, so a blank past the cap is still
+// refused rather than quietly dropped. Only the blank check trims: a key
+// with any other character in it is hashed exactly as received (see
+// derivedKeyPrefix), so "batch  one" and "batch one" stay distinct keys.
 func clientEventKey(r *http.Request) (string, error) {
 	key := r.Header.Get("Idempotency-Key")
 	if key != "" && overClusterCap(key, core.AgentIDMax) {
 		return "", fmt.Errorf("bad idempotency-key: must be at most %d characters", core.AgentIDMax)
+	}
+	if strings.TrimSpace(key) == "" {
+		return "", nil
 	}
 	return key, nil
 }

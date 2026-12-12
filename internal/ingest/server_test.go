@@ -392,6 +392,55 @@ func TestIngestOverLongIdempotencyKeyRefused(t *testing.T) {
 	}
 }
 
+// A whitespace-only Idempotency-Key reads as no key, the way an empty id
+// field and a blank ts read as absent: the spec promises an empty value
+// counts as no key, and hashing the spaces would give each blank spelling
+// its own key, so two senders sharing a blank placeholder collided onto one
+// logical key while a retry that flipped " " to "\t" counted again. With no
+// key the event takes the content-derived id a keyless POST takes, and the
+// audit line names no replay key. A blank past the cap is still refused:
+// trimming first would let an over-long header sail through as no key.
+func TestIngestBlankIdempotencyKeyReadsAsNoKey(t *testing.T) {
+	for _, key := range []string{" ", "\t", "  \t "} {
+		rec := &onceRecorder{}
+		s := &Server{rec: rec}
+		post := func() {
+			t.Helper()
+			req := httptest.NewRequest(http.MethodPost, "/v1/events", strings.NewReader(`{"agent":"coder","output_tokens":50}`))
+			req.Header.Set("Idempotency-Key", key)
+			w := httptest.NewRecorder()
+			s.handlePost(w, req)
+			if w.Code != http.StatusAccepted {
+				t.Fatalf("key %q status = %d, want 202", key, w.Code)
+			}
+		}
+		post()
+		if rec.count() != 1 {
+			t.Fatalf("key %q recorded %d events, want 1", key, rec.count())
+		}
+		if got := rec.evs[0].ID; !strings.HasPrefix(got, "auto:") {
+			t.Errorf("key %q stored %q, want the content-derived id a keyless POST takes", key, got)
+		}
+		post()
+		if rec.count() != 1 {
+			t.Errorf("key %q resend recorded %d events, want 1 (collapsed)", key, rec.count())
+		}
+	}
+	over := strings.Repeat(" ", core.AgentIDMax+1)
+	rec := &onceRecorder{}
+	s := &Server{rec: rec}
+	req := httptest.NewRequest(http.MethodPost, "/v1/events", strings.NewReader(`{"agent":"coder","output_tokens":50}`))
+	req.Header.Set("Idempotency-Key", over)
+	w := httptest.NewRecorder()
+	s.handlePost(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("over-cap blank key status = %d, want 400", w.Code)
+	}
+	if rec.count() != 0 {
+		t.Fatalf("over-cap blank key recorded %d events, want 0", rec.count())
+	}
+}
+
 func TestDerivedEventIDFitsCap(t *testing.T) {
 	key := strings.Repeat("k", 200)
 	id := derivedEventID(derivedKeyPrefix(key), 1)

@@ -553,8 +553,9 @@ components:
         the 1-based line index (`<hash>:1`, `<hash>:2`). So retrying the whole
         request under the same key counts once, and a key built from the clock
         is a different key on every attempt, which counts every attempt. Mint
-        it per operation and namespace it per sender. An empty value counts
-        as no key, so the body-derived key applies instead. A value longer
+        it per operation and namespace it per sender. An empty value, or
+        one that is nothing but whitespace, counts as no key, so the
+        body-derived key applies instead. A value longer
         than 128 characters is refused with `bad idempotency-key: must be at
         most 128 characters`, the same cap the `id` field carries.
       schema:
