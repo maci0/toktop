@@ -14,7 +14,6 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/rivo/uniseg"
-	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 	"golang.org/x/text/number"
 
@@ -43,15 +42,10 @@ var numPrinter = message.NewPrinter(core.NumericTag())
 // invariant ones ("." separator, "42%" percent): the root tag and English,
 // which is also what most terminals run. Those keep the fast "%.Nf" path
 // the frame budget requires; any other locale renders through
-// x/text/number. Computed once: the tag is fixed at startup.
-var numInvFast = func() bool {
-	tag := core.NumericTag()
-	if tag.IsRoot() {
-		return true
-	}
-	base, conf := tag.Base()
-	return conf == language.Exact && base.String() == "en"
-}()
+// x/text/number. Computed once: the tag is fixed at startup. Language
+// alone does not settle it (en-150 renders "1,5", en-u-nu-arab renders
+// Arabic-Indic digits), so it is the printer-output check in core.
+var numInvFast = core.InvariantNumericFast()
 
 // fmtDec renders v with exactly prec fraction digits, in the display
 // locale. It replaces the "%.Nf" calls whose "." a decimal-comma reader
@@ -107,8 +101,10 @@ var timeInvFast = func() bool {
 	if tag.IsRoot() {
 		return true
 	}
-	base, conf := tag.Base()
-	return conf == language.Exact && base.String() == "en"
+	// Language alone does not settle the digits: en-u-nu-arab renders
+	// Arabic-Indic clock digits with base "en". The invariant path is
+	// taken only when the printer's own clock spelling is Latin.
+	return message.NewPrinter(tag).Sprintf("%02d:%02d:%02d", 5, 7, 9) == "05:07:09"
 }()
 
 // fmtClock renders t as HH:MM:SS in the time locale.

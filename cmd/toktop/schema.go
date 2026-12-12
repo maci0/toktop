@@ -312,7 +312,7 @@ func newSchema(ver string) schemaDoc {
 			},
 			{
 				Name:        "snapshot",
-				Description: fmt.Sprintf("Print one snapshot of the readings the dashboard collects, then exit. Same run as --once. Text on a terminal, JSON when stdout is not a terminal, unless -o says otherwise. The JSON document is one object, not a list. A retry reads again and does not change the engines. The agents and probes collections are the retained tail of their live feeds, capped at %d events and %d samples respectively; a busier feed sheds its oldest entries rather than growing without bound, and the report does not say when that happened.", core.AgentHistoryLen, core.ProbeHistoryLen),
+				Description: fmt.Sprintf("Print one snapshot of the readings the dashboard collects, then exit. Same run as --once. Text on a terminal, JSON when stdout is not a terminal, unless -o says otherwise. The JSON document is one object, not a list. A retry reads again and does not change the engines. The agents and probes collections are the retained tail of their live feeds, capped at %s events and %s samples respectively; a busier feed sheds its oldest entries rather than growing without bound, and the report does not say when that happened.", core.FormatInt(core.AgentHistoryLen), core.FormatInt(core.ProbeHistoryLen)),
 				Effects:     "read_only",
 				Cardinality: "single",
 				Args:        snapshotArgs(),

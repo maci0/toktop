@@ -85,7 +85,7 @@ func attachTarget(ctx context.Context, tgt remote.Target, sshKey string, sysFn f
 			"error", logcfg.Field(tgt.RedactUser(err.Error()), logcfg.FieldCap))
 		return nil, sysFn, err
 	}
-	fmt.Fprintf(os.Stderr, "toktop: attached %d engine(s) via ssh on %s\n", len(rp), operatorText(tgt.Host))
+	fmt.Fprintf(os.Stderr, "toktop: attached %s engine(s) via ssh on %s\n", core.FormatInt(int64(len(rp))), operatorText(tgt.Host))
 	attachLog().Info("toktop: ssh target attached",
 		"target", logcfg.Field(tgt.LogHost(), logcfg.FieldCap),
 		"port", tgt.Port,

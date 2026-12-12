@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 	"golang.org/x/text/number"
 )
@@ -101,5 +102,45 @@ func TestFormatIntFollowsNumericLocale(t *testing.T) {
 	if got := FormatInt(-5); !strings.Contains(got, message.NewPrinter(NumericTag()).Sprintf("%v", number.Decimal(5,
 		number.NoSeparator()))) {
 		t.Errorf("FormatInt(-5) = %q, want the locale's 5 with its sign", got)
+	}
+}
+
+// The invariant fast path is a property of the tag's rendered patterns,
+// not of its base language: en-150 renders a comma decimal and
+// en-u-nu-arab renders Arabic-Indic digits, both with base "en", so
+// neither may take the strconv path. Pinned on constructed tags so the
+// check runs in any test locale.
+func TestInvariantFastTagIsPrinterOutputNotBaseLanguage(t *testing.T) {
+	cases := []struct {
+		tag  string
+		want bool
+	}{
+		{"en", true},
+		{"en-US", true},
+		{"en-GB", true},
+		{"en-u-nu-latn", true},
+		{"en-150", false},
+		{"en-u-nu-arab", false},
+		{"en-u-nu-deva", false},
+		{"de", false},
+		{"ar", false},
+		{"tr", false},
+	}
+	for _, tc := range cases {
+		tag, err := language.Parse(tc.tag)
+		if err != nil {
+			t.Fatalf("parse %q: %v", tc.tag, err)
+		}
+		if got := invariantFastTag(tag); got != tc.want {
+			t.Errorf("invariantFastTag(%s) = %v, want %v", tag, got, tc.want)
+		}
+	}
+	if !invariantFastTag(language.Und) {
+		t.Errorf("invariantFastTag(root) = false, want true")
+	}
+	wantU := message.NewPrinter(NumericTag()).Sprintf("%v", number.Decimal(uint64(86400),
+		number.NoSeparator(), number.MinFractionDigits(0), number.MaxFractionDigits(0)))
+	if got := FormatUint(86400); got != wantU {
+		t.Errorf("FormatUint(86400) = %q, want the numeric locale's %q", got, wantU)
 	}
 }

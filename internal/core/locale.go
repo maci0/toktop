@@ -147,14 +147,54 @@ var numPrinterOnce = sync.OnceValue(func() *message.Printer {
 	return message.NewPrinter(NumericTag())
 })
 
-func FormatInt(v int64) string {
-	tag := NumericTag()
+// invariantFastTag reports whether tag's number patterns are the root
+// ones the strconv fast paths produce: "." decimal, Latin digits, "%"
+// after the digits. Base language alone does not settle it: en-150
+// renders "1,5" and en-u-nu-arab renders Arabic-Indic digits, both
+// with base "en", so the fast path is taken only for a tag whose
+// rendered decimal, percent and zero all match the invariant
+// spellings. Checked against the printer's own output, so a numbering
+// system or region the pattern data adds later is never assumed
+// invariant from its language alone.
+func invariantFastTag(tag language.Tag) bool {
 	if tag.IsRoot() {
+		return true
+	}
+	p := message.NewPrinter(tag)
+	if p.Sprintf("%v", number.Decimal(0, number.NoSeparator(), number.MinFractionDigits(0), number.MaxFractionDigits(0))) != "0" {
+		return false
+	}
+	if p.Sprintf("%v", number.Decimal(1.5, number.NoSeparator(), number.MinFractionDigits(1), number.MaxFractionDigits(1))) != "1.5" {
+		return false
+	}
+	return p.Sprintf("%v", number.Percent(0.42, number.NoSeparator(), number.MinFractionDigits(0), number.MaxFractionDigits(0))) == "42%"
+}
+
+func FormatInt(v int64) string {
+	if invariantFastTagOnce() {
 		return strconv.FormatInt(v, 10)
 	}
-	base, conf := tag.Base()
-	if conf == language.Exact && base.String() == "en" {
-		return strconv.FormatInt(v, 10)
+	return numPrinterOnce().Sprintf("%v", number.Decimal(v,
+		number.NoSeparator(), number.MinFractionDigits(0), number.MaxFractionDigits(0)))
+}
+
+var invariantFastTagOnce = sync.OnceValue(func() bool {
+	return invariantFastTag(NumericTag())
+})
+
+// InvariantNumericFast reports whether the numeric locale renders the
+// invariant number spellings (see invariantFastTag). The ui package
+// frame-budget fast path keys off it, so a region or numbering system
+// whose patterns differ from the root (en-150, en-u-nu-arab) renders
+// through x/text/number instead of the strconv path.
+func InvariantNumericFast() bool { return invariantFastTagOnce() }
+
+// FormatUint is FormatInt for an unsigned count (an audit-loss tally can
+// exceed int64 in principle, and wrapping it to a negative display would
+// misstate the loss). Same locale digits, no grouping.
+func FormatUint(v uint64) string {
+	if invariantFastTagOnce() {
+		return strconv.FormatUint(v, 10)
 	}
 	return numPrinterOnce().Sprintf("%v", number.Decimal(v,
 		number.NoSeparator(), number.MinFractionDigits(0), number.MaxFractionDigits(0)))

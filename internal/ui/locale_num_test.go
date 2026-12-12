@@ -16,11 +16,15 @@ import (
 // assuming either, so the suite passes in any LANG. decSep returns the
 // display locale's decimal separator as fmtDec renders it.
 func decSep() string {
-	s := fmtDec(1.5, 1)
-	for _, r := range s {
-		if r < '0' || r > '9' {
-			return string(r)
-		}
+	// Derive the separator from the printer's own rendering, pinned
+	// between the locale's 1 and 5: scanning for the first non-Latin
+	// rune mistakes an Arabic-Indic digit for the separator under a
+	// non-Latin numbering system.
+	s := numPrinter.Sprintf("%v", number.Decimal(1.5,
+		number.NoSeparator(), number.MinFractionDigits(1), number.MaxFractionDigits(1)))
+	one, five := fmtInt(1), fmtInt(5)
+	if strings.HasPrefix(s, one) && strings.HasSuffix(s, five) && len(s) > len(one)+len(five) {
+		return s[len(one) : len(s)-len(five)]
 	}
 	return "."
 }
@@ -57,14 +61,14 @@ func localeDigits(s string) string {
 }
 
 func TestFmtHelpersLocaleRelative(t *testing.T) {
-	if got := wantDec(1.5, 1, ""); !strings.HasPrefix(got, "1") || !strings.HasSuffix(got, "5") {
+	if got := fmtDec(1.5, 1); !strings.HasPrefix(got, fmtInt(1)) || !strings.HasSuffix(got, fmtInt(5)) {
 		t.Errorf("fmtDec magnitude drifted: %q", got)
 	}
-	if got := fmtRate(1234.5); got != wantDec(1.2, 1, "k") && !strings.HasSuffix(got, "k") {
+	if got := fmtRate(1234.5); got != localeDigits(wantDec(1.2, 1, "k")) && !strings.HasSuffix(got, "k") {
 		t.Errorf("fmtRate(1234.5) = %q, want a k form", got)
 	}
-	if got := humanBytes(1 << 30); got != localeDecimal("1.0GiB") {
-		t.Errorf("humanBytes(1GiB) = %q, want %q", got, localeDecimal("1.0GiB"))
+	if got, want := humanBytes(1<<30), localeDigits(localeDecimal("1.0GiB")); got != want {
+		t.Errorf("humanBytes(1GiB) = %q, want %q", got, want)
 	}
 	p := fmtPct(42)
 	if !strings.Contains(p, localeDigits("42")) {
