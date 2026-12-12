@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/rivo/uniseg"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Both startup warnings print names this program did not write: a key out of
@@ -52,7 +53,9 @@ func TestReportedFieldCapsOnGraphemeClusters(t *testing.T) {
 		}
 		// Every character kept is whole, so the result is exactly the first
 		// cap of them: no dangling joiner, no letter stripped of its accent.
-		if want := strings.Repeat(unit, maxReportedName); got != want {
+		// Compared composed: on macOS RedactHome composes the whole message,
+		// so the decomposed é comes back as U+00E9, still one whole letter.
+		if want := strings.Repeat(unit, maxReportedName); norm.NFC.String(got) != norm.NFC.String(want) {
 			t.Errorf("reportedField on %q clusters = %q, want %q", unit, got, want)
 		}
 	}
