@@ -50,6 +50,34 @@ func setSecurityHeaders(h http.Header) {
 	h.Set("Referrer-Policy", "no-referrer")
 }
 
+// loopbackHost returns whether host names this machine over loopback:
+// a loopback literal, localhost, or a name under the reserved .localhost
+// suffix. Shared by the loopback-bind guard and the wildcard-bind peer guard.
+func loopbackHost(host string) bool {
+	name := host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		name = h
+	}
+	name = strings.TrimSuffix(strings.TrimSuffix(name, "]"), "[")
+	if name == "" {
+		return false
+	}
+	if ip := net.ParseIP(name); ip != nil {
+		return ip.IsLoopback()
+	}
+	// The name form a browser or a curl on the same box uses for this
+	// endpoint. Folded ASCII over NFC, the way every other host
+	// comparison in the tree folds one: localhost is an ASCII literal and
+	// strings.ToLower would also fold runes whose lowercase form is
+	// ASCII, so a U+212A in the name would satisfy a compare the operator
+	// never wrote.
+	// The trailing dot is the fully-qualified spelling of the same
+	// name, trimmed the way endpoints.localHost trims it, so a sender
+	// naming localhost. reaches the same endpoint as localhost.
+	folded := core.FoldASCII(norm.NFC.String(strings.TrimSuffix(name, ".")))
+	return folded == "localhost" || strings.HasSuffix(folded, ".localhost")
+}
+
 // loopbackHostGuard returns the Host check for a listener bound to ln, or nil
 // when the listener is not loopback-only.
 //
@@ -72,30 +100,30 @@ func loopbackHostGuard(addr net.Addr) func(string) bool {
 	}
 	// A listener bound to the wildcard reports a nil IP, and IsLoopback is
 	// false for it, so this covers only an explicit loopback bind.
-	return func(host string) bool {
-		name := host
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			name = h
-		}
-		name = strings.TrimSuffix(strings.TrimSuffix(name, "]"), "[")
-		if name == "" {
-			return false
-		}
-		if ip := net.ParseIP(name); ip != nil {
-			return ip.IsLoopback()
-		}
-		// The name form a browser or a curl on the same box uses for this
-		// endpoint. Folded ASCII over NFC, the way every other host
-		// comparison in the tree folds one: localhost is an ASCII literal and
-		// strings.ToLower would also fold runes whose lowercase form is
-		// ASCII, so a U+212A in the name would satisfy a compare the operator
-		// never wrote.
-		// The trailing dot is the fully-qualified spelling of the same
-		// name, trimmed the way endpoints.localHost trims it, so a sender
-		// naming localhost. reaches the same endpoint as localhost.
-		folded := core.FoldASCII(norm.NFC.String(strings.TrimSuffix(name, ".")))
-		return folded == "localhost" || strings.HasSuffix(folded, ".localhost")
+	return loopbackHost
+}
+
+// loopbackPeerHostGuard reports whether a request arriving over the
+// wildcard listener from a loopback peer names another host. A wildcard
+// bind listens on loopback too, so returning nil there left the rebound
+// request (attacker Host, no Origin, loopback peer) unguarded while an
+// explicit 127.0.0.1 bind refused it. Routable peers keep any Host, so
+// the operator's peers still reach the endpoint under their own name.
+func loopbackPeerHostGuard(remoteAddr, host string) bool {
+	if !peerIsLoopback(remoteAddr) {
+		return true
 	}
+	return loopbackHost(host)
+}
+
+func peerIsLoopback(remoteAddr string) bool {
+	h, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		h = remoteAddr
+	}
+	h = strings.TrimSuffix(strings.TrimSuffix(h, "]"), "[")
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
 }
 
 // wrap is the single ingest handler: security headers, request id, panic
@@ -174,7 +202,7 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 		// this. It sits ahead of the method guard too, since only the POST
 		// handler reads the Origin header and putting it here is what
 		// covers /healthz as well.
-		if s.hostGuard != nil && !s.hostGuard(r.Host) {
+		if (s.hostGuard != nil && !s.hostGuard(r.Host)) || (s.wildcardBind && !loopbackPeerHostGuard(r.RemoteAddr, r.Host)) {
 			http.Error(w, "host is not this machine; refusing a request addressed to another name", http.StatusForbidden)
 			s.logRequest(r, id, http.StatusForbidden, 0, 0, core.Age(s.instant(), start), "host refused", writeArm...)
 			return

@@ -45,7 +45,11 @@ type Server struct {
 	// the operator's peers call it and no allowlist is right. Set in
 	// newServer; nil on a Server built as a literal, which skips the check.
 	hostGuard func(host string) bool
-	log       *slog.Logger
+	// wildcardBind is true when the listener took the unspecified address:
+	// it covers loopback too, so wrap applies the Host check to loopback
+	// peers there while routable peers keep any Host.
+	wildcardBind bool
+	log          *slog.Logger
 	// healthMu guards healthDegraded, the latch that keeps a probe running
 	// every second from writing an audit line per check while the endpoint
 	// refuses every event. A transition into saturation and the one back out
@@ -152,6 +156,9 @@ func newServer(addr string, rec core.AgentRecorder, lg *slog.Logger) (*Server, e
 	s.bodyIdleTimeout = defaultBodyIdle
 	s.responseWriteTimeout = defaultResponseWrite
 	s.hostGuard = loopbackHostGuard(ln.Addr())
+	if tcp, ok := ln.Addr().(*net.TCPAddr); ok && tcp.IP != nil && tcp.IP.IsUnspecified() {
+		s.wildcardBind = true
+	}
 	s.srv = http.Server{
 		Handler:           s.routes(),
 		ReadHeaderTimeout: readHeaderTimeout,
