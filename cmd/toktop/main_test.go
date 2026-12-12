@@ -89,6 +89,51 @@ func TestPipingToAnEarlyExitingReaderExitsZero(t *testing.T) {
 	}
 }
 
+// A --help/--version beside an unknown flag answers in the caller's
+// format: with -o json a failed write to that screen is the JSON failure
+// envelope as the last stderr line, exactly as the plain spelled-out
+// rescue answers without one.
+func TestExplicitHelpWriteFailureUsesCallerFormat(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "toktop")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	// A read end of a pipe as stdout: every write fails EBADF, so each
+	// spelling reaches its write-failure report.
+	bad, otherEnd, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	defer bad.Close()
+	defer otherEnd.Close()
+	for _, args := range [][]string{
+		{"-o", "json", "--help", "--bogus"},
+		{"-o", "json", "--bogus", "--version"},
+		{"-o", "json", "snapshot", "--help", "--bogus"},
+	} {
+		cmd := exec.Command(bin, args...)
+		cmd.Stdout = bad
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		err := cmd.Run()
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) || exitErr.ExitCode() != exitFailure {
+			t.Fatalf("%v exit = %v, want %d\nstderr: %s", args, err, exitFailure, stderr.String())
+		}
+		var doc struct {
+			Error struct {
+				Kind string `json:"kind"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(lastLine(stderr.String())), &doc); err != nil {
+			t.Fatalf("%v last stderr line is not the envelope: %v\n%s", args, err, stderr.String())
+		}
+		if doc.Error.Kind != "failure" {
+			t.Errorf("%v kind = %q, want failure", args, doc.Error.Kind)
+		}
+	}
+}
+
 func TestOutputStatusBrokenPipe(t *testing.T) {
 	for _, tt := range []struct {
 		name string
@@ -3111,10 +3156,12 @@ func TestWarnBlankGitHubToken(t *testing.T) {
 // (exit 4) instead of painting or waiting. The message has to name the mode
 // actually running: --plain renders no frame and opens no alt screen, so
 // telling that reader "the live dashboard needs one" names a mode they did
-// not ask for and hides the flag they did pass. Piped stdout with no -o is
-// JSON mode, so the phrase lives in the error envelope. -o text keeps the
-// human line. Drives the real binary, since the gate reads os.Stdout's fd
-// and no in-process writer can make stdout a terminal or not one.
+// not ask for and hides the flag they did pass. -o text keeps the human
+// line. Piped stdout with no -o resolves to JSON, which replaces --plain
+// (the warnings above the envelope say so), so a bare piped --plain names
+// the dashboard it actually became, never the text report it was replaced
+// by. Drives the real binary, since the gate reads os.Stdout's fd and no
+// in-process writer can make stdout a terminal or not one.
 func TestNonTTYMessageNamesTheRunningMode(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "toktop")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
@@ -3125,7 +3172,8 @@ func TestNonTTYMessageNamesTheRunningMode(t *testing.T) {
 		want string
 		json bool
 	}{
-		{[]string{"--plain"}, "the live text report needs one", true},
+		{[]string{"--plain"}, "the live dashboard needs one", true},
+		{[]string{"-o", "json", "--plain"}, "the live dashboard needs one", true},
 		{[]string{}, "the live dashboard needs one", true},
 		{[]string{"-o", "text", "--plain"}, "the live text report needs one", false},
 		{[]string{"-o", "text"}, "the live dashboard needs one", false},

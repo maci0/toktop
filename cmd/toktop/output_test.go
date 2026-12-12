@@ -250,6 +250,33 @@ func TestRunSchemaFiltersAndRejects(t *testing.T) {
 	if !strings.Contains(stderr, "bogus-cmd") {
 		t.Fatalf("runSchema(bogus) stderr = %q, want the named path", stderr)
 	}
+	// An explicit empty word names no command, like `help ''`: joining it
+	// produced the no-argument path, so the whole document printed where
+	// every sibling subcommand refuses.
+	buf.Reset()
+	stderr = captureStderr(t, func() { code = runSchema(&buf, []string{""}, "text") })
+	if code != exitUsage || buf.Len() != 0 {
+		t.Fatalf("runSchema(empty) code = %d stdout = %q, want exitUsage and silence", code, buf.String())
+	}
+	if !strings.Contains(stderr, "no command") {
+		t.Fatalf("runSchema(empty) stderr = %q, want the named path", stderr)
+	}
+	// An unknown flag beside --help/--version answers the screen, as at
+	// the top level and in update/completion.
+	buf.Reset()
+	if code := runSchema(&buf, []string{"--bogus", "--help"}, "auto"); code != 0 {
+		t.Fatalf("runSchema(--bogus --help) code = %d, want 0", code)
+	}
+	if !strings.Contains(buf.String(), "Usage:") {
+		t.Fatalf("runSchema(--bogus --help) did not print the help screen: %q", buf.String()[:min(200, len(buf.String()))])
+	}
+	buf.Reset()
+	if code := runSchema(&buf, []string{"--bogus", "--version"}, "auto"); code != 0 {
+		t.Fatalf("runSchema(--bogus --version) code = %d, want 0", code)
+	}
+	if !strings.HasPrefix(buf.String(), "toktop ") {
+		t.Fatalf("runSchema(--bogus --version) did not print the version: %q", buf.String())
+	}
 	// filterCommands prefix: "snap" must not match "snapshot" (only exact or prefix+' ').
 	cmds := newSchema("v").Commands
 	if got := filterCommands(cmds, "snap"); len(got) != 0 {

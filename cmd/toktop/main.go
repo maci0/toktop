@@ -114,9 +114,13 @@ func runMain() int {
 	// answered, so a bad value or a missing argument still reports itself.
 	switch explicitHelpArg(args, parseErr) {
 	case "help":
-		return runHelp(os.Stdout, nil)
+		// The caller's format rides along: a write failure on this screen
+		// is reported in it, exactly as the showHelp path below reports
+		// one. Hardcoding text here made `-o json --help --bogus` answer
+		// a prose write error where `-o json --help` answered the envelope.
+		return runHelpMode(os.Stdout, nil, format)
 	case "version":
-		return runVersion(os.Stdout, nil)
+		return runVersionMode(os.Stdout, nil, format)
 	}
 	if parseErr != nil {
 		subHint := subcommandFlagHint(unknownFlagName(parseErr))
@@ -342,10 +346,14 @@ func runMain() int {
 		// the linear text report that "the live dashboard needs one" names a
 		// mode they did not ask for, and hides that --plain is the only flag
 		// they passed. The gate is unchanged; only the message follows the
-		// mode actually running.
+		// mode actually running. A --plain the resolved JSON format has
+		// already replaced is no longer the mode running (the warnings
+		// above say so), so it keeps the dashboard wording and its hint:
+		// the old branch sent `-o json --plain` readers to `--once --plain`,
+		// which still replaces --plain with JSON.
 		msg := "stdout is not a terminal; the live dashboard needs one (use --once for static output)"
 		hint := "use --once or snapshot for static output"
-		if f.plain {
+		if f.plain && !f.jsonOut {
 			msg = "stdout is not a terminal; the live text report needs one (use --once --plain for static output)"
 			hint = "use --once --plain or snapshot for static output"
 		}

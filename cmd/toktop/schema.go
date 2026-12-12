@@ -40,8 +40,26 @@ func runSchema(out io.Writer, args []string, mode string) int {
 		if len(rest) > 1 {
 			return rejectExtraMode(mode, "toktop schema", rest[1])
 		}
-		_, err := fmt.Fprintln(out, "toktop", version)
-		return outputStatusMode(err, mode)
+		return versionStatusMode(out, mode)
+	}
+	// An unknown flag beside --help/--version answers the screen, as at the
+	// top level and in update/completion: the flag-shaped-word check below
+	// only reads rest[0], so `schema --bogus --help` complained where every
+	// sibling command printed the screen the reader asked for.
+	if len(rest) > 0 && termAt != 0 {
+		// Without a "--" terminator every word is flag-shaped input
+		// (termAt is -1, and rest[:termAt] would panic), so the rescue
+		// reads the whole remainder.
+		flagArgs := rest
+		if termAt > 0 {
+			flagArgs = rest[:termAt]
+		}
+		switch explicitHelpArg(flagArgs, unknownFlagIn(flagArgs)) {
+		case "help":
+			return outputStatusMode(usage(out), mode)
+		case "version":
+			return versionStatusMode(out, mode)
+		}
 	}
 	// A flag-shaped command word is an undefined flag, not a missing
 	// command: 'schema --bogus' said no command "--bogus".
@@ -52,7 +70,11 @@ func runSchema(out io.Writer, args []string, mode string) int {
 	}
 	path := strings.Join(rest, " ")
 	doc := newSchema(version)
-	if path != "" {
+	// An explicit empty word is a command name like any other: joining it
+	// produced the empty path the no-argument branch below reads as "no
+	// filter", so `schema ''` printed the whole document where `help ''`
+	// and `schema ' '` are usage errors.
+	if len(rest) > 0 {
 		matched := filterCommands(doc.Commands, path)
 		if len(matched) == 0 {
 			hint := "run 'toktop schema' for the command list"

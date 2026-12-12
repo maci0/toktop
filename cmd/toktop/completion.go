@@ -152,8 +152,7 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 	case "help":
 		return outputStatusMode(completionUsage(out), mode)
 	case "version":
-		_, err := fmt.Fprintln(out, "toktop", version)
-		return outputStatusMode(err, mode)
+		return versionStatusMode(out, mode)
 	}
 	// A word shaped like a flag is not a shell. Naming it as one sent
 	// `--bogus` back as an unknown shell; the flag package would call it
@@ -177,8 +176,7 @@ func runCompletionMode(out io.Writer, args []string, callerMode string) int {
 			if len(args) > 1 {
 				return rejectExtraMode(mode, "toktop completion", args[1])
 			}
-			_, err := fmt.Fprintln(out, "toktop", version)
-			return outputStatusMode(err, mode)
+			return versionStatusMode(out, mode)
 		}
 	}
 	if len(args) == 0 {
