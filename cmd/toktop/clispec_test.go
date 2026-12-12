@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -25,7 +26,11 @@ func cliSpecEnv(t *testing.T) []string {
 
 func buildToktop(t *testing.T) string {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "toktop")
+	name := "toktop"
+	if runtime.GOOS == "windows" {
+		name += ".exe" // exec runs only a path with a PATHEXT extension there
+	}
+	bin := filepath.Join(t.TempDir(), name)
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}

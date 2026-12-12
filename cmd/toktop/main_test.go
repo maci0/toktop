@@ -66,10 +66,7 @@ func TestPipingToAnEarlyExitingReaderExitsZero(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no /bin/true to close the pipe early on Windows")
 	}
-	bin := filepath.Join(t.TempDir(), "toktop")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
+	bin := buildToktop(t)
 
 	for _, args := range [][]string{
 		{"version"},
@@ -94,10 +91,7 @@ func TestPipingToAnEarlyExitingReaderExitsZero(t *testing.T) {
 // envelope as the last stderr line, exactly as the plain spelled-out
 // rescue answers without one.
 func TestExplicitHelpWriteFailureUsesCallerFormat(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "toktop")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
+	bin := buildToktop(t)
 	// A read end of a pipe as stdout: every write fails EBADF, so each
 	// spelling reaches its write-failure report.
 	bad, otherEnd, err := os.Pipe()
@@ -3169,10 +3163,7 @@ func TestWarnBlankGitHubToken(t *testing.T) {
 // by. Drives the real binary, since the gate reads os.Stdout's fd and no
 // in-process writer can make stdout a terminal or not one.
 func TestNonTTYMessageNamesTheRunningMode(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "toktop")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
+	bin := buildToktop(t)
 	for _, tt := range []struct {
 		args []string
 		want string

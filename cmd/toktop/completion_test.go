@@ -422,10 +422,7 @@ func TestCompletionFromTheBuiltBinary(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no /bin/true to close the pipe early on Windows")
 	}
-	bin := filepath.Join(t.TempDir(), "toktop")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
+	bin := buildToktop(t)
 	for _, shell := range completionShells {
 		t.Run(shell, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
