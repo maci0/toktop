@@ -77,6 +77,17 @@ func readOnlyDSN(path string) string {
 	return b.String()
 }
 
+// storeConnMaxLifetime bounds how long a cached connection may serve reads
+// against a foreign store before database/sql retires it and the next read
+// opens a fresh one. The handle cache already validates the file identity on
+// every claim, so this is not a correctness fence for a replaced store: it is
+// the idle-connection cleanup for a store that stays at one path for the life
+// of a dashboard left running for weeks. A connection retired here costs one
+// reopen on the next poll (the openReady ping revalidates the new one); a
+// connection never retired holds its page cache and its file descriptor
+// against a store whose writer has long since checkpointed and closed.
+const storeConnMaxLifetime = 30 * time.Minute
+
 // openReadOnly opens a session database for a single short read. The pool is
 // one connection: SQLite serializes writers, and this process never writes.
 func openReadOnly(path string) (*sql.DB, error) {
@@ -86,6 +97,7 @@ func openReadOnly(path string) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
+	db.SetConnMaxLifetime(storeConnMaxLifetime)
 	return db, nil
 }
 
