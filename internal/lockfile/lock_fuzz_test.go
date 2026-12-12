@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -28,11 +29,18 @@ import (
 // only that the call returns.
 func FuzzLockTokenRead(f *testing.F) {
 	self := os.Getpid()
+	// A process every host runs: init on POSIX. windows has no pid 1 (pids
+	// are multiples of 4), and 4 is System.
+	alwaysRunningPID := 1
+	if runtime.GOOS == "windows" {
+		alwaysRunningPID = 4
+	}
 	for _, seed := range []string{
 		newToken(),
 		fmt.Sprintf("toktop-lock %d 1\n", self),
 		fmt.Sprintf("toktop-lock %d 2\n", self+1),
 		"toktop-lock 1 1\n",
+		"toktop-lock 4 1\n",
 		"toktop-lock 2147483647 1\n",
 		"toktop-lock 9999999999999999999999 1\n",
 		"toktop-lock -1 1\n",
@@ -128,13 +136,12 @@ func FuzzLockTokenRead(f *testing.F) {
 			if alive {
 				t.Fatalf("holderAlive(%q) = true, but the bytes name no other live holder (pid=%d named=%v)", data, pid, named)
 			}
-		} else if pid == 1 {
-			// Pid 1 is init on every host this runs on, and a token naming
-			// it is a token naming a running holder: the break must be
-			// forgone. (Where pidAlive can be denied the answer is still
-			// true -- that is its safe direction.)
+		} else if pid == alwaysRunningPID {
+			// A token naming a process every host runs names a running
+			// holder: the break must be forgone. (Where pidAlive can be
+			// denied the answer is still true -- that is its safe direction.)
 			if !alive {
-				t.Fatalf("holderAlive(%q) = false, but it names pid 1, which is running", data)
+				t.Fatalf("holderAlive(%q) = false, but it names pid %d, which is always running", data, pid)
 			}
 		}
 		// The same bytes read the same way twice: a reader carrying state
