@@ -433,8 +433,11 @@ func TestRedactedFieldRedactsBeforeTheCapAndCollapse(t *testing.T) {
 // full while the path attribute beside it folded to "~", and the two halves of
 // one line disagreed about how private the same path was.
 func TestHomeHandlerFoldsHomeOutOfAnErrorAttribute(t *testing.T) {
-	home := filepath.Join(string(filepath.Separator), "home", "someone")
+	// Absolute on every OS, slash-spelled so the suffixes below join it the
+	// same way; USERPROFILE is what os.UserHomeDir reads on windows.
+	home := filepath.ToSlash(filepath.Join(t.TempDir(), "someone"))
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 
 	var buf bytes.Buffer
 	lg := slog.New(HomeHandler{Handler: slog.NewTextHandler(&buf, nil)})
@@ -457,7 +460,7 @@ func TestHomeHandlerFoldsHomeOutOfAnErrorAttribute(t *testing.T) {
 	}
 	// The reason still has to survive: a line that hides the path must not
 	// hide why the read failed.
-	if !strings.Contains(got, "no such file") {
+	if !strings.Contains(got, syscall.ENOENT.Error()) {
 		t.Errorf("the fold ate the reason: %s", got)
 	}
 }
@@ -485,8 +488,11 @@ func TestHomeHandlerRewritesAnErrorAttributeWithNothingToFold(t *testing.T) {
 // error there names the account for as long as the log is kept. The same fold
 // has to reach it.
 func TestHomeHandlerFoldsHomeOutOfAnErrorFromWithAttrs(t *testing.T) {
-	home := filepath.Join(string(filepath.Separator), "home", "someone")
+	// Absolute on every OS, slash-spelled so the suffixes below join it the
+	// same way; USERPROFILE is what os.UserHomeDir reads on windows.
+	home := filepath.ToSlash(filepath.Join(t.TempDir(), "someone"))
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 
 	var buf bytes.Buffer
 	lg := slog.New(HomeHandler{Handler: slog.NewTextHandler(&buf, nil)}).
