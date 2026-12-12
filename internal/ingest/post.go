@@ -239,7 +239,7 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
 	// matches the two records on one field.
 	var keyAttrs []any
 	done := func(status, accepted, stored int, errMsg string, extra ...any) {
-		s.logRequest(r, reqID, status, accepted, stored, s.instant().Sub(start), errMsg, append(extra, keyAttrs...)...)
+		s.logRequest(r, reqID, status, accepted, stored, core.Age(s.instant(), start), errMsg, append(extra, keyAttrs...)...)
 	}
 	// n counts events decoded off the wire, stored how many the feed took.
 	// A replay of an already-retained id decodes fine and stores nothing.

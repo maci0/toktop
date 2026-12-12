@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/maci0/toktop/internal/core"
 	"github.com/maci0/toktop/internal/logcfg"
 )
 
@@ -42,7 +43,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusServiceUnavailable
 		body = fmt.Sprintf("degraded: %d/%d event streams in flight; events are being refused; retry in %ds\n", in, cap(slots), secs)
 	}
-	s.auditHealth(r, status, len(slots), cap(slots), s.instant().Sub(start))
+	s.auditHealth(r, status, len(slots), cap(slots), core.Age(s.instant(), start))
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	// Stated here rather than left to the runtime: a HEAD carries the GET's
 	// headers and no body (RFC 9110), and net/http takes the length from the

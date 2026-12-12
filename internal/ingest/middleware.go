@@ -162,7 +162,7 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 			// sender's, not the local one: a frame is a path on the machine
 			// that built the binary, and the recovered value is whatever
 			// account the poster named.
-			s.logRequest(r, state.id, http.StatusInternalServerError, state.accepted, state.stored, s.instant().Sub(start),
+			s.logRequest(r, state.id, http.StatusInternalServerError, state.accepted, state.stored, core.Age(s.instant(), start),
 				foldSenderHome(core.Snippet([]byte(fmt.Sprintf("panic: %v", recov)))),
 				append([]any{"stack", logcfg.Field(foldSenderHome(string(debug.Stack())), 2048)}, writeArm...)...)
 			http.Error(w, "internal error", http.StatusInternalServerError)
@@ -176,7 +176,7 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 		// covers /healthz as well.
 		if s.hostGuard != nil && !s.hostGuard(r.Host) {
 			http.Error(w, "host is not this machine; refusing a request addressed to another name", http.StatusForbidden)
-			s.logRequest(r, id, http.StatusForbidden, 0, 0, s.instant().Sub(start), "host refused", writeArm...)
+			s.logRequest(r, id, http.StatusForbidden, 0, 0, core.Age(s.instant(), start), "host refused", writeArm...)
 			return
 		}
 		// The guard resolves the escaped path the mux matches on, not r.URL.Path
@@ -191,7 +191,7 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 		if !known {
 			msg := notFoundMessage()
 			http.Error(w, msg, http.StatusNotFound)
-			s.logRequest(r, id, http.StatusNotFound, 0, 0, s.instant().Sub(start), msg, writeArm...)
+			s.logRequest(r, id, http.StatusNotFound, 0, 0, core.Age(s.instant(), start), msg, writeArm...)
 			return
 		}
 		// The mux would answer a wrong method with the same status and Allow
@@ -208,7 +208,7 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 			// which path was misspelled nor which methods it takes: the 404
 			// body lists both endpoints, and the operator read a line that
 			// said neither.
-			s.logRequest(r, id, http.StatusMethodNotAllowed, 0, 0, s.instant().Sub(start), msg, writeArm...)
+			s.logRequest(r, id, http.StatusMethodNotAllowed, 0, 0, core.Age(s.instant(), start), msg, writeArm...)
 			return
 		}
 		next.ServeHTTP(w, r)

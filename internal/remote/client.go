@@ -281,7 +281,7 @@ func Connect(ctx context.Context, t Target) (*Client, error) {
 	audit().Info("toktop: ssh connected",
 		"target", logcfg.RedactedField(t.LogHost(), logcfg.FieldCap),
 		"port", t.Port,
-		"dial", time.Since(c.connectedAt).Round(time.Millisecond))
+		"dial", core.Age(time.Now(), c.connectedAt).Round(time.Millisecond))
 	return c, nil
 }
 
@@ -502,7 +502,7 @@ func (c *Client) watchClose() {
 	audit().Error("toktop: ssh connection lost",
 		"target", logcfg.RedactedField(c.Target.LogHost(), logcfg.FieldCap),
 		"port", c.Target.Port,
-		"uptime", time.Since(c.connectedAt).Round(time.Second),
+		"uptime", core.Age(time.Now(), c.connectedAt).Round(time.Second),
 		"error", logcfg.RedactedField(c.Target.RedactUser(c.Err().Error()), logcfg.FieldCap))
 	close(c.closed)
 }
