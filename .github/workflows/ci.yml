@@ -467,7 +467,7 @@ jobs:
             # TestScreenshotFallsBackPerCharacter is counted by the SKIP
             # census below instead: its only skip here is a font set with
             # no CJK fallback face, which the census names as a warning.
-            rights=$(printf '%s\n' "$out" | grep -c -- "--- PASS: $name" || true)
+            rights=$(printf '%s\n' "$out" | grep -c -- "^--- PASS: $name (" || true)
             if [ "$rights" != "1" ]; then
               echo "ci.yml screenshot gate: $name did not pass exactly once (found $rights); a skipped or missing render test reads as coverage in the step above, so refuse rather than pass:" >&2
               printf '%s\n' "$out" | grep -- "--- SKIP: $name" >&2 || true
