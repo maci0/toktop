@@ -123,18 +123,23 @@ func Raw(s string) string { return s }
 
 // redactPathErr returns err with the path it names printed through redact.
 //
-// The os calls below all fail with a *fs.PathError, whose message is its own
-// path spelled out in full. Wrapping one with %w next to a redacted path
+// The os calls below fail with a *fs.PathError, or an *os.LinkError for the
+// rename that claims a stale lock, and either message spells its paths out
+// in full. Wrapping one with %w next to a redacted path
 // therefore prints the redacted path and then the same path unredacted one
 // clause later, and the account name the redaction exists to remove is in the
 // message either way. The operation and the cause are carried over intact, so
 // errors.Is and errors.As still reach the reason the call failed.
 func redactPathErr(redact func(string) string, err error) error {
 	var pe *fs.PathError
-	if !errors.As(err, &pe) {
-		return err
+	if errors.As(err, &pe) {
+		return &fs.PathError{Op: pe.Op, Path: redact(pe.Path), Err: pe.Err}
 	}
-	return &fs.PathError{Op: pe.Op, Path: redact(pe.Path), Err: pe.Err}
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		return &os.LinkError{Op: le.Op, Old: redact(le.Old), New: redact(le.New), Err: le.Err}
+	}
+	return err
 }
 
 // With runs fn while holding the lock file at lock and releases it on the way

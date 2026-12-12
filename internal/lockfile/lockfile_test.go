@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -414,11 +415,25 @@ func TestWithGivesUpOnAStuckHolder(t *testing.T) {
 func TestWithReportsAnUnremovableStaleLock(t *testing.T) {
 	dir := t.TempDir()
 	lock := filepath.Join(dir, "store.lock")
-	if err := os.Mkdir(lock, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(lock, "held"), nil, 0o600); err != nil {
-		t.Fatal(err)
+	if runtime.GOOS == "windows" {
+		// An exclusive create over a directory fails with EISDIR there, before
+		// the stale arm. A file held open is the windows unlink that keeps
+		// failing: Go opens without FILE_SHARE_DELETE.
+		if err := os.WriteFile(lock, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		held, err := os.Open(lock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = held.Close() })
+	} else {
+		if err := os.Mkdir(lock, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(lock, "held"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	stale := virtualOrigin.Add(-2 * time.Minute)
 	if err := os.Chtimes(lock, stale, stale); err != nil {
@@ -447,17 +462,29 @@ func TestWithReportsAnUnremovableStaleLock(t *testing.T) {
 	if strings.Contains(err.Error(), dir) {
 		t.Errorf("give-up message %q leaked the unredacted path", err)
 	}
-	// The redaction rewrites the path a *fs.PathError carries; it must not cost
-	// the caller the reason the call failed.
+	// The redaction rewrites the path a *fs.PathError (or, for the claiming
+	// rename on windows, an *os.LinkError) carries; it must not cost the
+	// caller the reason the call failed.
+	wantPath := filepath.Join("<home>", "store.lock")
 	var pe *fs.PathError
-	if !errors.As(err, &pe) {
-		t.Fatalf("give-up error %v is not a *fs.PathError; the cause is unreachable", err)
-	}
-	if pe.Path != "<home>/store.lock" {
-		t.Errorf("PathError.Path = %q, want the redacted lock path", pe.Path)
-	}
-	if pe.Err == nil {
-		t.Error("PathError.Err is nil, so the reason the break failed was dropped")
+	var le *os.LinkError
+	switch {
+	case errors.As(err, &pe):
+		if pe.Path != wantPath {
+			t.Errorf("PathError.Path = %q, want the redacted lock path %q", pe.Path, wantPath)
+		}
+		if pe.Err == nil {
+			t.Error("PathError.Err is nil, so the reason the break failed was dropped")
+		}
+	case errors.As(err, &le):
+		if le.Old != wantPath {
+			t.Errorf("LinkError.Old = %q, want the redacted lock path %q", le.Old, wantPath)
+		}
+		if le.Err == nil {
+			t.Error("LinkError.Err is nil, so the reason the break failed was dropped")
+		}
+	default:
+		t.Fatalf("give-up error %v carries no path error; the cause is unreachable", err)
 	}
 }
 
@@ -614,6 +641,13 @@ func TestRedactPathErrRedactsPathButKeepsCause(t *testing.T) {
 	}
 	if strings.Contains(got.Error(), "private-user") {
 		t.Fatalf("redacted error still names the account: %q", got.Error())
+	}
+	// The rename that claims a stale lock fails with an *os.LinkError naming
+	// both paths.
+	link := &os.LinkError{Op: "rename", Old: filepath.Join(home, "store.lock"), New: filepath.Join(home, ".claim"), Err: fs.ErrPermission}
+	got = redactPathErr(redact, link)
+	if strings.Contains(got.Error(), "private-user") || !errors.Is(got, fs.ErrPermission) {
+		t.Fatalf("redacted LinkError = %q (cause kept: %v), want both paths folded and the cause kept", got, errors.Is(got, fs.ErrPermission))
 	}
 	plain := errors.New("boom")
 	if got := redactPathErr(redact, plain); got != plain {
