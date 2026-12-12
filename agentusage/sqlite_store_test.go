@@ -69,6 +69,8 @@ func TestOpenStoreReusesTheHandleOnTheSameFile(t *testing.T) {
 func TestOpenStoreReplacesTheHandleWhenTheFileIsReplaced(t *testing.T) {
 	dir := t.TempDir()
 	crushDB(t, dir, map[string][3]int64{"s1": {10, 20, 1789581724}})
+	replacement := t.TempDir()
+	crushDB(t, replacement, map[string][3]int64{"s2": {30, 40, 1789581724}})
 	resetOpenStores(t)
 	path := filepath.Join(dir, ".crush", "crush.db")
 
@@ -76,16 +78,24 @@ func TestOpenStoreReplacesTheHandleWhenTheFileIsReplaced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	err = first.db.QueryRowContext(t.Context(), "select 1").Scan(new(int))
+	releaseStore(first)
+	if err != nil {
+		t.Fatal(err)
+	}
 	// A new file at the same path, as an agent that recreates its store does.
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	crushDB(t, dir, map[string][3]int64{"s2": {30, 40, 1789581724}})
+	if err := os.Rename(filepath.Join(replacement, ".crush", "crush.db"), path); err != nil {
+		t.Fatal(err)
+	}
 
 	second, err := openStore(path)
 	if err != nil {
 		t.Fatal(err)
 	}
+	releaseStore(second)
 	if first == second {
 		t.Fatal("a replaced store kept its handle; the read would come from the unlinked inode")
 	}

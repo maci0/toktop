@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -96,7 +97,13 @@ func openReadOnly(path string) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
+	if runtime.GOOS == "windows" {
+		// SQLite's open handles deny deletion. Release them between reads
+		// so the agent can replace or delete its database.
+		db.SetMaxIdleConns(0)
+	} else {
+		db.SetMaxIdleConns(1)
+	}
 	db.SetConnMaxLifetime(storeConnMaxLifetime)
 	return db, nil
 }
@@ -131,7 +138,8 @@ type storeHandle struct {
 }
 
 // openStores holds one read-only handle per store, so a poll that runs several
-// times a second does not reopen the database each time. Opening one is not
+// times a second can reuse a connection. On Windows the pool stays cached
+// but closes idle connections so the store can be replaced. Opening one is not
 // cheap: SQLite parses the DSN, applies six connection parameters and prepares
 // the statement, and a store holding a handful of sessions measures 132µs to
 // open, query and close against 42µs to query on a handle already open, so
@@ -163,6 +171,7 @@ func openStore(path string) (*storeHandle, error) {
 	// establishing it is I/O: a store a writer holds waits out the busy
 	// timeout, and every other watcher's open and release queues behind that
 	// wait to reuse a handle it could have had for nothing.
+	fi := statFile(path)
 	db, err := openReady(path)
 	if err != nil {
 		return nil, err
@@ -178,7 +187,7 @@ func openStore(path string) (*storeHandle, error) {
 		}
 		return h, nil
 	}
-	h := &storeHandle{db: db, path: path, fi: statFile(path), refs: 1}
+	h := &storeHandle{db: db, path: path, fi: fi, refs: 1}
 	key := DirKey(path)
 	openStores.byPath[key] = h
 	openStores.order = append(openStores.order, key)
@@ -315,6 +324,17 @@ func closeStore(path string) {
 // sameFile, so the handle is replaced and the open that follows reports the
 // absence with its own error.
 func statFile(path string) os.FileInfo {
+	if runtime.GOOS == "windows" {
+		// os.Stat defers resolving the file ID until os.SameFile. Capture
+		// it now so a later replacement cannot supply the cached ID.
+		f, err := os.Open(path)
+		if err != nil {
+			return nil
+		}
+		defer f.Close()
+		fi, _ := f.Stat()
+		return fi
+	}
 	fi, err := os.Stat(path)
 	if err != nil {
 		return nil

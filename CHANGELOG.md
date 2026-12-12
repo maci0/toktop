@@ -15,6 +15,8 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ### Fixed
 
+- On Windows, SQLite readers release database files between reads so
+  OpenCode and Crush can replace or delete their stores.
 - On Windows, a lock left by a toktop that died holding it is now broken
   as stale: a pid that names no process read as a live holder, so the
   host-key store and update locks stayed wedged until removed by hand.
