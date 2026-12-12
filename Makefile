@@ -595,8 +595,16 @@ PINNED_FROM_CMDLINE += TAPE
 endif
 # The refusal itself, named once: test-dist runs it before a single artifact
 # is written, so no platform build spends the cross-build on a cut that
-# would be refused at the publish step.
+# would be refused at the publish step. The figure-taking targets (bench,
+# test-alloc) run it too: PINNED_FROM_CMDLINE carries every pin a command-line
+# spelling can move (GOAMD64, GOEXPERIMENT, GODEBUG, GOTOOLCHAIN, the CGO_*
+# flags, ...), not only GOFLAGS, so `make bench GOAMD64=v3` or
+# `make bench GOEXPERIMENT=loopvar` cannot take its figure in a build the
+# pins do not describe while reading as a shipped-mode figure. The
+# GOFLAGS-specific refusals on those targets stay ahead of it, naming
+# -gcflags/-race concretely.
 CHECK_PINNED = if [ -n "$(PINNED_FROM_CMDLINE)" ]; then echo "make: pinned build inputs spelled on the make command line ($(PINNED_FROM_CMDLINE)) override the Makefile's pins and reach the compiler, yet buildinfo would record the pinned values, so the shipped bytes would match no recorded build; drop them (an ambient shell value is cleared by the Makefile, a command-line one is not)" >&2; exit 1; fi
+FIGURE_PINNED = if [ -n "$(PINNED_FROM_CMDLINE)" ]; then echo "make: pinned build inputs spelled on the make command line ($(PINNED_FROM_CMDLINE)) override the Makefile's pins and reach the compiler, so the figure would be taken in a mode the pins do not describe while reading as a shipped-mode figure; drop them (an ambient shell value is cleared by the Makefile, a command-line one is not)" >&2; exit 1; fi
 # Lower bound for the targets that install the Python tool env
 # (`make scripts-check`, `make check-yaml`), read from the uv line of
 # .tool-versions. That file is what CI installs (setup-uv version-file), so one
@@ -1042,6 +1050,7 @@ ALLOC_BUDGET_PKGS := ./internal/ui/ ./internal/core/ ./internal/procs/ ./interna
 test-alloc: ## run the allocation-budget tests on the shipped (uninstrumented) allocator
 	@if [ "$(RACE)" = "1" ] && [ -n "$(RACE_FROM_CMDLINE)" ]; then echo "make test-alloc: RACE=1 selects nothing here; the budgets assert on the uninstrumented allocator, so drop RACE (the -race run skips them)" >&2; exit 1; fi
 	@if [ -n "$(GOFLAGS_FROM_CMDLINE)" ]; then echo "make test-alloc: GOFLAGS on the make command line selects the build here and would move the counts off the shipped optimizer/allocator; drop GOFLAGS (the Makefile clears it so no ambient value reaches the budgets either)" >&2; exit 1; fi
+	@$(FIGURE_PINNED)
 	@for name in $$(printf '%s' '$(ALLOC_BUDGET_TESTS)' | tr '|' ' '); do \
 		grep -rq "func $$name(t \*testing\.T)" internal/ agentusage/ || { echo "make test-alloc: $$name is named here but no such test exists in internal/ or agentusage/; a renamed budget test would drop out of the -run regexp and read as a pass with nothing asserted" >&2; exit 1; }; \
 	done; \
@@ -1068,21 +1077,25 @@ test-alloc: ## run the allocation-budget tests on the shipped (uninstrumented) a
 # goes unchecked, which `go test` already reports. The run gets RUN_PATTERN
 # either way.
 #
-# An allocation-budget test asked for by name under the default -race build
-# skips itself (skipIfInstrumentedAllocBudget in each package's
-# testutil_test.go: the instrumented allocator reads its own bookkeeping, so
-# the count means nothing there), and `go test` without -v prints only "ok"
-# for a skipped test, so `make test-pkg RUN=TestSummarizeAllocBudget` passed
-# having asserted nothing, the same empty-pass shape CHECK_RUN_MATCHES
-# refuses for a pattern that matches no test. test-pkg therefore refuses a
-# named budget test under race before either run, naming test-alloc (run it
-# with RACE=0) as the verdict. The refusal keys on the names the `-list`
-# check matched (`$$names` in CHECK_RUN_MATCHES), not on the pattern text:
-# a pattern-text match let `RUN=Budget`, `RUN=Test.*Budget` or
-# `RUN=Alloc` through, and each of those selected the budget test, skipped
-# it under -race and reported ok over nothing asserted. A full `make test`
-# run is unchanged: it may leave the budgets out because test-alloc asserts
-# them separately and says so in its own output.
+# Any allocation-count test whose verdict only holds uninstrumented,
+# including the zero-allocation cases (0 objects): a positive budget reads
+# the instrumented allocator's bookkeeping, and a zero budget reads a
+# different number there for a different reason — e.g. TestSpaces... measures
+# >0 under -race — so under -race every one of these either skips itself
+# (skipIfInstrumentedAllocBudget, the positive budgets) or fails for the
+# instrumentation alone (the zero cases, which carry no skip), and a named
+# single-test run must refuse rather than pass (or fail) on that figure.
+# test-alloc (run it with RACE=0) is the verdict for all of them; test-pkg
+# refuses a named one under -race before either run, keying on the names
+# the `-list` check matched (`$$names` in CHECK_RUN_MATCHES), not on the
+# pattern text: a pattern-text match let `RUN=Budget`, `RUN=Test.*Budget`
+# or `RUN=Alloc` through, and each of those selected the budget test,
+# skipped it under -race and reported ok over nothing asserted. The list
+# is ALLOC_BUDGET_TESTS (the same list test-alloc asserts), so a budget
+# test joins both refusals by joining that list. A full `make test` run is
+# unchanged: it may leave the budgets out because test-alloc asserts them
+# separately and says so in its own output.
+INSTRUMENTED_ONLY_TESTS := $(subst |, ,$(ALLOC_BUDGET_TESTS))
 RUN_PATTERN  := $(or $(RUN),$(TEST))
 # The part of RUN_PATTERN before any `/`: the top-level test a subtest
 # pattern selects. CHECK_RUN_MATCHES' budget refusal keys on this when the
@@ -1099,9 +1112,9 @@ test-pkg: ## one package/test: PKG=./internal/ui [RUN=TestName] [TESTTAGS=sqlite
 	fi
 	@if [ "$(RACE)" != "0" ]; then $(call NEED_CC,go test -race,$(RACE_CC_HINT)); fi
 	@if [ "$(RACE)" != "0" ] && [ -n "$(RUN_TOP)" ] && [ -z "$(RUN_TO_CHECK)" ]; then \
-		for name in TestStaticFrameAllocBudget TestSummarizeAllocBudget TestRedactAnyUserHomeCopiesOnceForAMatch TestFoldScratchReuseStopsAllocatingPerProcess TestReadSensorsCheaperThanAReadFilePerSensor; do \
+		for name in $(INSTRUMENTED_ONLY_TESTS); do \
 			case "$(RUN_TOP)" in *"$$name"*) \
-				echo "make test-pkg: RUN=$(RUN_PATTERN) selects $$name, an allocation-budget test that skips itself under -race (its count reads the instrumented allocator, so nothing would be asserted and go test would still report ok)" >&2; \
+				echo "make test-pkg: RUN=$(RUN_PATTERN) selects $$name, an allocation-budget test whose verdict only holds uninstrumented (under -race it skips itself or reads the instrumented allocator, so nothing would be asserted and go test would still report ok)" >&2; \
 				echo "  assert it on the shipped allocator with: make test-alloc RACE=0" >&2; \
 				echo "  or run this one test uninstrumented with: make test-pkg PKG=$(PKG) RUN=$(RUN_PATTERN) RACE=0" >&2; \
 				exit 1 ;; \
@@ -1152,9 +1165,9 @@ matched() { tags="$(ZONE_TAG)"; [ -n "$$1" ] && tags="$$1 $(ZONE_TAG)"; $(GO) te
 		exit 1; \
 	fi; \
 	if [ "$(RACE)" != "0" ] && [ -n "$$names" ]; then \
-		if printf '%s\n' "$$names" | grep -Eq '^(TestStaticFrameAllocBudget|TestSummarizeAllocBudget|TestRedactAnyUserHomeCopiesOnceForAMatch|TestFoldScratchReuseStopsAllocatingPerProcess|TestReadSensorsCheaperThanAReadFilePerSensor)$$'; then \
-			echo "make test-pkg: RUN=$(RUN_PATTERN) matches an allocation-budget test above, which skips itself under -race (its count reads the instrumented allocator, so nothing would be asserted and go test would still report ok):" >&2; \
-			printf '%s\n' "$$names" | grep -E '^(TestStaticFrameAllocBudget|TestSummarizeAllocBudget|TestRedactAnyUserHomeCopiesOnceForAMatch|TestFoldScratchReuseStopsAllocatingPerProcess|TestReadSensorsCheaperThanAReadFilePerSensor)$$' | sed 's/^/  matched: /' >&2; \
+		if printf '%s\n' "$$names" | grep -Eq '^($(ALLOC_BUDGET_TESTS))$$'; then \
+			echo "make test-pkg: RUN=$(RUN_PATTERN) matches an allocation-budget test above, whose verdict only holds uninstrumented (under -race it skips itself or reads the instrumented allocator, so nothing would be asserted and go test would still report ok):" >&2; \
+			printf '%s\n' "$$names" | grep -E '^($(ALLOC_BUDGET_TESTS))$$' | sed 's/^/  matched: /' >&2; \
 			echo "  assert it on the shipped allocator with: make test-alloc RACE=0" >&2; \
 			echo "  or run this one test uninstrumented with: make test-pkg PKG=$(PKG) RUN=$(RUN_PATTERN) RACE=0" >&2; \
 			exit 1; \
@@ -1237,6 +1250,7 @@ endef
 bench: ## run benchmarks in the shipped (optimized, no -race) mode: [PKG=./...] [BENCH=Name] [BENCHTIME=1s] [BENCHMEM=1]
 	@if [ "$(RACE)" = "0" ]; then echo "make bench: RACE=0 selects nothing here; benchmarks always run uninstrumented (optimized), so drop RACE" >&2; exit 1; fi
 	@if [ -n "$(GOFLAGS_FROM_CMDLINE)" ]; then echo "make bench: GOFLAGS on the make command line selects the build here and can deoptimize or instrument the measured code (-gcflags, -race), so the figure would read against optimized runs as if it were the code slowing down; drop GOFLAGS (the Makefile clears it so no ambient value reaches the figure either)" >&2; exit 1; fi
+	@$(FIGURE_PINNED)
 	@listed=$$($(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -list "$(or $(BENCH),.)" "$(or $(PKG),./...)" 2>/dev/null | grep -c '^Benchmark' || true); \
 	listed_names=$$( $(GO) test -mod=readonly -tags "$(strip $(TESTTAGS) $(ZONE_TAG))" -list "$(or $(BENCH),.)" "$(or $(PKG),./...)" 2>/dev/null | grep '^Benchmark' || true); \
 	untagged_listed=$$listed; \
