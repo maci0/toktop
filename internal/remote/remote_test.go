@@ -1843,10 +1843,14 @@ func TestLockStoreSerializesAndBreaksAStaleLock(t *testing.T) {
 
 	// A live lock holder keeps the store busy; a second acquisition must wait
 	// and then run once the first releases, not interleave with it.
+	// Each call reports on a channel once lockStore has returned, because the
+	// lock file is removed after fn: the test must not end, and TempDir must
+	// not clean up, while a holder is still releasing.
 	release := make(chan struct{})
 	held := make(chan struct{})
+	firstDone := make(chan error, 1)
 	go func() {
-		_ = lockStore(path, func() error {
+		firstDone <- lockStore(path, func() error {
 			close(held)
 			<-release
 			return nil
@@ -1855,8 +1859,9 @@ func TestLockStoreSerializesAndBreaksAStaleLock(t *testing.T) {
 	<-held
 
 	ran := make(chan struct{})
+	secondDone := make(chan error, 1)
 	go func() {
-		_ = lockStore(path, func() error { close(ran); return nil })
+		secondDone <- lockStore(path, func() error { close(ran); return nil })
 	}()
 	select {
 	case <-ran:
@@ -1868,6 +1873,11 @@ func TestLockStoreSerializesAndBreaksAStaleLock(t *testing.T) {
 	case <-ran:
 	case <-time.After(storeLockWait + storeLockPoll*20):
 		t.Fatal("the second writer never got the lock after the first released")
+	}
+	for _, done := range []chan error{firstDone, secondDone} {
+		if err := <-done; err != nil {
+			t.Fatalf("contended lockStore: %v", err)
+		}
 	}
 
 	// The lock is released on the way out, so the next acquisition is uncontended.
@@ -1888,12 +1898,15 @@ func TestLockStoreSerializesAndBreaksAStaleLock(t *testing.T) {
 	if err := os.Chtimes(lock, stale, stale); err != nil {
 		t.Fatal(err)
 	}
-	ran = make(chan struct{})
+	staleDone := make(chan error, 1)
 	go func() {
-		_ = lockStore(path, func() error { close(ran); return nil })
+		staleDone <- lockStore(path, func() error { return nil })
 	}()
 	select {
-	case <-ran:
+	case err := <-staleDone:
+		if err != nil {
+			t.Fatalf("breaking a stale lock: %v", err)
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("a stale lock was not broken")
 	}
