@@ -347,8 +347,11 @@ func TestWithWaitsForTheHolder(t *testing.T) {
 	lock := filepath.Join(t.TempDir(), "store.lock")
 	release := make(chan struct{})
 	held := make(chan struct{})
+	// With removes the lock after fn returns, so the test waits for both
+	// calls to return before TempDir cleanup runs.
+	firstDone := make(chan error, 1)
 	go func() {
-		_ = With(lock, "first", testPolicy(), Raw, func() error {
+		firstDone <- With(lock, "first", testPolicy(), Raw, func() error {
 			close(held)
 			<-release
 			return nil
@@ -357,8 +360,9 @@ func TestWithWaitsForTheHolder(t *testing.T) {
 	<-held
 
 	ran := make(chan struct{})
+	secondDone := make(chan error, 1)
 	go func() {
-		_ = With(lock, "second", testPolicy(), Raw, func() error { close(ran); return nil })
+		secondDone <- With(lock, "second", testPolicy(), Raw, func() error { close(ran); return nil })
 	}()
 	select {
 	case <-ran:
@@ -370,6 +374,11 @@ func TestWithWaitsForTheHolder(t *testing.T) {
 	case <-ran:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the second caller never got the lock after the holder released")
+	}
+	for _, done := range []chan error{firstDone, secondDone} {
+		if err := <-done; err != nil {
+			t.Fatalf("contended With: %v", err)
+		}
 	}
 }
 
