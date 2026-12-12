@@ -284,24 +284,14 @@ func SameProbe(a, b ProbeSample) bool {
 // binary search plus one shift replaces a full re-sort per event, and the
 // window is trimmed in the same call, so a caller cannot keep one entry too
 // many or one too few.
-func AppendSorted[T any](s []T, item T, max int, cmp func(a, b T) int) []T {
-	return appendSorted(s, item, max, cmp, nil)
-}
-
-// AppendUniqueSorted is [AppendSorted] for a feed whose cmp is a slot
-// identity: an item whose identity is already held replaces that entry in
-// place, so recording the same sample twice leaves the feed as recording
-// it once did. same names the duplicate — the held entry and the item
-// agree on the slot —
-// and nil keeps every entry, which is [AppendSorted] itself. A feed built
-// with a reading-insensitive cmp (the live probe ring: the wave slot)
-// passes its [SameProbe] test here, so a replayed wave collapses to one
-// entry instead of two rows for one probe.
-func AppendUniqueSorted[T any](s []T, item T, max int, cmp func(a, b T) int, same func(held, item T) bool) []T {
-	return appendSorted(s, item, max, cmp, same)
-}
-
-func appendSorted[T any](s []T, item T, max int, cmp func(a, b T) int, same func(held, item T) bool) []T {
+//
+// When same is non-nil it names a duplicate slot: an item whose held entry
+// already agrees on the slot replaces that entry in place, so recording the
+// same sample twice leaves the feed as recording it once did. A feed built
+// with a reading-insensitive cmp (the live probe ring: the wave slot) passes
+// its [SameProbe] test here, so a replayed wave collapses to one entry
+// instead of two rows for one probe. Nil keeps every entry.
+func AppendSorted[T any](s []T, item T, max int, cmp func(a, b T) int, same func(held, item T) bool) []T {
 	if same != nil {
 		// The slot search lands on the first entry cmp does not report as
 		// before the item, which is the slot's own entry when one is held:
@@ -352,7 +342,7 @@ func AppendRetained[T any](s []T, item T, max int, cmp func(a, b T) int) ([]T, b
 	if len(s) >= max && cmp(item, s[0]) <= 0 {
 		return s, false
 	}
-	return AppendSorted(s, item, max, cmp), true
+	return AppendSorted(s, item, max, cmp, nil), true
 }
 
 // TempReading is one thermal sensor value in millidegrees Celsius.

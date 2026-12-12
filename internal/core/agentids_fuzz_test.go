@@ -75,8 +75,8 @@ func FuzzDerivedAgentID(f *testing.F) {
 		if !l.Seen(id, ev.At) || !l.Held(id) {
 			t.Fatalf("ledger does not recognise its own derived id %q", id)
 		}
-		if l.Len() > AgentIDLedgerMax || l.Tracked() > AgentIDLedgerMax {
-			t.Fatalf("ledger over cap after one add: Len=%d Tracked=%d cap=%d", l.Len(), l.Tracked(), AgentIDLedgerMax)
+		if l.Len() > AgentIDLedgerMax || len(l.order) > AgentIDLedgerMax {
+			t.Fatalf("ledger over cap after one add: Len=%d Tracked=%d cap=%d", l.Len(), len(l.order), AgentIDLedgerMax)
 		}
 		// Field-boundary: the stored forms differ here unless clamping
 		// genuinely folds two fuzzed events together, in which case equal
@@ -137,8 +137,8 @@ func FuzzAgentIDLedger(f *testing.F) {
 				t.Fatalf("ledger does not Held its own Add(%q)", id)
 			}
 		}
-		if l.Len() > 1 || l.Tracked() > AgentIDLedgerMax {
-			t.Fatalf("ledger over bounds after one add: Len=%d Tracked=%d", l.Len(), l.Tracked())
+		if l.Len() > 1 || len(l.order) > AgentIDLedgerMax {
+			t.Fatalf("ledger over bounds after one add: Len=%d Tracked=%d", l.Len(), len(l.order))
 		}
 		// Seen at the same instant is a duplicate. Callers gate Add on
 		// Seen (collector/agents.go, demo/demo.go), so a same-id re-Add is
@@ -168,11 +168,11 @@ func FuzzAgentIDLedger(f *testing.F) {
 		for i := int64(0); i < n; i++ {
 			l.Add(id+"\x00flood"+string(rune('a'+i)), now)
 		}
-		if l.Len() > AgentIDLedgerMax || l.Tracked() > AgentIDLedgerMax {
-			t.Fatalf("ledger over cap after flood: Len=%d Tracked=%d cap=%d", l.Len(), l.Tracked(), AgentIDLedgerMax)
+		if l.Len() > AgentIDLedgerMax || len(l.order) > AgentIDLedgerMax {
+			t.Fatalf("ledger over cap after flood: Len=%d Tracked=%d cap=%d", l.Len(), len(l.order), AgentIDLedgerMax)
 		}
-		if l.Len() != l.Tracked() {
-			t.Fatalf("Len %d != Tracked %d after adds", l.Len(), l.Tracked())
+		if l.Len() != len(l.order) {
+			t.Fatalf("Len %d != Tracked %d after adds", l.Len(), len(l.order))
 		}
 	})
 }

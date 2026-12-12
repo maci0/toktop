@@ -31,7 +31,7 @@ import (
 func (c *Collector) RecordProbe(s core.ProbeSample) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.probes = core.AppendUniqueSorted(c.probes, s, core.ProbeHistoryLen, core.ProbeCmp, core.SameProbe)
+	c.probes = core.AppendSorted(c.probes, s, core.ProbeHistoryLen, core.ProbeCmp, core.SameProbe)
 }
 
 // probeWaveGap is the minimum spacing between probe waves. The UI's 'p' key

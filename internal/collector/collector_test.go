@@ -1520,9 +1520,8 @@ func TestRecordAgentIDLedgerStaysBounded(t *testing.T) {
 		now = base.Add(time.Duration(i) * time.Millisecond)
 		c.RecordAgent(core.AgentEvent{At: now, ID: fmt.Sprintf("e%d", i), Agent: "a"})
 	}
-	if c.agentIDs.Len() > core.AgentIDLedgerMax || c.agentIDs.Tracked() > core.AgentIDLedgerMax {
-		t.Fatalf("ledger holds %d ids in %d slots, want at most %d",
-			c.agentIDs.Len(), c.agentIDs.Tracked(), core.AgentIDLedgerMax)
+	if c.agentIDs.Len() > core.AgentIDLedgerMax {
+		t.Fatalf("ledger holds %d ids, want at most %d", c.agentIDs.Len(), core.AgentIDLedgerMax)
 	}
 	if c.agentIDs.Held("e0") {
 		t.Fatal("oldest id outlived the count cap")

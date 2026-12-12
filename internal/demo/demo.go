@@ -528,7 +528,7 @@ func (s *Source) genEvent(now time.Time) {
 	if ev.Kind == core.AgentKindNote || ev.Kind == core.AgentKindError {
 		ev.Note = notes[s.rng.IntN(len(notes))]
 	}
-	s.agents = core.AppendSorted(s.agents, ev, core.AgentHistoryLen, core.AgentCmp)
+	s.agents = core.AppendSorted(s.agents, ev, core.AgentHistoryLen, core.AgentCmp, nil)
 }
 
 // RecordAgent lets external scripts push events into the demo feed too. It
@@ -571,7 +571,7 @@ func (s *Source) RecordAgent(ev core.AgentEvent) bool {
 }
 
 func (s *Source) addProbe(p core.ProbeSample) {
-	s.probes = core.AppendSorted(s.probes, p, core.ProbeHistoryLen, core.ProbeCmp)
+	s.probes = core.AppendSorted(s.probes, p, core.ProbeHistoryLen, core.ProbeCmp, nil)
 }
 
 // ProbeEvery arms the simulated auto-probe cadence: a wave is fired at every

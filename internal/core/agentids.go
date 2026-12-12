@@ -111,12 +111,6 @@ func (l *AgentIDLedger) Add(id string, now time.Time) {
 // Len is how many distinct ids the ledger holds.
 func (l *AgentIDLedger) Len() int { return len(l.ids) }
 
-// Tracked is how many entries the eviction order carries. Every Add runs the
-// sweep, which retires an id's older record the moment the newer one lands, so
-// the order holds one entry per held id: Tracked equals Len, and both are
-// bounded by AgentIDLedgerMax.
-func (l *AgentIDLedger) Tracked() int { return len(l.order) }
-
 // Held reports whether id is in the ledger right now, without ageing anything
 // out. It is for reading the ledger back, not for the dedup decision, which
 // goes through Seen so a stale id is not read as a duplicate.

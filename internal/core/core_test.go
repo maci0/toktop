@@ -65,7 +65,7 @@ func TestProbeCmp(t *testing.T) {
 	}
 }
 
-// SameProbe is the dedup predicate AppendUniqueSorted trusts for the live
+// SameProbe is the dedup predicate AppendSorted trusts for the live
 // probe ring: the slot (At, Addr, Model) alone names a probe, so a replay
 // carrying a different reading (or error) is still the same slot and must
 // replace, while any identity field differing is a different probe. The
@@ -103,7 +103,7 @@ func TestAppendSorted(t *testing.T) {
 	intCmp := cmp.Compare[int]
 	var s []int
 	for _, v := range []int{5, 2, 8, 1, 4} {
-		s = AppendSorted(s, v, 8, intCmp)
+		s = AppendSorted(s, v, 8, intCmp, nil)
 	}
 	want := []int{1, 2, 4, 5, 8}
 	if !slices.Equal(s, want) {
@@ -115,7 +115,7 @@ func TestAppendSortedTrimsToTheWindow(t *testing.T) {
 	intCmp := cmp.Compare[int]
 	var s []int
 	for _, v := range []int{5, 2, 8, 1, 4} {
-		s = AppendSorted(s, v, 3, intCmp)
+		s = AppendSorted(s, v, 3, intCmp, nil)
 	}
 	if !slices.Equal(s, []int{4, 5, 8}) {
 		t.Fatalf("AppendSorted got %v, want the newest three [4 5 8]", s)
@@ -130,7 +130,7 @@ func TestAppendSortedKeepsEqualElementsInArrivalOrder(t *testing.T) {
 	intCmp := cmp.Compare[int]
 	s := []int{}
 	for _, v := range []int{5, 2, 5, 2, 5, 2, 1, 5, 1} {
-		s = AppendSorted(s, v, 9, intCmp)
+		s = AppendSorted(s, v, 9, intCmp, nil)
 	}
 	if !slices.Equal(s, []int{1, 1, 2, 2, 2, 5, 5, 5, 5}) {
 		t.Fatalf("AppendSorted got %v, want []int{1 1 2 2 2 5 5 5 5}", s)

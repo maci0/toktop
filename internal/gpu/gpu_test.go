@@ -677,8 +677,8 @@ func TestCappedOutputStopsAtMax(t *testing.T) {
 	if !stopped {
 		t.Fatal("write past the cap was accepted")
 	}
-	if c.Len() > maxToolOutput {
-		t.Fatalf("buffered %d bytes, cap is %d", c.Len(), maxToolOutput)
+	if len(c.Bytes()) > maxToolOutput {
+		t.Fatalf("buffered %d bytes, cap is %d", len(c.Bytes()), maxToolOutput)
 	}
 }
 

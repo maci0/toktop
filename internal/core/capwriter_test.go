@@ -17,8 +17,8 @@ func TestCappedWriterStopsAtCap(t *testing.T) {
 	if _, err := w.Write([]byte("x")); !errors.Is(err, errOutputTooLarge) {
 		t.Fatalf("write past cap error = %v, want errOutputTooLarge", err)
 	}
-	if w.Len() != 8 {
-		t.Fatalf("buffered %d bytes, cap is 8", w.Len())
+	if len(w.Bytes()) != 8 {
+		t.Fatalf("buffered %d bytes, cap is 8", len(w.Bytes()))
 	}
 }
 
@@ -41,7 +41,7 @@ func TestCappedWriterBounds(t *testing.T) {
 	if _, err := w.Write([]byte("9")); err == nil {
 		t.Fatal("over-limit write accepted")
 	}
-	if w.Len() != 8 {
-		t.Fatalf("buffer grew past limit: %d", w.Len())
+	if len(w.Bytes()) != 8 {
+		t.Fatalf("buffer grew past limit: %d", len(w.Bytes()))
 	}
 }

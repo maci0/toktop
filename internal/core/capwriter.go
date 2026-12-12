@@ -38,6 +38,3 @@ func (c *CappedWriter) Write(p []byte) (int, error) {
 
 // Bytes returns what was buffered.
 func (c *CappedWriter) Bytes() []byte { return c.buf.Bytes() }
-
-// Len returns what was buffered, in bytes.
-func (c *CappedWriter) Len() int { return c.buf.Len() }

@@ -21,8 +21,8 @@ func TestAgentIDLedgerSeesWhatItStored(t *testing.T) {
 	if l.Seen("a", base) {
 		t.Fatal("an empty ledger reported a duplicate")
 	}
-	if l.Len() != 0 || l.Tracked() != 0 {
-		t.Fatalf("empty ledger holds %d ids in %d slots", l.Len(), l.Tracked())
+	if l.Len() != 0 || len(l.order) != 0 {
+		t.Fatalf("empty ledger holds %d ids in %d slots", l.Len(), len(l.order))
 	}
 
 	l.Add("a", base)
@@ -32,8 +32,8 @@ func TestAgentIDLedgerSeesWhatItStored(t *testing.T) {
 	if !l.Held("a") {
 		t.Fatal("Held disagrees with Seen for an id inside the horizon")
 	}
-	if l.Len() != 1 || l.Tracked() != 1 {
-		t.Fatalf("ledger holds %d ids in %d slots, want 1 and 1", l.Len(), l.Tracked())
+	if l.Len() != 1 || len(l.order) != 1 {
+		t.Fatalf("ledger holds %d ids in %d slots, want 1 and 1", l.Len(), len(l.order))
 	}
 
 	// The horizon is on the recording instant, so the id is reusable again
@@ -41,8 +41,8 @@ func TestAgentIDLedgerSeesWhatItStored(t *testing.T) {
 	if l.Seen("a", base.Add(AgentIDHorizon+time.Second)) {
 		t.Fatal("an id older than the horizon is still a duplicate")
 	}
-	if l.Len() != 0 || l.Tracked() != 0 {
-		t.Fatalf("the window moved past it but the ledger holds %d ids in %d slots", l.Len(), l.Tracked())
+	if l.Len() != 0 || len(l.order) != 0 {
+		t.Fatalf("the window moved past it but the ledger holds %d ids in %d slots", l.Len(), len(l.order))
 	}
 	if l.Held("a") {
 		t.Fatal("Held reports an id Seen has already retired")
@@ -52,8 +52,8 @@ func TestAgentIDLedgerSeesWhatItStored(t *testing.T) {
 	if !l.Seen("a", base.Add(AgentIDHorizon+2*time.Minute)) {
 		t.Fatal("a reused id is not remembered")
 	}
-	if l.Len() != 1 || l.Tracked() != 1 {
-		t.Fatalf("reuse left %d ids in %d slots, want 1 and 1", l.Len(), l.Tracked())
+	if l.Len() != 1 || len(l.order) != 1 {
+		t.Fatalf("reuse left %d ids in %d slots, want 1 and 1", l.Len(), len(l.order))
 	}
 }
 
@@ -69,15 +69,13 @@ func TestAgentIDLedgerCountCapEvictsOldest(t *testing.T) {
 		now = base.Add(time.Duration(i) * time.Millisecond)
 		l.Add(id(i), now)
 	}
-	if l.Len() > AgentIDLedgerMax || l.Tracked() > AgentIDLedgerMax {
-		t.Fatalf("ledger holds %d ids in %d slots, want at most %d",
-			l.Len(), l.Tracked(), AgentIDLedgerMax)
+	if l.Len() > AgentIDLedgerMax || len(l.order) > AgentIDLedgerMax {
+		t.Fatalf("ledger holds %d ids in %d slots, want at most %d", l.Len(), len(l.order), AgentIDLedgerMax)
 	}
 	// Every Add sweeps, so a superseded record is retired the moment the
 	// newer one lands: the order never carries a second entry for an id.
-	if l.Tracked() != l.Len() {
-		t.Fatalf("eviction order carries %d slots for %d ids, want one each",
-			l.Tracked(), l.Len())
+	if len(l.order) != l.Len() {
+		t.Fatalf("eviction order carries %d slots for %d ids, want one each", len(l.order), l.Len())
 	}
 	if l.Held(id(0)) {
 		t.Fatal("the oldest id outlived the count cap")
@@ -109,8 +107,7 @@ func TestAgentIDLedgerHoldsTheHorizonAtPeakRate(t *testing.T) {
 		t.Fatalf("the count cap retired an id %s old, inside the %s horizon",
 			AgentIDHorizon-time.Second, AgentIDHorizon)
 	}
-	if l.Len() > AgentIDLedgerMax || l.Tracked() > AgentIDLedgerMax {
-		t.Fatalf("ledger holds %d ids in %d slots, want at most %d",
-			l.Len(), l.Tracked(), AgentIDLedgerMax)
+	if l.Len() > AgentIDLedgerMax || len(l.order) > AgentIDLedgerMax {
+		t.Fatalf("ledger holds %d ids in %d slots, want at most %d", l.Len(), len(l.order), AgentIDLedgerMax)
 	}
 }
