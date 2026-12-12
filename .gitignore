@@ -16,3 +16,5 @@ __pycache__/
 site/.wrangler/
 
 site/node_modules/
+# bench gate probes planted by internal/repogate tests
+internal/ui/zzgateprobe_*_test.go
