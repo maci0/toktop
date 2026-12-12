@@ -1997,14 +1997,14 @@ check-benchmark-modes: ## fail if a benchmark/profile command in the Makefile or
 		echo "$$stray" >&2; \
 		exit 1; \
 	fi
-	@orphan=$$(find . -name '*_test.go' -exec grep -l -e '^//go:build .*sqlite' {} + 2>/dev/null | while read -r f; do case "$$f" in ./agentusage/*|./internal/agentwatch/*) ;; *) printf '%s\n' "$$f" ;; esac; done); \
+	@orphan=$$(find . -name '*_test.go' -exec grep -l -e '^//go:build .*sqlite' {} + 2>/dev/null | while read -r f; do case "$$f" in (./agentusage/*|./internal/agentwatch/*) ;; (*) printf '%s\n' "$$f" ;; esac; done); \
 	if [ -n "$$orphan" ]; then \
 		echo "make check-benchmark-modes: these sqlite-tagged test files are outside $(SQLITE_PKGS), so no sqlite half of 'make test', vet or lint collects them and their tests run nowhere:" >&2; \
 		printf '%s\n' "$$orphan" >&2; \
 		echo "  add their package to SQLITE_PKGS above or move the tests into a package it names" >&2; \
 		exit 1; \
 	fi
-	@orphan_src=$$(find . -name '*.go' -exec grep -l -e '^//go:build sqlite' -e '^//go:build.*[^!]sqlite' {} + 2>/dev/null | grep -v '_test\.go$$' | while read -r f; do case "$$f" in ./agentusage/*|./internal/agentwatch/*) ;; *) printf '%s\n' "$$f" ;; esac; done); \
+	@orphan_src=$$(find . -name '*.go' -exec grep -l -e '^//go:build sqlite' -e '^//go:build.*[^!]sqlite' {} + 2>/dev/null | grep -v '_test\.go$$' | while read -r f; do case "$$f" in (./agentusage/*|./internal/agentwatch/*) ;; (*) printf '%s\n' "$$f" ;; esac; done); \
 	if [ -n "$$orphan_src" ]; then \
 		echo "make check-benchmark-modes: these positive-sqlite source files are outside $(SQLITE_PKGS), so no sqlite half of 'make test', vet or lint ever compiles them:" >&2; \
 		printf '%s\n' "$$orphan_src" >&2; \
