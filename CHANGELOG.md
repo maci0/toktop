@@ -13,6 +13,22 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, a lock left by a toktop that died holding it is now broken
+  as stale: a pid that names no process read as a live holder, so the
+  host-key store and update locks stayed wedged until removed by hand.
+- On Windows, a home directory followed by the other separator
+  (`C:\Users\me/.config`) is folded to `~` in audit lines and errors; it
+  used to keep the account name.
+- When a stale lock cannot be claimed, the error no longer prints the
+  unredacted lock path after the redacted one (the claim is a rename, and
+  its error names both paths).
+- On macOS, a process whose argv holds invalid UTF-8 is listed with
+  U+FFFD in place of the bad bytes instead of passing them on as text.
+- `agentusage` tests now pass on macOS and Windows; the package's
+  behavior there is unchanged apart from the fixes above.
+
 ## [0.30.0] - 2026-12-12
 
 ### Breaking
