@@ -57,7 +57,7 @@ func TestBenchmarkModesGuardRefusesWrongModeSpellings(t *testing.T) {
 			if err := os.WriteFile(wf, []byte(body), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			cmd := exec.Command("make", "--no-print-directory", "WORKFLOWS="+wf, "check-benchmark-modes")
+			cmd := exec.Command("make", "--no-print-directory", "WORKFLOWS="+filepath.ToSlash(wf), "check-benchmark-modes")
 			cmd.Dir = moduleRoot
 			out, err := cmd.CombinedOutput()
 			if tc.want == "" {

@@ -76,7 +76,7 @@ func TestGateRunsRefuseCachedVerdicts(t *testing.T) {
 	if err := os.WriteFile(workflows, []byte("jobs:\n  test:\n    steps:\n      - run: go test -mod=readonly -tags timetzdata -race -shuffle=on ./...\n"), 0o644); err != nil {
 		t.Fatalf("write fixture workflow: %v", err)
 	}
-	cmd = exec.Command("make", "--no-print-directory", "WORKFLOWS="+workflows, "check-ci-tags")
+	cmd = exec.Command("make", "--no-print-directory", "WORKFLOWS="+filepath.ToSlash(workflows), "check-ci-tags")
 	cmd.Dir = moduleRoot
 	out, err = cmd.CombinedOutput()
 	if err == nil {
