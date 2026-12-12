@@ -34,6 +34,7 @@ goes to stderr.
 from __future__ import annotations
 
 import contextlib
+import fnmatch
 import os
 import re
 import string
@@ -151,13 +152,12 @@ HEX_DIGITS = 6
 UNMAPPED = "\U0010fffe"
 
 
-def _search(pattern: str) -> list[str]:
-    hits: list[str] = []
-    # Font files are commonly shipped .TTF/.OTF (uppercase) and Path.glob is
-    # case-sensitive where the filesystem is (Linux), so a lowercase-only
-    # pattern misses them there while matching on Windows/macOS. Try the
-    # uppercased extension too; on a case-insensitive filesystem the second
-    # glob returns the same hits, so dedupe.
+def _glob_variants(pattern: str) -> list[str]:
+    # Path.glob is case-sensitive where the filesystem is (Linux), so a
+    # lowercase-only pattern misses the .TTF/.OTF shipping there while
+    # matching on Windows/macOS. Try the uppercased extension and the fully
+    # lowercased pattern too; on a case-insensitive filesystem the extra
+    # globs return the same hits, so the caller dedupes.
     patterns = [pattern]
     lowered = pattern.lower()
     if lowered.endswith((".ttf", ".otf", ".ttc")):
@@ -166,13 +166,49 @@ def _search(pattern: str) -> list[str]:
             + "."
             + lowered.rsplit(".", 1)[-1].upper()
         )
+    if lowered not in patterns:
+        patterns.append(lowered)
+    return patterns
+
+
+def _search(pattern: str) -> list[str]:
+    hits: list[str] = []
+    # The stem casing varies the same way on Linux: the Nerd Font Meslo is
+    # shipped MESLO-...-REGULAR.TTF by some distro packages while the caller
+    # asks for "Meslo...", and a case-sensitive glob then finds nothing
+    # where Windows/macOS (case-insensitive filesystems) match. The exact
+    # glob variants cover the common casings; _search_folded covers the
+    # rest. Both dedupe against the hits already collected.
     for root in FONT_ROOTS:
-        for pat in patterns:
+        for pat in _glob_variants(pattern):
             for p in sorted(Path(root).glob(f"**/{pat}")):
                 s = str(p)
                 if s not in hits:
                     hits.append(s)
+        hits.extend(_search_folded(root, pattern, hits))
     return hits
+
+
+def _search_folded(root: str, pattern: str, seen: list[str]) -> list[str]:
+    """Return files under root whose name matches pattern ignoring case.
+
+    A case-sensitive Path.glob cannot express that match, so the walk
+    enumerates the tree once per root per pattern; the font roots hold at
+    most a few thousand files, and this runs only beside the exact glob,
+    so the walk is the cheap half of finding a differently-cased Meslo.
+    """
+    out: list[str] = []
+    base = Path(root)
+    if not base.is_dir():
+        return out
+    for p in sorted(base.rglob("*")):
+        if not p.is_file():
+            continue
+        if fnmatch.fnmatchcase(p.name.lower(), pattern.lower()):
+            s = str(p)
+            if s not in seen and s not in out:
+                out.append(s)
+    return out
 
 
 def display_width(text: str) -> int:
