@@ -5,7 +5,7 @@
 # Floor matching CI's setup-uv pin (.github/workflows/ci.yml). `make scripts-check`
 # also enforces it so an older uv fails with a named message instead of an
 # unknown-flag traceback.
-required-version = ">=0.12.6"
+required-version = ">=0.13.15"
 
 # py312, the interpreter .python-version pins and the one [tool.ty.environment]
 # checks against below. A lower target lets the linters pass syntax and
