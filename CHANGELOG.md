@@ -13,6 +13,12 @@ This file starts at 0.5.0. Releases before that have no notes here; see
 
 ## [Unreleased]
 
+### Changed
+
+- Contributors need Bun 1.5.0 to run the site checks. The site README
+  states the page's transfer sizes as Bun 1.5.0 measures them: 5,509 bytes
+  gzip and 4,684 brotli. The page itself is unchanged.
+
 ## [0.31.0] - 2026-12-12
 
 ### Fixed
