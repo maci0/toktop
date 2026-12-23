@@ -2032,7 +2032,7 @@ Deployment surface:
   race tests on pushes and PRs, plus biome over the Worker and the jsonc
   configs, `bun test site/` and
   screenshot-script lint (.github/workflows/ci.yml, actions pinned by SHA, bun
-  from `.bun-version`, biome at the Makefile `BIOME` pin, uv 0.13.15, the
+  from `.bun-version`, biome at the Makefile `BIOME` pin, uv 0.14.0, the
   interpreter in `.python-version`, Python
   tools from `scripts/requirements-dev.txt`, installed hash-gated (`--require-hashes --no-deps`, Makefile `scripts-env`));
   Dependabot updates modules, actions, and `scripts/` pip deps
