@@ -335,10 +335,10 @@ re-captures; the hour bounds how long a returning browser keeps showing the
 previous screenshot, and costs one conditional request on a visit that is
 already past `max-age`.
 Measured
-against the current source with Bun 1.4.2: 15,223 bytes identity / 5,515 gzip /
-4,668 brotli for the HTML, still inside the
-~14 KB initial congestion window. A phone's whole visit is those 4,668 bytes
-plus the 10,600-byte 768w capture, 15,268 bytes in two requests; that pair has
+against the current source with Bun 1.5.0: 15,223 bytes identity / 5,509 gzip /
+4,684 brotli for the HTML, still inside the
+~14 KB initial congestion window. A phone's whole visit is those 4,684 bytes
+plus the 10,600-byte 768w capture, 15,284 bytes in two requests; that pair has
 a ceiling of its own in the same test, next to the per-asset ones, because
 each half can pass its own limit while the visit still gets heavy. The PNG
 original is the one download no

@@ -1838,7 +1838,7 @@ test("recorded transfer sizes stay inside the initial congestion window", async 
     .byteLength;
   const brotli = new Uint8Array(await (await call({ "accept-encoding": "br" })).arrayBuffer())
     .byteLength;
-  // Recorded sizes: identity 15223, gzip 5515, br 4668 bytes.
+  // Recorded sizes: identity 15223, gzip 5509, br 4684 bytes.
   expect(identity).toBe(15_223);
   expect(gzipped).toBeLessThan(budget);
   expect(brotli).toBeLessThan(budget);
